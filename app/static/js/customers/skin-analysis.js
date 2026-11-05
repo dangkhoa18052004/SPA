@@ -16,11 +16,15 @@
         detail: $('skinDetail'), showAll: $('skinShowAll'), table: $('skinTable'), pageInfo: $('skinPageInfo'),
         more: $('skinMore'), recs: $('skinRecs'), recsBody: $('skinRecsBody'), history: $('skinHistory'),
         empty: $('skinEmpty'), historyToggle: $('skinHistoryToggle'), historyPanel: $('skinHistoryPanel'),
+        statement: $('skinStatement'),
     };
-    // Màu khung theo loại mụn, luôn kèm tên loại bằng chữ; nét đứt = độ tin cậy thấp hoặc chưa xác định loại.
+    // Màu khung theo loại mụn (hoặc nhóm viêm/không viêm khi AI chỉ chắc ở mức nhóm), luôn kèm tên bằng chữ;
+    // nét đứt = độ tin cậy thấp, AI chỉ đoán loại (chưa chắc) hoặc chỉ có vị trí.
     const COLORS = {
         closed_comedo: '#e8a33d', open_comedo: '#6b4f3a', papule: '#d64545', pustule: '#c03fbf', nodule: '#3274a1',
+        inflammatory: '#e0528a', non_inflammatory: '#2a9d8f',
     };
+    const kind = (l) => l.type || l.group || l.guess_type || null;
     const UNKNOWN = '#ffffff';
     const motion = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
     const pct = (p) => `${Math.round(p * 100)}%`;
@@ -126,8 +130,8 @@
         els.boxes.innerHTML = points.map((l) => {
             const [x1, y1, x2, y2] = l.bbox;
             const pad = Math.max(4, (x2 - x1) * 0.25);
-            const color = COLORS[l.type] || UNKNOWN;
-            const dash = !l.type || l.low_confidence ? ` stroke-dasharray="${stroke * 3} ${stroke * 2}"` : '';
+            const color = COLORS[kind(l)] || UNKNOWN;
+            const dash = !kind(l) || l.low_confidence ? ` stroke-dasharray="${stroke * 3} ${stroke * 2}"` : '';
             const cls = l.id === view.selectedId ? ' class="is-selected"' : '';
             return `<g${cls}><rect x="${x1 - pad}" y="${y1 - pad}" width="${x2 - x1 + 2 * pad}" height="${y2 - y1 + 2 * pad}" `
                 + `rx="${pad}" stroke="${color}" stroke-width="${stroke}"${dash}><title>${l.id}. ${esc(l.label)}</title></rect>`
@@ -150,7 +154,7 @@
             els.highlights.innerHTML = '<ol class="skin-types">' + items.map((l) => {
                 const score = View.isProbability(l.probability) ? pct(l.probability) : 'Chưa có';
                 return `<li><button type="button" class="skin-type" data-select="${l.id}" aria-pressed="${view.selectedId === l.id}" ${l.bbox ? '' : 'disabled'}>
-                    <span class="skin-type-name">${swatch(l.type)}Điểm ${l.id} · ${esc(l.label)}</span>
+                    <span class="skin-type-name">${swatch(kind(l))}Điểm ${l.id} · ${esc(l.label)}</span>
                     <span class="skin-type-meta">Độ tin cậy của AI: <strong>${score}</strong>${l.low_confidence ? ' · Độ tin cậy thấp' : ''}</span>
                 </button></li>`;
             }).join('') + '</ol>'
@@ -176,8 +180,8 @@
             const selected = l.id === view.selectedId;
             const point = l.bbox
                 ? `<button type="button" class="skin-point" data-select="${l.id}" aria-pressed="${selected}" `
-                    + `aria-label="Làm nổi bật điểm ${l.id} trên ảnh">${swatch(l.type)}${l.id}</button>`
-                : `<span class="skin-point is-static">${swatch(l.type)}${l.id}</span>`;
+                    + `aria-label="Làm nổi bật điểm ${l.id} trên ảnh">${swatch(kind(l))}${l.id}</button>`
+                : `<span class="skin-point is-static">${swatch(kind(l))}${l.id}</span>`;
             return `<tr class="${l.reliable ? '' : 'is-low'}${selected ? ' is-selected' : ''}">
                 <td data-label="Điểm">${point}</td>
                 <td data-label="Loại">${esc(l.label)}${badge}${l.bbox ? '' : ' <small>(không có vị trí hợp lệ)</small>'}</td>
@@ -199,10 +203,15 @@
         current = data;
         view = { showAll: !!detailId, selectedId: null, shown: detailId ? data.lesions.length : View.PAGE_SIZE, expanded: !!detailId };
         els.result.hidden = false;
-        const banner = {
-            location_only: ['is-warn', data.message || 'Chỉ xác định được vị trí, chưa đủ độ tin cậy về loại mụn.'],
-            retake_photo: ['is-error', 'Ảnh chưa đạt để phân tích, vui lòng chụp lại.'],
-        }[data.status] || (['ok', 'demo'].includes(data.status) ? null : ['is-error', 'Không có kết quả.']);
+        // Bản AI theo tầng không chặn ảnh: lỗi ảnh chỉ là lưu ý, nhiều điểm khi đó chỉ được khoanh vị trí.
+        const banner = data.engine === 'tiered'
+            ? ((data.reasons || []).length ? ['is-warn', 'Lưu ý về ảnh: AI vẫn phân tích, nhưng nhiều điểm có thể chỉ được khoanh vị trí.'] : null)
+            : {
+                location_only: ['is-warn', data.message || 'Chỉ xác định được vị trí, chưa đủ độ tin cậy về loại mụn.'],
+                retake_photo: ['is-error', 'Ảnh chưa đạt để phân tích, vui lòng chụp lại.'],
+            }[data.status] || (['ok', 'demo'].includes(data.status) ? null : ['is-error', 'Không có kết quả.']);
+        els.statement.hidden = !data.statement;
+        els.statement.textContent = data.statement || '';
         els.banner.hidden = !banner;
         if (banner) {
             const extra = data.reasons || [];

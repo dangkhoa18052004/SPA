@@ -163,6 +163,60 @@ def test_demo_shows_every_type_and_flags_low_confidence(enabled, client, custome
     assert client.get(API, headers=customer_auth_headers).get_json()['data'][0]['status'] == 'demo'
 
 
+def tiered_result(warnings=()):
+    """BinSpa_AI tiered engine output: tier A type, tier B group, tier C location only; never blocks."""
+    preds = [dict(bbox=[10, 10, 14, 14], tier='A', type='papule', group='inflammatory', probability=0.93),
+             dict(bbox=[30, 20, 33, 23], tier='B', group='non_inflammatory', probability=0.88),
+             dict(bbox=[40, 5, 43, 8], tier='C', lesion_probability=0.6),
+             dict(bbox=[50, 5, 53, 8], tier='C', lesion_probability=0.7, guess_type='pustule', guess_probability=0.45)]
+    return dict(engine='tiered', analysis_status='ok', image_size=[60, 40], disclaimer='Chỉ tham khảo.',
+                warnings=[dict(code=c, message=m) for c, m in warnings], lesion_count=3, predictions=preds,
+                statement='Trên dữ liệu kiểm tra có nhãn, loại mụn được hiển thị đúng khoảng 92%.')
+
+
+def test_tiered_result_is_stored_with_tiers_warnings_and_statement(enabled, client, customer_auth_headers, fake_ai):
+    fake_ai.result = tiered_result([('no_face', 'Không thấy rõ khuôn mặt.')])
+    data = post(client, customer_auth_headers).get_json()['data']
+    assert data['saved'] is True and data['status'] == 'ok' and data['engine'] == 'tiered'
+    assert [(l['tier'], l['type'], l['group'], l['label']) for l in data['lesions']] == [
+        ('A', 'papule', 'inflammatory', 'Sẩn viêm'), ('B', None, 'non_inflammatory', 'Mụn không viêm'),
+        ('C', None, None, skin.LOCATION_LABEL), ('C', None, None, 'AI đoán: Mụn mủ (chưa chắc)')]
+    assert [l['probability'] for l in data['lesions']] == [0.93, 0.88, None, 0.45]
+    assert [l['reliable'] for l in data['lesions']] == [True, False, False, False]
+    assert [l['low_confidence'] for l in data['lesions']] == [False, False, False, True]
+    assert data['lesions'][3]['guess_type'] == 'pustule' and data['guess_counts'] == {'pustule': 1}
+    assert data['type_counts'] == {'papule': 1} and data['group_counts'] == {'non_inflammatory': 1}  # guesses are not types
+    assert data['location_only_count'] == 2 and data['reasons'] == ['Không thấy rõ khuôn mặt.']
+    assert data['statement'].startswith('Trên dữ liệu kiểm tra') and data['highlights'][0]['type'] == 'papule'
+    with enabled.app_context():
+        assert db.session.get(SkinAnalysis, data['id']).confident_count == 1
+    detail = client.get(f"{API}/{data['id']}", headers=customer_auth_headers).get_json()['data']
+    assert detail['lesions'] == data['lesions'] and detail['statement'] == data['statement']
+
+
+def test_tiered_invalid_data_is_location_only():
+    result = dict(engine='tiered', analysis_status='ok', predictions=[
+        dict(bbox=[1, 1, 3, 3], tier='A', type='alien', group='inflammatory', probability=0.9),   # unknown type
+        dict(bbox=[1, 1, 3, 3], tier='A', type='papule', group='inflammatory', probability=1.5),  # bad probability
+        dict(bbox=[1, 1, 3, 3], tier='B', group='other', probability=0.9),                      # unknown group
+        dict(bbox=[1, 1, 3, 3], tier='Z', type='papule', group='inflammatory', probability=0.9),  # unknown tier
+        'garbage',
+        dict(bbox=[1, 1, 3, 3], tier='C', guess_type='alien', guess_probability=0.5),             # unknown guess
+        dict(bbox=[1, 1, 3, 3], tier='C', guess_type='papule', guess_probability=2),              # bad guess prob
+        dict(bbox=[1, 1, 3, 3], tier='B', group='inflammatory', probability=0.9, guess_type='papule', guess_probability=0.4)])
+    data = skin.public_result(result)
+    assert [l['tier'] for l in data['lesions']] == ['B', 'C', 'C', 'C', 'C', 'C', 'C', 'B']  # a bad type keeps a valid group
+    assert [l['guess_type'] for l in data['lesions'][5:]] == [None, None, 'papule']
+    assert data['lesions'][7]['label'] == 'Mụn viêm · AI đoán: Sẩn viêm (chưa chắc)' and data['lesions'][7]['probability'] == 0.9
+    assert data['reliable_count'] == 0 and data['highlights'] == [] and data['type_counts'] == {}
+    assert skin.public_result(dict(result, statement=5))['statement'] is None
+
+
+def test_legacy_results_still_read():
+    data = skin.public_result(ai_result('ok'))
+    assert data['engine'] == 'legacy' and data['statement'] is None and data['group_counts'] == {}
+
+
 def test_other_customer_cannot_read_or_delete(enabled, client, customer_auth_headers, fake_ai):
     analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
     with enabled.app_context():
@@ -329,6 +383,16 @@ def test_demo_suggestions_use_every_typed_lesion_and_are_flagged(recommend, clie
     # the uncertain pustule counts in demo; Gemini is told the result is a demo
     facts = json.loads(recommend.calls[0]['contents'][0]['parts'][0]['text'].split('DỮ LIỆU: ', 1)[1])
     assert facts['mode'] == 'demo' and {g['type_code'] for g in facts['evidence']} == {'papule', 'pustule'}
+
+
+def test_tiered_suggestions_use_only_typed_lesions(recommend, client, customer_auth_headers, fake_ai):
+    recommend.reply = dict(summary='Gợi ý.', recommendations=[dict(service_id=recommend.ids[0], matched_type_codes=['papule'], reason='')])
+    fake_ai.result = tiered_result()
+    analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
+    data = suggest(client, customer_auth_headers, analysis_id).get_json()['data']
+    assert data['status'] == 'ok' and not data.get('demo')
+    facts = json.loads(recommend.calls[0]['contents'][0]['parts'][0]['text'].split('DỮ LIỆU: ', 1)[1])
+    assert 'mode' not in facts and [g['type_code'] for g in facts['evidence']] == ['papule']  # tier B/C never evidence
 
 
 def test_no_mapping_means_no_matching_services(recommend, enabled, client, customer_auth_headers, fake_ai):

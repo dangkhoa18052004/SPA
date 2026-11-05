@@ -38,7 +38,29 @@ Khi `SKIN_ANALYSIS_ENABLED` tắt (mặc định), trang và API trả 404. Nế
 | DELETE | `/api/me/skin-analyses/<id>` | Xóa kết quả và file ảnh (kèm gợi ý đã lưu tạm) |
 | POST | `/api/me/skin-analyses/<id>/recommendations` | JSON `{"consent": "<RECOMMENDATION CONSENT_VERSION>"}`. Dịch vụ gợi ý cho lần phân tích này (xem mục bên dưới). 404 khi `SKIN_RECOMMENDATIONS_ENABLED` tắt |
 
-Trạng thái kết quả:
+### Kết quả theo tầng (dịch vụ AI mặc định, `engine = "tiered"`, từ 04/11/2026)
+
+Dịch vụ AI mặc định (`api/server.py`, không cờ) **không chặn ảnh nào**: kết quả luôn là `ok`. Mỗi điểm trong `lesions` có `tier`:
+
+| Tầng | Website hiển thị | `type` / `group` | `probability` | `reliable` |
+| --- | --- | --- | --- | --- |
+| `A` | Tên loại, ví dụ "Sẩn viêm"; khung màu theo loại | có / có | khả năng tên loại đúng | `true` |
+| `B` | "Mụn viêm" hoặc "Mụn không viêm"; khung màu theo nhóm | `null` / có | khả năng nhóm đúng | `false` |
+| `C` | "Nghi là mụn (chưa rõ loại)"; khung trắng nét đứt | `null` / `null` | `null` ("Chưa có") | `false` |
+
+- **AI đoán (chưa chắc)** (từ 04/11/2026, theo quyết định của chủ dự án): điểm tầng B/C có thể kèm `guess_type` và `guess_probability`.
+  - Đây là loại có khả năng cao nhất mà AI đưa ra, chỉ có ở những loại được phép theo luật chọn trên val.
+  - Trang ghi "AI đoán: Sẩn viêm (chưa chắc)" với khung nét đứt và nhãn "Độ tin cậy thấp".
+  - Đo trên dữ liệu kiểm tra, các dự đoán này chỉ đúng khoảng 61% (ảnh lâm sàng) và 53% (ảnh thường). Câu `statement` có nói điều này.
+  - Dự đoán không phải `type`: không tính vào `type_counts`, không vào `highlights`, không dùng để gợi ý dịch vụ. `guess_counts` đếm riêng.
+- Ảnh mờ, tối, mặt nhỏ, khác kiểu ảnh huấn luyện… tạo ra `reasons`, lấy từ `warnings` của AI. Trang hiện chúng thành banner "Lưu ý về ảnh". Ảnh vẫn được lưu và vẫn có kết quả.
+- `statement` là câu độ chính xác đo được, lấy từ dịch vụ AI và hiện dưới kết quả. Đây là câu duy nhất được phép nói về độ chính xác.
+- Chỉ tầng A là `reliable`, nên chỉ tầng A dùng cho `highlights` và cho gợi ý dịch vụ. Tầng B và C không bao giờ là bằng chứng để gợi ý.
+- Loại, nhóm hoặc xác suất không hợp lệ thì điểm đó chỉ hiện vị trí, không bao giờ được nâng tầng.
+- API có thêm các trường `engine`, `group_counts`, `location_only_count`, `group_labels`, `statement`.
+- Kết quả cũ đã lưu theo định dạng legacy vẫn đọc như trước. Không đổi schema.
+
+Trạng thái kết quả của định dạng legacy (`api/server.py --engine legacy [--demo]`):
 - `ok`: có loại mụn cho các nốt AI chắc chắn.
 - `location_only`: ảnh khác ảnh huấn luyện hoặc quá ít nốt, nên chỉ hiển thị vị trí.
 - `retake_photo`: ảnh mờ, tối, mặt nhỏ…, kèm lý do bằng tiếng Việt.
@@ -110,14 +132,14 @@ Lỗi cũ: chuyển sang trang chi tiết rồi mở lại trang kết quả là
 - Chống trùng/chi phí: một request đang chạy cho mỗi lần phân tích (409), tối đa 10 lần gọi Gemini / 10 phút / khách (429), cache 30 phút theo lần phân tích + phiên bản danh mục ứng viên + phiên bản prompt; xóa lần phân tích thì xóa cache. Các giới hạn này nằm trong bộ nhớ **từng tiến trình**: chạy nhiều worker thì mỗi worker có giới hạn và cache riêng.
 - Trước khi bật cho khách thật: spa cần duyệt map dịch vụ (DB, hoặc `SKIN_SERVICE_MAP` dự phòng) và nội dung thông báo gửi dữ liệu tới Google Gemini.
 
-## Chế độ thử nghiệm (chưa có ảnh khách hàng để huấn luyện lại)
+## Chế độ cũ (legacy / demo), giữ để quay lại
 
-Chạy dịch vụ AI với `--demo` thay cho lệnh ở bước 1:
+Bản theo tầng ở bước 1 là bản đã nghiệm thu (BinSpa_AI P11, 04/11/2026). Muốn quay lại bản cũ, chạy dịch vụ AI với:
 ```powershell
 cd E:\Project\BinSpa_AI
-.\venv\Scripts\python.exe api\server.py --port 8008 --demo
+.\venv\Scripts\python.exe api\server.py --port 8008 --engine legacy --demo
 ```
-Website không cần cấu hình thêm. Trên ảnh khác nguồn huấn luyện, loại mụn chỉ đúng khoảng 21–28%, nên chế độ này chỉ dùng để demo, không dùng để tư vấn khách thật.
+Website không cần cấu hình thêm. Ở chế độ `demo` này, trên ảnh khác nguồn huấn luyện loại mụn chỉ đúng khoảng 21–28%. Chỉ dùng chế độ này để trình diễn, không dùng để tư vấn khách thật.
 
 ## Dữ liệu và quyền riêng tư
 
@@ -128,7 +150,15 @@ Website không cần cấu hình thêm. Trên ảnh khác nguồn huấn luyện
 
 ## Giới hạn hiện tại của model
 
-Model học trên ảnh chụp da liễu chuẩn hóa (VISIA). **Với selfie điện thoại, phần lớn kết quả chỉ ở mức `location_only`**, tức là có vị trí mụn nhưng chưa có loại mụn. Đây là giới hạn đã đo được của model, không phải lỗi website. Chi tiết: `E:\Project\BinSpa_AI\reports\input_gate_summary.md` và `reports/phase2_calibration_summary.md`. Kết quả chỉ mang tính tham khảo chăm sóc da, không phải chẩn đoán.
+Bản theo tầng (`hyb_d1`) được train thêm trên ảnh điện thoại. Kết quả nghiệm thu (`E:\Project\BinSpa_AI\reports\selfie_v1\final_evaluation\MODEL_CARD.md`):
+- Tên loại được hiển thị đúng 91,9% trên ảnh lâm sàng có nhãn bác sĩ và 83,5% trên ảnh thường có nhãn chưa xác minh.
+- Nhưng AI bỏ sót khoảng 60% nốt. Chỉ một phần nốt có tên loại; mụn đầu trắng và đầu đen hiếm khi được gọi tên.
+- Ảnh rất xấu (mờ, nén và tối cùng lúc) làm tên loại kém đúng hẳn.
+- Chưa kiểm định trên selfie có nhãn chuyên gia.
+
+Đây là giới hạn đã đo được của model, không phải lỗi website. Kết quả chỉ mang tính tham khảo chăm sóc da, không phải chẩn đoán.
+
+Website thu nhỏ ảnh còn tối đa 3000 px và mã hóa lại JPEG trước khi gửi. Vì vậy cùng một ảnh, kết quả trên website có thể khác chút ít so với trang thử `http://127.0.0.1:8008`.
 
 ## Kiểm thử
 
@@ -155,5 +185,6 @@ Xem giao diện với dữ liệu giả (SQLite tạm, AI và Gemini giả, ản
 ```powershell
 .\venv\Scripts\python.exe tests\skin_analysis_preview.py --port 5078
 # Mở http://127.0.0.1:5078/__preview/session?customer=1
-# Đổi kịch bản: /__preview/mode?ai=ok|many|location_only|demo|empty|retake&gemini=ok|fail|none
+# Đổi kịch bản: /__preview/mode?ai=ok|many|location_only|demo|empty|retake|tiered|real&gemini=ok|fail|none
+# tiered: AI giả theo tầng; real: gửi ảnh tới dịch vụ AI thật ở AI_SKIN_URL (mặc định http://127.0.0.1:8008)
 ```
