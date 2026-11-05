@@ -9,11 +9,19 @@ The website only forwards the photo and keeps the result; all AI logic lives in 
   the AI's calibrated probability is below its threshold; the page says the types are only indicative.
 - Photos are private: uploads/skin/<makh>/, served only to their owner; deleting an analysis deletes the photo.
 
-AI contract (BinSpa_AI scripts/phase2/predict_acne_type.py AcnePipeline.analyze): predictions[] = bbox (pixels),
-detection_confidence (detector), top3 [{type, probability}] (temperature-calibrated) and type_status
-'confident' | 'uncertain' (top-1 against the calibrated accept threshold). A lesion is "reliable" only in an 'ok'
-result, with type_status 'confident' and a known type with a probability in [0, 1]; nothing else is used for the
-highlights or for service recommendations. Each lesion keeps the id of its place in the AI's predictions.
+AI contracts (both kept: saved results of either engine stay readable):
+- engine 'tiered' (BinSpa_AI default, scripts/phase2/tiered_pipeline.py): analysis_status always 'ok'; each
+  prediction has a tier: 'A' = type (+ group, probability = chance the type shown is right), 'B' = group
+  inflammatory / non_inflammatory (+ probability), 'C' = location only. warnings[] {code, message} never block;
+  statement = the measured-accuracy sentence the page must show. Only tier A lesions are "reliable". Tier B / C
+  lesions may carry guess_type + guess_probability: the AI's uncertain top-1 type, shown as "AI đoán: ... (chưa
+  chắc)" with low_confidence, never counted as a type, highlighted or used for service suggestions.
+- legacy (BinSpa_AI --engine legacy, AcnePipeline.analyze): predictions[] = bbox (pixels), detection_confidence,
+  top3 [{type, probability}] and type_status 'confident' | 'uncertain'. A lesion is "reliable" only in an 'ok'
+  result, with type_status 'confident' and a known type with a probability in [0, 1].
+Nothing but reliable lesions is used for the highlights or for service recommendations. Each lesion keeps the id
+of its place in the AI's predictions; an invalid type, group or probability is shown as location only, never
+promoted.
 """
 import io
 import math
@@ -38,6 +46,8 @@ TYPE_LABELS = {
     'pustule': 'Mụn mủ',
     'nodule': 'Nốt (mụn bọc)',
 }
+GROUP_LABELS = {'inflammatory': 'Mụn viêm', 'non_inflammatory': 'Mụn không viêm'}
+LOCATION_LABEL = 'Nghi là mụn (chưa rõ loại)'
 HIGHLIGHT_TYPES = 3  # design default, not a medical threshold
 
 
@@ -121,9 +131,38 @@ def _option(item):
                                                   probability=probability)
 
 
+def tiered_lesions(result):
+    """Tiered AI predictions -> lesions: tier A type (reliable), tier B group, otherwise location only."""
+    out = []
+    predictions = result.get('predictions')
+    for i, p in enumerate(predictions if isinstance(predictions, list) else [], 1):
+        p = p if isinstance(p, dict) else {}
+        tier, probability = p.get('tier'), _probability(p.get('probability'))
+        typed = tier == 'A' and p.get('type') in TYPE_LABELS and probability is not None
+        grouped = tier in ('A', 'B') and p.get('group') in GROUP_LABELS and probability is not None
+        guess_probability = _probability(p.get('guess_probability'))
+        guess = None if typed or p.get('guess_type') not in TYPE_LABELS or guess_probability is None else p['guess_type']
+        if typed:
+            label = TYPE_LABELS[p['type']]
+        elif grouped:
+            label = GROUP_LABELS[p['group']]
+        else:
+            label = LOCATION_LABEL
+        if guess:  # the AI's uncertain top-1 type: shown as a guess, never a reliable type
+            label = (f'{label} · ' if grouped else '') + f'AI đoán: {TYPE_LABELS[guess]} (chưa chắc)'
+        out.append(dict(id=i, bbox=_bbox(p.get('bbox')), tier='A' if typed else 'B' if grouped else 'C',
+                        type=p['type'] if typed else None, group=p['group'] if grouped else None, label=label,
+                        probability=probability if typed or grouped else guess_probability if guess else None,
+                        low_confidence=bool(guess), reliable=typed, alternatives=[],
+                        guess_type=guess, guess_probability=guess_probability if guess else None))
+    return out
+
+
 def lesions(result):
     """AI predictions -> what the page needs: id, box, and the type when the AI is confident (every type in demo).
     A missing type_status counts as not confident; an invalid top-1 is never replaced by the next option."""
+    if result.get('engine') == 'tiered':
+        return tiered_lesions(result)
     status, out = result.get('analysis_status'), []
     predictions = result.get('predictions')
     for i, p in enumerate(predictions if isinstance(predictions, list) else [], 1):
@@ -162,16 +201,42 @@ def type_groups(items, demo=False):
     return sorted(groups.values(), key=lambda g: (-g['max_probability'], -g['count'], g['type']))
 
 
+def group_counts(items):
+    c = {}
+    for x in items:
+        if x.get('group') and not x['type']:
+            c[x['group']] = c.get(x['group'], 0) + 1
+    return c
+
+
+def guess_counts(items):
+    c = {}
+    for x in items:
+        if x.get('guess_type'):
+            c[x['guess_type']] = c.get(x['guess_type'], 0) + 1
+    return c
+
+
+def _messages(entries):
+    return [r['message'] for r in entries or [] if isinstance(r, dict) and isinstance(r.get('message'), str) and r['message']]
+
+
 def public_result(result):
     items = lesions(result)
+    tiered = result.get('engine') == 'tiered'
     check = result.get('input_check') if isinstance(result.get('input_check'), dict) else {}
     retake = result.get('analysis_status') == 'retake_photo'
-    return dict(status=result.get('analysis_status'), message=result.get('message'),
-                reasons=[r['message'] for r in check.get('reasons') or [] if isinstance(r, dict) and r.get('message')],
+    statement = result.get('statement') if tiered and isinstance(result.get('statement'), str) else None
+    return dict(status=result.get('analysis_status'), engine='tiered' if tiered else 'legacy', message=result.get('message'),
+                reasons=_messages(result.get('warnings') if tiered and isinstance(result.get('warnings'), list) else check.get('reasons')),
                 image_size=result.get('image_size'), lesion_count=None if retake else len(items), lesions=items,
                 reliable_count=sum(1 for x in items if x['reliable']),
                 highlights=type_groups(items)[:HIGHLIGHT_TYPES],
-                type_counts=counts(items), type_labels=TYPE_LABELS, disclaimer=result.get('disclaimer'))
+                type_counts=counts(items), group_counts=group_counts(items),
+                location_only_count=sum(1 for x in items if x.get('tier') == 'C'),
+                guess_counts=guess_counts(items),
+                type_labels=TYPE_LABELS, group_labels=GROUP_LABELS, statement=statement,
+                disclaimer=result.get('disclaimer'))
 
 
 def serialize(row):
