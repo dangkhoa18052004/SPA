@@ -74,6 +74,10 @@ def test_flask_db_upgrade_from_existing_head(migration_engine, monkeypatch):
             'CREATE TABLE hoadon (mahd INTEGER PRIMARY KEY, tongtien NUMERIC NOT NULL, makh INTEGER REFERENCES khachhang(makh), ngaylap TIMESTAMP)',
             'CREATE TABLE goidichvu (magoi INTEGER PRIMARY KEY, active BOOLEAN NOT NULL)',
             'CREATE TABLE goidichvupurchase (id INTEGER PRIMARY KEY, amount NUMERIC NOT NULL)',
+            # Revision 0008 already includes treatment items. The later gift-key migration
+            # legitimately alters this table; a stamped fixture must include it.
+            'CREATE TABLE thelieutrinhitem (id INTEGER PRIMARY KEY, source_type VARCHAR(20))',
+            "INSERT INTO thelieutrinhitem VALUES (11,'gift')",
             'INSERT INTO hoadon (mahd,tongtien) VALUES (1,500000)', 'INSERT INTO goidichvupurchase VALUES (1,1200000)']:
             c.execute(text(sql))
     application=create_app(dict(TESTING=True,APP_ENV='testing',SQLALCHEMY_DATABASE_URI='sqlite://',
@@ -91,5 +95,6 @@ def test_flask_db_upgrade_from_existing_head(migration_engine, monkeypatch):
         config.set_main_option('script_location', 'migrations')
         assert c.execute(text('SELECT version_num FROM alembic_version')).scalar()==ScriptDirectory.from_config(config).get_current_head()
         assert c.execute(text('SELECT payable_amount FROM hoadon')).scalar()==500000
+        assert c.execute(text('SELECT id,source_type,gift_request_key FROM thelieutrinhitem')).one()==(11,'gift',None)
     with application.app_context():
         db.session.remove();db.engine.dispose()

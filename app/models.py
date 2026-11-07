@@ -484,11 +484,13 @@ class TheLieuTrinhItem(db.Model):
     expires_at = db.Column(db.DateTime, nullable=True)
     gifted_by_staff = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=True)
     gift_note = db.Column(db.Text, nullable=True)
+    gift_request_key = db.Column(db.String(64), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, server_default=db.func.now())
     gift_staff = db.relationship('NhanVien')
     service = db.relationship('DichVu')
     __table_args__ = (db.CheckConstraint('total_sessions > 0', name='ck_treatment_sessions'),
-                     db.CheckConstraint("source_type IN ('package','gift')", name='ck_treatment_item_source'))
+                     db.CheckConstraint("source_type IN ('package','gift')", name='ck_treatment_item_source'),
+                     db.Index('uq_thelieutrinhitem_gift_request_key', 'gift_request_key', unique=True))
 
 
 class LieuTrinhUsage(db.Model):
