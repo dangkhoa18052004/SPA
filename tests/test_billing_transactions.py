@@ -151,15 +151,6 @@ def test_permissions_and_missing_details(client, staff_auth_headers, customer_au
         assert client.get('/api/admin/billing/transactions/' + suffix, headers=admin_auth_headers).status_code == 404
 
 
-def test_invoice_page_uses_unified_receipt(client):
-    response = client.get('/admin/invoices')
-    assert response.status_code == 200
-    html = response.get_data(as_text=True)
-    assert 'id="typeFilter"' in html
-    assert '<dialog id="invoiceDetailModal"' in html
-    assert 'invoice-receipt.js' in html and 'invoice-receipt.css' in html
-    assert 'id="receiptPrint"' in html and 'id="receiptPay"' in html
-    assert 'info-card' not in html
 
 
 @pytest.mark.parametrize('role', ['manager', 'letan'])

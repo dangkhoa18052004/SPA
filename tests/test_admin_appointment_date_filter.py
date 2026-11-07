@@ -242,58 +242,21 @@ def test_7_appointment_at_end_of_day_included(client, admin_auth_headers, seed_a
 # =========================================================================
 # 8 & 9. Frontend JS validation tests (kiểm tra logic quy tắc custom)
 # =========================================================================
-def test_8_and_9_frontend_custom_date_validation_contract():
-    with open("app/static/js/admin/appointments.js", "r", encoding="utf-8") as f:
-        js_code = f.read()
-
-    # Rule 8: end_date < start_date báo lỗi không được nhỏ hơn và trả về null (không gọi API)
-    assert "Ngày kết thúc không được nhỏ hơn ngày bắt đầu" in js_code
-    assert "return null" in js_code
-
-    # Rule 9: thiếu start_date báo lỗi vui lòng chọn ngày bắt đầu
-    assert "Vui lòng chọn ngày bắt đầu" in js_code
-
-    # Rule 1: chỉ chọn start_date thì end_date tự bằng start_date
-    assert "endVal = startVal" in js_code
 
 
 # =========================================================================
 # 10. Đổi từ custom sang option định sẵn tự ẩn custom date area
 # =========================================================================
-def test_10_handle_date_select_change_hides_custom_area():
-    with open("app/static/js/admin/appointments.js", "r", encoding="utf-8") as f:
-        js_code = f.read()
-
-    assert "handleDateSelectChange" in js_code
-    assert "customContainer.classList.add('d-none')" in js_code
 
 
 # =========================================================================
 # 11. Reset clear toàn bộ filter và ẩn custom date area
 # =========================================================================
-def test_11_reset_filters_contract():
-    with open("app/static/js/admin/appointments.js", "r", encoding="utf-8") as f:
-        js_code = f.read()
-
-    assert "function resetFilters" in js_code
-    assert "filterDateSelect.value = ''" in js_code
-    assert "filterStatusSelect.value = ''" in js_code
-    assert "startInput.value = ''" in js_code
-    assert "endInput.value = ''" in js_code
-    assert "customContainer.classList.add('d-none')" in js_code
 
 
 # =========================================================================
 # 12. Bảng lịch và statistics dùng cùng dateRange
 # =========================================================================
-def test_12_table_and_statistics_use_same_date_range_contract():
-    with open("app/static/js/admin/appointments.js", "r", encoding="utf-8") as f:
-        js_code = f.read()
-
-    # Cả hai hàm đều nhận cùng dateRange từ getActiveDateRange
-    assert "function getActiveDateRange()" in js_code
-    assert "loadAppointments(filters, dateRange)" in js_code
-    assert "loadStatistics(dateRange)" in js_code
 
 
 # =========================================================================
@@ -320,24 +283,8 @@ def test_13_status_filter_works_with_date_filter(client, admin_auth_headers, see
 # =========================================================================
 # 14. Search vẫn hoạt động sau khi filter ngày
 # =========================================================================
-def test_14_search_works_with_filter():
-    with open("app/static/js/admin/appointments.js", "r", encoding="utf-8") as f:
-        js_code = f.read()
-
-    assert "function searchAppointments" in js_code
-    assert "function clearSearch" in js_code
 
 
 # =========================================================================
 # 15. UI HTML chứa đúng IDs và cấu trúc theo Bước 2
 # =========================================================================
-def test_15_html_custom_date_ui_elements():
-    with open("app/templates/admin/appointments.html", "r", encoding="utf-8") as f:
-        html = f.read()
-
-    assert 'id="filter-date-select"' in html
-    assert 'id="custom-date-filter"' in html
-    assert 'id="filter-start-date"' in html
-    assert 'id="filter-end-date"' in html
-    assert 'onchange="handleDateSelectChange()"' in html
-    assert 'onclick="applyCustomDateFilter()"' in html

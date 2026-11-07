@@ -17,21 +17,22 @@ def test_care_flags_and_unknown_page(app, client, tmp_path, monkeypatch, staff_a
     paths = ['/admin/loyalty', '/admin/reviews', '/admin/chat']
     app.config.update(BUSINESS_PORTAL_ENABLED=True, ADMIN_CARE_REACT_ENABLED=False)
     for path in paths:
-        assert b'portal-test.js' not in client.get(path).data
+        assert b'portal-test.js' in client.get(path).data
     app.config['ADMIN_CARE_REACT_ENABLED'] = True
     for path in paths:
         assert b'portal-test.js' in client.get(path).data
-        assert b'portal-test.js' not in client.get(path + '?ui=legacy').data
+        assert b'portal-test.js' in client.get(path + '?ui=legacy').data
     assert client.get('/api/me/operations', headers=staff_auth_headers).json['features']['admin_care'] is True
     unknown = client.get('/admin/page-does-not-exist')
     assert unknown.status_code == 404 and b'portal-test.js' in unknown.data
     app.config['BUSINESS_PORTAL_ENABLED'] = False
-    assert client.get('/api/me/operations', headers=staff_auth_headers).json['features']['admin_care'] is False
+    assert client.get('/api/me/operations', headers=staff_auth_headers).json['features']['admin_care'] is True
     for path in paths:
-        assert b'portal-test.js' not in client.get(path).data
+        assert b'portal-test.js' in client.get(path).data
     (folder / 'portal-test.js').unlink()
     app.config['BUSINESS_PORTAL_ENABLED'] = True
     assert b'portal-test.js' not in client.get('/admin/chat').data
+    assert client.get('/admin/chat').status_code == 503
 
 
 @pytest.fixture

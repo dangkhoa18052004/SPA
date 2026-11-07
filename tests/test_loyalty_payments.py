@@ -191,8 +191,7 @@ def test_reward_api_double_submit_voucher_and_physical_fulfillment(app,client,ad
 
 def test_admin_and_customer_pages(client):
     admin=client.get('/admin/loyalty')
-    assert admin.status_code==200 and 'loyalty.js' in admin.text
-    assert 'data-tab="redemptions"' in admin.text
+    assert admin.status_code==200 and 'id="root"' in admin.text
     profile=client.get('/profile')
     assert 'loyalty-section' in profile.text and 'js/customers/loyalty.js' in profile.text
 

@@ -1,5 +1,7 @@
 async page => {
-  const base = 'http://127.0.0.1:59151', out = 'output/skin-map-react-2026-10-24';
+  const base = new URL(page.url()).origin, out = 'output/cleanup-v1-2026-11-07/skin-map';
+  const marker = await (await page.request.get(base + '/__qa/ping')).json();
+  if (marker.environment !== 'isolated-sqlite' || marker.fixture !== 'skin-map') throw Error('Expected isolated skin-map fixture');
   const errors = [], failures = [], checks = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('requestfailed', r => failures.push(r.url()));

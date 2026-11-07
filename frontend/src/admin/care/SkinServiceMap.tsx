@@ -108,8 +108,8 @@ function Editor() {
         {(proposed || dirty) && <Alert className="care-section" showIcon type="warning" message={proposed ? 'Đây là bản nháp đề xuất, chưa được lưu và duyệt.' : 'Bạn có thay đổi chưa lưu và duyệt.'} />}
         {error && <Alert className="care-section" type="error" showIcon message={error} description="Các lựa chọn vẫn được giữ. Hệ thống không tự gửi lại yêu cầu." />}
         <Space wrap className="care-section">
-          <Button onClick={requestProposal} loading={busy === 'proposal'} disabled={unavailable}>Nhờ Gemini đề xuất</Button>
-          <Button type="primary" onClick={confirmSave} loading={busy === 'save'} disabled={unavailable}>Lưu và duyệt</Button>
+          <Button aria-label="Nhờ Gemini đề xuất" onClick={requestProposal} loading={busy === 'proposal'} disabled={unavailable}>Nhờ Gemini đề xuất</Button>
+          <Button aria-label="Lưu và duyệt" type="primary" onClick={confirmSave} loading={busy === 'save'} disabled={unavailable}>Lưu và duyệt</Button>
           <Button onClick={discard} disabled={unavailable || (!dirty && !proposed)}>Hủy thay đổi</Button>
         </Space>
       </Card>

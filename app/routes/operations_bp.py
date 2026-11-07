@@ -99,12 +99,12 @@ def me():
             bi=bool(current_app.config.get('BI_REPORTS_ENABLED')), observability=bool(current_app.config.get('OBSERVABILITY_ENABLED')),
             crm=bool(current_app.config.get('CRM_ENABLED')), recommendation_metrics=bool(current_app.config.get('RECOMMENDATION_METRICS_ENABLED')),
             employee_portal=bool(current_app.config.get('EMPLOYEE_PORTAL_ENABLED')),
-            business_portal=bool(current_app.config.get('BUSINESS_PORTAL_ENABLED')),
-            admin_booking=bool(current_app.config.get('BUSINESS_PORTAL_ENABLED') and current_app.config.get('ADMIN_BOOKING_REACT_ENABLED')),
-            admin_billing=bool(current_app.config.get('BUSINESS_PORTAL_ENABLED') and current_app.config.get('ADMIN_BILLING_REACT_ENABLED')),
-            admin_catalog=bool(current_app.config.get('BUSINESS_PORTAL_ENABLED') and current_app.config.get('ADMIN_CATALOG_REACT_ENABLED')),
-            admin_people=bool(current_app.config.get('BUSINESS_PORTAL_ENABLED') and current_app.config.get('ADMIN_PEOPLE_REACT_ENABLED')),
-            admin_care=bool(current_app.config.get('BUSINESS_PORTAL_ENABLED') and current_app.config.get('ADMIN_CARE_REACT_ENABLED')),
+            business_portal=True,
+            admin_booking=True,
+            admin_billing=True,
+            admin_catalog=True,
+            admin_people=True,
+            admin_care=True,
             payroll=bool(current_app.config.get('PAYROLL_V2_ENABLED')), simple_attendance=att.simple_mode()), timezone='Asia/Ho_Chi_Minh')
 
 

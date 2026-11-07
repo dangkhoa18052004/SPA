@@ -106,17 +106,21 @@ export function InvoicePayment({ invoiceId, onClose, onPaid }: { invoiceId: numb
   const [qr, setQr] = useState<Qr>();
   const [qrStatus, setQrStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [settling, setSettling] = useState(false);
   const generation = useRef(0);
-  async function load(id: number) {
+  const paymentInFlight = useRef(false);
+  async function load(id: number, token = generation.current) {
     const data = await api<Invoice>(`/api/admin/invoices/${id}`);
-    setInvoice(data); return data;
+    if (token === generation.current) setInvoice(data);
+    return data;
   }
   function finish(text: string) { message.success(text); onPaid?.(); onClose(); }
   useEffect(() => {
     const token = ++generation.current;
     setInvoice(undefined); setError(''); setMode('choose'); setQr(undefined); setQrStatus(''); setCash(null);
+    setBusy(false); setSettling(false); paymentInFlight.current = false;
     if (invoiceId === null) return;
-    load(invoiceId).then(data => {
+    load(invoiceId, token).then(data => {
       if (token !== generation.current) return;
       if (data.trangthai === PAID) finish('Hóa đơn đã được thanh toán.');
       else setCash(payable(data));
@@ -139,24 +143,27 @@ export function InvoicePayment({ invoiceId, onClose, onPaid }: { invoiceId: numb
   }, [mode, qr, invoiceId]);
 
   async function settle(action: () => Promise<unknown>, success: string) {
-    if (!invoice || busy) return;
-    setBusy(true);
-    try { await action(); finish(success); }
+    if (!invoice || busy || paymentInFlight.current) return;
+    const token = generation.current;
+    paymentInFlight.current = true; setBusy(true); setSettling(true);
+    try { await action(); if (token === generation.current) finish(success); }
     catch (e) {
+      if (token !== generation.current) return;
       const err = e as ApiError;
       // Outcome unknown or "already paid": the invoice itself is the source of truth.
-      try { const latest = await load(invoice.mahd); if (latest.trangthai === PAID) { finish(success); return; } } catch { /* keep the original error */ }
-      message.error(err.status === 0 ? 'Chưa rõ kết quả thanh toán. Đã kiểm tra lại: hóa đơn vẫn chưa thanh toán.' : err.message);
-    } finally { setBusy(false); }
+      try { const latest = await load(invoice.mahd, token); if (token !== generation.current) return; if (latest.trangthai === PAID) { finish(success); return; } } catch { /* keep the original error */ }
+      if (token === generation.current) message.error(err.status === 0 ? 'Chưa rõ kết quả thanh toán. Đã kiểm tra lại: hóa đơn vẫn chưa thanh toán.' : err.message);
+    } finally { if (token === generation.current) { paymentInFlight.current = false; setBusy(false); setSettling(false); } }
   }
   async function startQr() {
-    if (!invoice) return;
+    if (!invoice || busy) return;
+    const token = generation.current;
     setBusy(true);
-    try { const data = await post<Qr>(`/api/admin/invoices/${invoice.mahd}/generate-qr`, {}); setQr(data); setMode('qr'); setQrStatus('Đang chờ ngân hàng xác nhận…'); }
-    catch (e) { message.error((e as Error).message); } finally { setBusy(false); }
+    try { const data = await post<Qr>(`/api/admin/invoices/${invoice.mahd}/generate-qr`, {}); if (token !== generation.current) return; setQr(data); setMode('qr'); setQrStatus('Đang chờ ngân hàng xác nhận…'); }
+    catch (e) { if (token === generation.current) message.error((e as Error).message); } finally { if (token === generation.current) setBusy(false); }
   }
   const due = invoice ? payable(invoice) : 0;
-  return <Modal open={invoiceId !== null} onCancel={() => { if (!busy) onClose(); }} footer={null} destroyOnHidden maskClosable={!busy}
+  return <Modal open={invoiceId !== null} onCancel={() => { if (!settling) onClose(); }} footer={null} destroyOnHidden maskClosable={!settling}
     title={invoiceId !== null ? `Thanh toán hóa đơn #${code(invoiceId)}` : ''} width={560}>
     {error ? <Alert type="error" showIcon message={error} action={<Button onClick={() => invoiceId !== null && load(invoiceId).then(() => setError('')).catch(e => setError(e.message))}>Thử lại</Button>} />
       : !invoice ? <Skeleton active /> : <div className="invoice-payment">

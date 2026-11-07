@@ -11,27 +11,10 @@ def _read(path):
         return f.read()
 
 
-def test_status_dropdown_has_all_five_statuses():
-    html = _read('app/templates/admin/appointments.html')
-    select = re.search(r'<select id="filter-status-select".*?</select>', html, re.S).group(0)
-    values = re.findall(r'<option value="(\w*)"', select)
-    assert values == ['', 'pending', 'confirmed', 'in_progress', 'completed', 'cancelled']
 
 
-def test_reset_button_is_never_hidden_by_utility_classes():
-    html = _read('app/templates/admin/appointments.html')
-    button = re.search(r'<button[^>]*id="reset-filters-btn"[^>]*>', html).group(0)
-    assert 'd-none' not in button and 'onclick="resetFilters()"' in button
-    assert 'd-lg-flex' not in html  # lớp không tồn tại trong utilities.css
 
 
-def test_reset_clears_search_state_and_reloads_table_and_stats():
-    js = _read('app/static/js/admin/appointments.js')
-    body = js[js.index('function resetFilters()'):js.index('function openAddAppointmentModal()')]
-    assert "appointmentSearchText = ''" in body
-    assert 'loadAppointments({}, emptyRange)' in body and 'loadStatistics(emptyRange)' in body
-    # Search áp dụng qua visibleAppointments nên phân trang không mất kết quả tìm kiếm.
-    assert 'Math.ceil(visibleAppointments().length' in js
 
 
 def test_api_filters_pending_and_in_progress(app, client, admin_auth_headers):

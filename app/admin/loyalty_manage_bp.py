@@ -31,7 +31,7 @@ def manager():
 
 @admin_loyalty_bp.route('/admin/loyalty')
 def page():
-    return admin_portal_page('Điểm thưởng và quà tặng', 'ADMIN_CARE_REACT_ENABLED') or render_template('admin/loyalty.html')
+    return admin_portal_page('Điểm thưởng và quà tặng')
 
 
 @admin_loyalty_bp.route('/api/admin/loyalty/config', methods=['GET', 'PUT'])

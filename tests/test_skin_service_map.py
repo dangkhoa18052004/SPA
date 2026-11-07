@@ -28,9 +28,9 @@ def test_admin_page_uses_care_react_shell_and_keeps_legacy_override(app, client)
     assert page.status_code == 200 and b'portal/' in page.data
     assert b'id="skin-map-groups"' not in page.data
     legacy = client.get('/admin/skin-service-map?ui=legacy')
-    assert legacy.status_code == 200 and b'id="skin-map-groups"' in legacy.data
+    assert legacy.status_code == 200 and b'portal/' in legacy.data
     app.config['ADMIN_CARE_REACT_ENABLED'] = False
-    assert b'id="skin-map-groups"' in client.get('/admin/skin-service-map').data
+    assert b'portal/' in client.get('/admin/skin-service-map').data
 
 
 def test_mapping_migration_on_postgresql_and_sqlite(migration_engine):

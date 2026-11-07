@@ -29,10 +29,10 @@ def test_ui_entries_are_independent_with_legacy_fallback(app, client, tmp_path, 
     # Entry URLs must match imports from split chunks, avoiding a second root via ?v=.
     assert b'portal.js?' not in admin and b'booking.js?' not in booking
     assert b'booking.js' not in client.get('/appointments/create?ui=legacy').data
-    assert b'portal.js' not in client.get('/admin/dashboard?ui=legacy').data
+    assert b'portal.js' in client.get('/admin/dashboard?ui=legacy').data
     app.config.update(BUSINESS_PORTAL_ENABLED=False, CUSTOMER_BOOKING_REACT_ENABLED=False)
     assert b'booking.js' not in client.get('/appointments/create').data
-    assert b'portal.js' not in client.get('/admin/dashboard').data
+    assert b'portal.js' in client.get('/admin/dashboard').data
 
 
 def test_dashboard_uses_current_role_and_only_own_staff_appointments(app, client, staff_auth_headers, customer_auth_headers):

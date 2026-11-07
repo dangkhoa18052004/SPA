@@ -220,13 +220,6 @@ def test_existing_treatment_booking_gift_and_ledger_ignore_sale_flags(app, clien
         assert counts['available_sessions'] == item['available_sessions'] - int(action == 'complete')
 
 
-def test_package_form_explains_independent_sale_flags(client):
-    page = client.get('/admin/packages/new').get_data(as_text=True)
-    for text in ('name="customer_sale_enabled"', 'name="staff_sale_enabled"',
-            'Cho phép bán trên website', 'Cho phép nhân viên bán tại quầy', 'Gói đang hoạt động',
-            'Liệu trình đã mua vẫn được sử dụng.'):
-        assert text in page
-    assert 'id="salePackageSearch"' in client.get('/admin/package-sales').get_data(as_text=True)
 
 
 def test_counter_history_pages_past_200_without_changing_first_page(app, client, catalog):

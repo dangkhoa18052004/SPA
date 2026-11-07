@@ -81,7 +81,7 @@ export function isAppPath(href: string, me: Me) {
     '/admin/invoices': !!f.admin_billing, '/admin/package-sales': !!f.admin_billing,
     '/admin/services': !!f.admin_catalog, '/admin/packages': !!f.admin_catalog,
     '/admin/staff': !!f.admin_people, '/admin/roles': !!f.admin_people, '/admin/shifts': !!f.admin_people, '/admin/approve-shifts': !!f.admin_people,
-    '/admin/my-schedule': !!f.admin_people, '/admin/register-shift': !!f.admin_people, '/admin/salary': !!f.admin_people,
+    '/admin/my-schedule': !!f.admin_people, '/admin/register-shift': !!f.admin_people, '/admin/salary': !!f.admin_people && !!f.payroll,
     '/admin/crm': !!f.crm, '/admin/reports': !!f.bi, '/admin/security': !!f.staff_security,
     '/admin/loyalty': !!f.admin_care, '/admin/reviews': !!f.admin_care, '/admin/chat': !!f.admin_care, '/admin/skin-service-map': !!f.admin_care,
   } as Record<string, boolean>)[path] ?? false;

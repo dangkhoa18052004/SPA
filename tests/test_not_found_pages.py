@@ -9,7 +9,7 @@ def test_unknown_page_renders_friendly_404(client):
 
 
 def test_unknown_staff_area_page_points_back_to_admin(client, app):
-    app.config['BUSINESS_PORTAL_ENABLED'] = False  # legacy admin: abort(404) from the admin blueprint
+    app.config['BUSINESS_PORTAL_ENABLED'] = False  # Retired flag cannot change the renderer or status.
     response = client.get('/admin/khong-ton-tai', headers={'Accept': 'text/html'})
     assert response.status_code == 404
     assert 'href="/admin/dashboard"' in response.get_data(as_text=True)

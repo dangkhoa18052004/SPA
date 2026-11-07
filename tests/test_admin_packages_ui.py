@@ -3,25 +3,6 @@ from app.models import DichVu, GoiDichVu
 from app.services import package_service
 
 
-def test_admin_package_pages_are_separated(client):
-    list_page = client.get('/admin/packages')
-    assert list_page.status_code == 200
-    assert b'data-admin-packages-page="list"' in list_page.data
-    assert b'id="packageForm"' not in list_page.data
-    assert b'id="postCareForm"' not in list_page.data
-
-    create_page = client.get('/admin/packages/new')
-    assert create_page.status_code == 200
-    assert b'data-admin-packages-page="form"' in create_page.data
-    assert b'data-form-mode="create"' in create_page.data
-    assert b'id="packageForm"' in create_page.data
-
-    detail_page = client.get('/admin/packages/123')
-    edit_page = client.get('/admin/packages/123/edit')
-    assert detail_page.status_code == 200
-    assert b'data-admin-packages-page="detail"' in detail_page.data
-    assert edit_page.status_code == 200
-    assert b'data-form-mode="edit"' in edit_page.data
 
 
 def test_admin_can_read_inactive_package_detail(app, client, admin_auth_headers):
@@ -47,7 +28,7 @@ def test_admin_can_read_inactive_package_detail(app, client, admin_auth_headers)
 def test_post_care_is_managed_from_service_form(app, client, admin_auth_headers):
     services_page = client.get('/admin/services')
     assert services_page.status_code == 200
-    assert b'id="service-post-care"' in services_page.data
+    assert b'id="root"' in services_page.data
 
     response = client.post('/api/admin/services', headers=admin_auth_headers, data={
         'tendv': 'Chăm sóc da kiểm thử',
