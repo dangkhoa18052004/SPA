@@ -857,7 +857,7 @@ function showChatMessage(type, message) {
     if (!chatMessages) return;
     
     const messageClass = type === 'user' ? 'user-message' : 'bot-message';
-    const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    const timeStr = new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
     const messageHtml = `
         <div class="chat-message ${messageClass}">
             <div class="message-content">
@@ -1251,7 +1251,7 @@ function formatMessageTime(timeStr) {
     
     const date = new Date(timeStr);
     if (!timeStr.includes('Z') && !timeStr.includes('+')) {
-        const utcDate = new Date(timeStr.replace(' ', 'T') + 'Z');
+        const utcDate = new Date(timeStr.replace(' ', 'T') + '+07:00');
         return utcDate.toLocaleTimeString('vi-VN', { 
             hour: '2-digit', 
             minute: '2-digit',

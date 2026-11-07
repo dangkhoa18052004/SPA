@@ -2,7 +2,7 @@
     'use strict';
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const price = value => new Intl.NumberFormat('vi-VN', {style:'currency',currency:'VND'}).format(Number(value));
-    const date = value => value ? new Date(value).toLocaleDateString('vi-VN') : '';
+    const date = value => value ? new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '';
     const status = value => ({active:'Đang hoạt động', used_up:'Đã dùng hết', expired:'Hết hạn',cancelled:'Đã hủy',pending:'Chờ thanh toán',paid:'Đã thanh toán',failed:'Thất bại',reserved:'Đang giữ',consumed:'Đã sử dụng',released:'Đã trả lại'}[value] || value);
     const isAdmin = () => document.querySelector('[data-package-page="admin"], [data-package-page="sales"]');
     async function api(url, method='GET', data) {

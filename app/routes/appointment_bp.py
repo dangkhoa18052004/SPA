@@ -1,3 +1,4 @@
+from ..time_utils import vn_iso
 import os
 from datetime import datetime, timedelta
 from flask import Blueprint, request, jsonify, current_app
@@ -170,7 +171,7 @@ def get_my_appointments():
             invoice = prepay_service.summary(apt)
             result.append({
                 "malh": apt.malh,
-                "ngaygio": apt.ngaygio.isoformat(),
+                "ngaygio": vn_iso(apt.ngaygio),
                 "dichvu": ", ".join(services) if services else "Không có dịch vụ",
                 "services": [dict(madv=d.madv, tendv=d.dichvu.tendv, gia=str(d.dichvu.gia),
                                   thoiluong=d.dichvu.thoiluong, package=d.madv in covered)

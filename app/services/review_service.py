@@ -6,6 +6,8 @@ Ràng buộc:
 - Mỗi lịch hẹn chỉ được đánh giá 1 lần (1 review per appointment).
 - Điểm đánh giá từ 1 đến 5 sao.
 """
+from ..time_utils import vn_iso
+from ..time_utils import vn_now
 
 from datetime import datetime
 from flask import current_app
@@ -84,17 +86,17 @@ def serialize_review(review, public=False):
     used = {d.madv for d in review.lichhen.chitiet} if review.lichhen else set()
     services = [dict(madv=link.madv, tendv=link.service.tendv) for link in review.service_links if link.madv in used]
     result = dict(madg=review.madg, rating=review.rating, comment=review.comment or '',
-        created_at=review.created_at.isoformat(), updated_at=review.updated_at.isoformat() if review.updated_at else None,
+        created_at=vn_iso(review.created_at), updated_at=vn_iso(review.updated_at) if review.updated_at else None,
         service_items=services, services=', '.join(s['tendv'] for s in services),
         customer_name=mask_customer_name(review.khachhang.hoten) if public else review.khachhang.hoten,
         verified=bool(review.lichhen and review.lichhen.trangthai == 'completed' and review.lichhen.makh == review.makh and services),
-        reply=dict(id=reply.id, content=reply.content, created_at=reply.created_at.isoformat(),
-            updated_at=reply.updated_at.isoformat() if reply.updated_at else None) if reply else None)
+        reply=dict(id=reply.id, content=reply.content, created_at=vn_iso(reply.created_at),
+            updated_at=vn_iso(reply.updated_at) if reply.updated_at else None) if reply else None)
     if not public:
         result.update(malh=review.malh, manv=review.manv,
             staff_name=review.nhanvien.hoten if review.nhanvien else 'N/A',
             nhanvien=review.nhanvien.hoten if review.nhanvien else 'N/A',
-            appointment_date=review.lichhen.ngaygio.isoformat() if review.lichhen else None)
+            appointment_date=vn_iso(review.lichhen.ngaygio) if review.lichhen else None)
         if reply:
             result['reply']['staff_name'] = reply.staff.hoten
     return result
@@ -145,7 +147,7 @@ def create_review(customer_id, appointment_id, rating, comment=None, service_ids
             manv=apt.manv,
             rating=rating_int,
             comment=comment.strip() if comment and isinstance(comment, str) else None,
-            created_at=datetime.utcnow(),
+            created_at=vn_now(),
         )
         db.session.add(new_review)
         new_review.service_links = [DanhGiaDichVu(madv=s) for s in sorted(set(selected))]
@@ -218,7 +220,7 @@ def get_staff_reviews(manv):
             "rating": r.rating,
             "comment": r.comment or "",
             "customer_name": cust_name,
-            "created_at": r.created_at.isoformat(),
+            "created_at": vn_iso(r.created_at),
         })
 
     return {
@@ -268,7 +270,7 @@ def get_admin_review_stats():
             "comment": r.comment or "",
             "customer_name": r.khachhang.hoten if r.khachhang else "Khách hàng",
             "staff_name": r.nhanvien.hoten if r.nhanvien else "N/A",
-            "created_at": r.created_at.isoformat(),
+            "created_at": vn_iso(r.created_at),
         })
 
     return {
@@ -297,7 +299,7 @@ def update_review(review_id, customer_id, data):
     if set(data) - {'rating', 'comment'}:
         raise ReviewValidationError('Chỉ được sửa số sao và nhận xét.')
     review.rating, review.comment = review_values(data.get('rating', review.rating), data.get('comment', review.comment))
-    review.updated_at = datetime.utcnow()
+    review.updated_at = vn_now()
     db.session.commit()
     return serialize_review(review)
 
@@ -325,7 +327,7 @@ def save_reply(review_id, staff, content):
         raise ReviewValidationError('Phản hồi phải có nội dung, tối đa 5000 ký tự.')
     if review.reply:
         review.reply.content, review.reply.staff_id = content.strip(), staff.manv
-        review.reply.updated_at = datetime.utcnow()
+        review.reply.updated_at = vn_now()
     else:
         review.reply = ReviewReply(staff_id=staff.manv, content=content.strip())
     db.session.commit()

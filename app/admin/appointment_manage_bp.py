@@ -1,3 +1,4 @@
+from ..time_utils import vn_iso, vn_now
 import os
 from datetime import datetime, date, timedelta, time
 from flask import Blueprint, request, jsonify, current_app, g
@@ -326,7 +327,7 @@ def get_all_appointments_admin():
             result.append({
                 **appointment_billing_data(apt, invoice_map.get(apt.malh), coverage_map.get(apt.malh, set())),
                 "malh": apt.malh,
-                "ngaygio": apt.ngaygio.isoformat(),
+                "ngaygio": vn_iso(apt.ngaygio),
                 "khachhang_hoten": apt.khachhang.hoten if apt.khachhang else "N/A",
                 "makh": apt.makh,
                 "khachhang_sdt": apt.khachhang.sdt if apt.khachhang else None,
@@ -376,7 +377,7 @@ def get_my_appointments():
 
             result.append({
                 "malh": apt.malh,
-                "ngaygio": apt.ngaygio.isoformat(),
+                "ngaygio": vn_iso(apt.ngaygio),
                 "dichvu": ", ".join([s["tendv"] for s in services]),
                 "services": services,
                 "nhanvien": apt.nhanvien.hoten if apt.nhanvien else "Chưa phân công",
@@ -407,7 +408,7 @@ def get_my_schedule_by_date_range():
         if start_date_str:
             start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
         else:
-            start_date = date.today()
+            start_date = vn_now().date()
 
         if end_date_str:
             end_date = datetime.strptime(end_date_str, "%Y-%m-%d").date() + timedelta(days=1)
@@ -442,7 +443,7 @@ def get_my_schedule_by_date_range():
             result.append({
                 **appointment_billing_data(apt, invoice_map.get(apt.malh), coverage_map.get(apt.malh, set())),
                 "malh": apt.malh,
-                "ngaygio": apt.ngaygio.isoformat(),
+                "ngaygio": vn_iso(apt.ngaygio),
                 "khachhang_hoten": apt.khachhang.hoten if apt.khachhang else "Khách vãng lai",
                 "dichvu_ten": dichvu_ten,
                 "nhanvien_hoten": staff.hoten,
@@ -493,7 +494,7 @@ def get_appointment_detail(malh):
         result = {
             **appointment_billing_data(apt, invoice_map.get(apt.malh), coverage_map.get(apt.malh, set())),
             "malh": apt.malh,
-            "ngaygio": apt.ngaygio.isoformat(),
+            "ngaygio": vn_iso(apt.ngaygio),
             "khachhang": {
                 "makh": apt.khachhang.makh,
                 "hoten": apt.khachhang.hoten,

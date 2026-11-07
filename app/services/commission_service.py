@@ -10,6 +10,7 @@ Mức hoa hồng: DichVu.commission_fixed (VNĐ/lượt) nếu có, ngược l�
 Bản ghi được chụp lại khi ghi: đổi mức hoa hồng/giá về sau không sửa lịch sử.
 Mỗi (lịch hẹn, dịch vụ) chỉ có một bản ghi; hoàn thành lặp không tạo thêm.
 """
+from ..time_utils import vn_iso
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, timedelta
 
@@ -145,7 +146,7 @@ def serialize(entry):
                 rate_percent=str(entry.rate_percent) if entry.rate_percent is not None else None,
                 fixed_amount=str(entry.fixed_amount) if entry.fixed_amount is not None else None,
                 amount=str(entry.amount), status=entry.status,
-                earned_at=entry.earned_at.isoformat())
+                earned_at=vn_iso(entry.earned_at))
 
 
 def parse_policy(percent_raw, fixed_raw):

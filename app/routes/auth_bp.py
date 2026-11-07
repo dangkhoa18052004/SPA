@@ -1,3 +1,4 @@
+from ..time_utils import vn_now
 
 from app.services.email_service import send_email
 from flask import Blueprint, request, jsonify, current_app, session
@@ -118,7 +119,7 @@ def register():
             
         elif existing_customer_sdt.trangthai == 'pending':
             try:
-                otp_code, otp_expire = generate_code(6), datetime.utcnow() + timedelta(minutes=10)
+                otp_code, otp_expire = generate_code(6), vn_now() + timedelta(minutes=10)
                 existing_customer_sdt.otp_code = otp_code
                 existing_customer_sdt.otp_expire = otp_expire
                 existing_customer_sdt.hoten = hoten
@@ -144,7 +145,7 @@ def register():
         return jsonify({"success": False, "message": "Tên tài khoản hoặc Email đã tồn tại"}), 409
 
     try:
-        otp_code, otp_expire = generate_code(6), datetime.utcnow() + timedelta(minutes=10)
+        otp_code, otp_expire = generate_code(6), vn_now() + timedelta(minutes=10)
         user = KhachHang(
             taikhoan=taikhoan, 
             matkhau=generate_password_hash(matkhau), 
@@ -207,14 +208,14 @@ def verify_otp():
     if user.trangthai != 'pending': 
         return jsonify({"success": False, "message": "Tài khoản không ở trạng thái chờ kích hoạt"}), 400
     
-    if not user.otp_expire or user.otp_expire < datetime.utcnow():
+    if not user.otp_expire or user.otp_expire < vn_now():
         return jsonify({"success": False, "message": "Mã OTP đã hết hạn"}), 400
 
     try:
         # Compare-and-set obtains the customer write lock, including on SQLite.
         # A retry/racing request cannot activate or issue a second time.
         changed = KhachHang.query.filter_by(makh=user.makh, trangthai='pending', otp_code=otp_code).filter(
-            KhachHang.otp_expire >= datetime.utcnow()).update(
+            KhachHang.otp_expire >= vn_now()).update(
                 {KhachHang.trangthai: 'active', KhachHang.otp_code: None, KhachHang.otp_expire: None},
                 synchronize_session=False)
         if not changed:
@@ -314,7 +315,7 @@ def forgot_password():
     # Nếu họ có email, tiếp tục như cũ
     code = generate_code(6)
     user.resettoken = code
-    user.resettokenexpire = datetime.utcnow() + timedelta(minutes=15)
+    user.resettokenexpire = vn_now() + timedelta(minutes=15)
     db.session.commit()
 
     try:
@@ -342,7 +343,7 @@ def resend_otp():
     # Tạo OTP mới
     otp_code = generate_code(6)
     user.otp_code = otp_code
-    user.otp_expire = datetime.utcnow() + timedelta(minutes=10)
+    user.otp_expire = vn_now() + timedelta(minutes=10)
     db.session.commit()
     
     try:
@@ -427,7 +428,7 @@ def reset_password():
     if not user: 
         return jsonify({"success": False, "message": "Mã khôi phục không hợp lệ hoặc đã được sử dụng"}), 404
         
-    if user.resettokenexpire < datetime.utcnow(): 
+    if user.resettokenexpire < vn_now():
         return jsonify({"success": False, "message": "Mã khôi phục đã hết hạn"}), 400
 
     try:

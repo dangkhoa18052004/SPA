@@ -1,3 +1,4 @@
+from ..time_utils import vn_now
 import hmac
 import re
 from decimal import Decimal, InvalidOperation
@@ -169,7 +170,7 @@ def process_sepay_transaction(data):
         mahd=invoice.mahd,
         sotien=invoice_amount,
         phuongthuc="VietQR (SePay)",
-        ngaythanhtoan=datetime.utcnow()
+        ngaythanhtoan=vn_now()
     )
     invoice.trangthai = 'Đã thanh toán'
     db.session.add(new_payment)

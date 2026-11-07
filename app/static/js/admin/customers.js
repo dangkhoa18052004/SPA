@@ -474,7 +474,7 @@ async function viewCustomerDetail(makh, openGift = false) {
             <div class="detail-item"><label>Email:</label> <span>${escapeHtml(customer.email || 'N/A')}</span></div>
             <div class="detail-item"><label>Tài khoản:</label> <span>${escapeHtml(customer.taikhoan || 'N/A')}</span></div>
             <div class="detail-item"><label>Địa chỉ:</label> <span>${escapeHtml(customer.diachi || 'N/A')}</span></div>
-            <div class="detail-item"><label>Ngày tạo:</label> <span>${customer.ngaytao ? new Date(customer.ngaytao).toLocaleDateString('vi-VN') : 'N/A'}</span></div>
+            <div class="detail-item"><label>Ngày tạo:</label> <span>${customer.ngaytao ? new Date(customer.ngaytao).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'N/A'}</span></div>
             <div class="detail-item"><label>Trạng thái:</label> <span class="badge badge-${getStatusBadgeClass(customer.trangthai)}">${getStatusText(customer.trangthai)}</span></div>
         `;
         

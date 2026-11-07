@@ -1,4 +1,5 @@
 """A question survives the page that submitted it, without duplicate AI calls or IDOR."""
+from app.time_utils import vn_now
 from datetime import datetime, timedelta
 from uuid import uuid4
 import json
@@ -124,10 +125,10 @@ def test_permission_is_checked_again_when_worker_runs(queued, client, customer_a
 def test_expired_and_interrupted_jobs_do_not_stay_pending_forever(queued, client):
     body = payload(); client.post('/api/ai/chat/jobs', json=body)
     with queued.app_context():
-        row = AIChatJob.query.one(); row.status = 'PROCESSING'; row.started_at = datetime.utcnow() - timedelta(minutes=6)
+        row = AIChatJob.query.one(); row.status = 'PROCESSING'; row.started_at = vn_now() - timedelta(minutes=6)
         db.session.commit(); jobs.expire_stale(); db.session.refresh(row)
         assert row.status == 'FAILED'
-        row.expires_at = datetime.utcnow() - timedelta(seconds=1); db.session.commit()
+        row.expires_at = vn_now() - timedelta(seconds=1); db.session.commit()
     assert client.get('/api/ai/chat/jobs/' + body['request_id']).status_code == 410
     result = queued.test_cli_runner().invoke(args=['ai', 'prune-chat-jobs', '--dry-run'])
     assert result.exit_code == 0 and 'jobs=1' in result.output

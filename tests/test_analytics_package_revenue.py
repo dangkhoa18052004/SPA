@@ -4,7 +4,7 @@ from datetime import timedelta
 from app.extensions import db
 from app.models import HoaDon, ThanhToan, GoiDichVuPurchase
 from app.services import package_service, analytics_service
-from app.time_utils import utc_now
+from app.time_utils import vn_now
 
 from test_phase4_packages_care import package_data, activate, purchase  # noqa: F401
 
@@ -26,7 +26,7 @@ def _pay_service(app, customer_id, amount=300000):
         db.session.add(invoice)
         db.session.flush()
         db.session.add(ThanhToan(mahd=invoice.mahd, sotien=amount, phuongthuc='Tiền mặt',
-                                 ngaythanhtoan=utc_now()))
+                                 ngaythanhtoan=vn_now()))
         db.session.commit()
 
 

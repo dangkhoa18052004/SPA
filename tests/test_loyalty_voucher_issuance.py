@@ -1,3 +1,5 @@
+from app.time_utils import vn_iso
+from app.time_utils import vn_now
 from datetime import datetime, timedelta
 from decimal import Decimal
 import pytest
@@ -112,7 +114,7 @@ def test_gift_payment_release_finalize_and_cancel(app, client, admin_auth_header
 
 
 def configure(app, template, **overrides):
-    data = dict(enabled=True, reward_id=template, starts_at=(datetime.utcnow()-timedelta(minutes=1)).isoformat()+'Z', ends_at=None)
+    data = dict(enabled=True, reward_id=template, starts_at=vn_iso(vn_now()-timedelta(minutes=1)), ends_at=None)
     data.update(overrides)
     with app.app_context():
         issuance.update_welcome_config(data, app.config['TEST_ADMIN_ID']);db.session.commit()
@@ -120,9 +122,9 @@ def configure(app, template, **overrides):
 
 def new_pending(app, name='new', marked=True, before=False):
     with app.app_context():
-        created=datetime.utcnow()-timedelta(days=1) if before else datetime.utcnow()
+        created=vn_now()-timedelta(days=1) if before else vn_now()
         user=KhachHang(hoten='Khách mới', taikhoan=name, matkhau='hash', trangthai='pending', ngaytao=created,
-            otp_code='123456', otp_expire=datetime.utcnow()+timedelta(minutes=10))
+            otp_code='123456', otp_expire=vn_now()+timedelta(minutes=10))
         db.session.add(user);db.session.flush()
         if marked:db.session.add(CustomerOtpRegistration(makh=user.makh, registered_at=created))
         db.session.commit();return user.makh
@@ -158,8 +160,8 @@ def test_welcome_business_skips_do_not_block_activation(app, client, gift_templa
     with app.app_context():
         config=db.session.get(WelcomeVoucherConfig,1);reward=db.session.get(LoyaltyReward,gift_template)
         if case=='disabled':config.enabled=False
-        if case=='future':config.starts_at=datetime.utcnow()+timedelta(days=1)
-        if case=='ended':config.ends_at=datetime.utcnow()-timedelta(seconds=1)
+        if case=='future':config.starts_at=vn_now()+timedelta(days=1)
+        if case=='ended':config.ends_at=vn_now()-timedelta(seconds=1)
         if case=='stock':reward.stock=0
         db.session.commit()
     result=client.post('/api/auth/verify-otp',json={'otp_code':'123456'})
@@ -309,7 +311,7 @@ def test_percentage_gift_terms_ownership_expiry_and_no_points(app, client, admin
         loyalty.apply_reward(target,rid)
         assert target.reward_discount==Decimal('70000') and target.payable_amount==Decimal('430000')
         loyalty.release_reward(target)
-        voucher.expires_at=datetime.utcnow()-timedelta(seconds=1);db.session.commit()
+        voucher.expires_at=vn_now()-timedelta(seconds=1);db.session.commit()
     assert client.post(f'/api/admin/invoices/{invoice}/reward',headers=admin_auth_headers,json={'redemption_id':rid}).status_code==400
     assert client.post(f'/api/admin/loyalty/voucher-gifts/{rid}/cancel',headers=admin_auth_headers,json={'reason':'expired'}).status_code==409
 
@@ -317,7 +319,7 @@ def test_percentage_gift_terms_ownership_expiry_and_no_points(app, client, admin
 def test_welcome_invalid_expired_otp_and_no_marker_for_internal_customer(app, client, gift_template):
     configure(app,gift_template);uid=new_pending(app)
     with app.app_context():
-        user=db.session.get(KhachHang,uid);user.otp_expire=datetime.utcnow()-timedelta(seconds=1);db.session.commit()
+        user=db.session.get(KhachHang,uid);user.otp_expire=vn_now()-timedelta(seconds=1);db.session.commit()
     assert client.post('/api/auth/verify-otp',json={'otp_code':'123456'}).status_code==400
     with app.app_context():
         assert db.session.get(KhachHang,uid).trangthai=='pending'

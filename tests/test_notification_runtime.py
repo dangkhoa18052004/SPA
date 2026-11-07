@@ -1,4 +1,5 @@
 """Worker environment, transport diagnostics and safe real-email test scoping."""
+from app.time_utils import vn_now
 from datetime import datetime, timedelta
 import logging
 
@@ -61,7 +62,7 @@ def test_provider_403_is_persisted_then_retry_uses_same_key(app, client, admin_a
     monkeypatch.setenv('RESEND_API_KEY', 'secret-for-test')
     monkeypatch.setattr(email_service.requests, 'post', lambda *a, **kw: ProviderResponse(403,
         {'message': 'Domain not verified secret-for-test'}))
-    now = datetime.utcnow()
+    now = vn_now()
     with app.app_context(), caplog.at_level(logging.INFO):
         assert notifications.process_jobs(now=now)['failed'] == 1
         job = NotificationJob.query.filter_by(malh=apt_id, type='post_care').one()

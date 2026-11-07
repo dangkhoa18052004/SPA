@@ -6,6 +6,7 @@ AI chỉ điều phối: đọc dữ liệu qua tool, mọi ghi DB đi qua busin
 - Giá/dịch vụ/khung giờ luôn lấy từ DB; không gửi tên/SĐT/email khách cho Gemini.
 - GEMINI_API_KEY/GEMINI_MODEL chỉ đọc từ môi trường; không log key, không log nội dung chat.
 """
+from ..time_utils import vn_now
 import json
 import time
 import re
@@ -248,7 +249,7 @@ def create_booking_draft_tool(madv_list=None, ngaygio=None, manv=None, note=None
     draft = AIBookingDraft(id=str(uuid.uuid4()), makh=actor['makh'], madv_list=[s.madv for s in services],
                            ngaygio=_parse_datetime(ngaygio), manv=staff.manv if staff else None,
                            note=(scrub(note) or '')[:300] or None, status='draft',
-                           expires_at=datetime.utcnow() + timedelta(minutes=DRAFT_TTL_MINUTES))
+                           expires_at=vn_now() + timedelta(minutes=DRAFT_TTL_MINUTES))
     db.session.add(draft)
     db.session.commit()
     return serialize_draft(draft)
@@ -289,12 +290,12 @@ def confirm_booking_tool(draft_id, makh):
         if not draft.malh:
             raise AIError('Bản nháp đang được xác nhận, vui lòng thử lại sau giây lát.', 409)
         return dict(created=False, draft=serialize_draft(draft))
-    if draft.status != 'draft' or draft.expires_at < datetime.utcnow():
+    if draft.status != 'draft' or draft.expires_at < vn_now():
         draft.status = 'expired'
         db.session.commit()
         raise AIError('Bản nháp đã hết hạn. Hãy nhờ trợ lý tạo lại bản nháp mới.', 410)
     # Đánh dấu trước khi tạo lịch: create_appointment commit cùng lúc nên request song song không tạo trùng.
-    draft.status, draft.confirmed_at = 'confirmed', datetime.utcnow()
+    draft.status, draft.confirmed_at = 'confirmed', vn_now()
     try:
         result = appointment_service.create_appointment(
             customer_id=draft.makh, madv_list=draft.madv_list, start_dt=draft.ngaygio,

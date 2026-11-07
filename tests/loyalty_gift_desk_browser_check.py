@@ -13,6 +13,7 @@ from flask_jwt_extended import create_access_token
 from werkzeug.serving import make_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.time_utils import vn_now
 import conftest
 from billing_browser_check import Browser, free_port
 from app.extensions import db
@@ -34,7 +35,7 @@ def main():
         gift = loyalty.save_reward(dict(name='Khăn tắm Bin Spa', reward_type='physical_gift', points_cost=100, validity_days=30))
         fresh = loyalty.redeem_reward(customer, gift.id, 'fresh')
         expired = loyalty.redeem_reward(customer, gift.id, 'expired')
-        expired.expires_at = datetime.utcnow() - timedelta(days=1)
+        expired.expires_at = vn_now() - timedelta(days=1)
         letan = NhanVien(hoten='Lễ tân Hoa', sdt='0911000111', diachi='Bin Spa', email='letan@example.com', taikhoan='letan_desk',
                          matkhau=generate_password_hash('password'), macv=ChucVu.query.first().macv, role='letan', trangthai=True)
         db.session.add(letan)

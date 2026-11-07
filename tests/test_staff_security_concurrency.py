@@ -1,4 +1,6 @@
+from app.time_utils import unix_seconds
 """Independent DB connections must not accept the same TOTP/recovery code twice."""
+from app.time_utils import vn_now
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -15,7 +17,7 @@ from test_attendance_concurrency import concurrent_operations  # noqa: F401
 def test_concurrent_proof_is_accepted_once(concurrent_operations, monkeypatch, proof):
     app = concurrent_operations
     app.config.update(STAFF_SECURITY_ENABLED=True, STAFF_MFA_ENCRYPTION_KEY=Fernet.generate_key().decode())
-    fixed = datetime.utcnow()
+    fixed = vn_now()
     monkeypatch.setattr(security, 'now', lambda: fixed)
     secret = base64.b32encode(b'concurrency-test-key').decode().rstrip('=')
     with app.app_context():
@@ -27,7 +29,7 @@ def test_concurrent_proof_is_accepted_once(concurrent_operations, monkeypatch, p
         db.session.commit()
     if proof == 'totp':
         import calendar
-        code = security.otp_at(secret, calendar.timegm(fixed.utctimetuple()) // 30)
+        code = security.otp_at(secret, int(unix_seconds(fixed)) // 30)
     barrier = Barrier(2)
     def verify():
         barrier.wait(timeout=10)

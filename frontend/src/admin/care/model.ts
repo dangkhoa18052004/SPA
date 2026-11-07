@@ -14,8 +14,8 @@ export const rewardKinds = { voucher_amount: 'Voucher giảm tiền', voucher_pe
 export const redemptionGroups = { all: 'Tất cả', pickup: 'Chờ nhận quà', usable: 'Voucher có thể dùng', applied: 'Đang áp dụng', done: 'Đã dùng / Đã giao', closed: 'Hết hạn / Đã hủy' };
 export const redemptionLabels: Record<string, string> = { available: 'Chưa sử dụng', reserved: 'Đang áp dụng', used: 'Đã sử dụng', fulfilled: 'Đã giao quà', expired: 'Hết hạn', cancelled: 'Đã hủy' };
 export const canFulfill = (r: Redemption, now = Date.now()) => r.reward.reward_type === 'physical_gift' && r.status === 'available' &&
-  (!r.expires_at || Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(r.expires_at) ? r.expires_at : r.expires_at + 'Z') > now);
-export const utcDate = (value?: string | null) => value ? new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + 'Z').toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—';
+  (!r.expires_at || Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(r.expires_at) ? r.expires_at : r.expires_at + '+07:00') > now);
+export const utcDate = (value?: string | null) => value ? new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + '+07:00').toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—';
 export const options = (values: Record<string, string>) => Object.entries(values).map(([value, label]) => ({ value, label }));
 export function rewardPayload(values: Record<string, unknown>) {
   const kind = values.reward_type;

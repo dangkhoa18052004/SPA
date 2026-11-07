@@ -7,6 +7,7 @@ Tests for post-care email content building:
 - Test 26: Migration adds only goidichvu.post_care_instructions (regression)
 - Test profile API: build_post_care_content endpoint
 """
+from app.time_utils import vn_now
 from datetime import datetime, timedelta, time
 from decimal import Decimal
 
@@ -40,7 +41,7 @@ def setup_services(app):
             post_care_instructions=None)  # no post-care
         db.session.add_all([svc1, svc2, svc3])
 
-        day = datetime.utcnow().date() + timedelta(days=3)
+        day = vn_now().date() + timedelta(days=3)
         shift = CaLam(ngay=day, giobatdau=time(8), gioketthuc=time(20))
         db.session.add(shift)
         db.session.flush()
@@ -119,7 +120,7 @@ def test_single_service_post_care_html_body(app, setup_services):
 def test_single_service_sync_creates_exactly_one_postcare_job(app, setup_services):
     """sync_appointment_jobs (COMPLETED) creates exactly 1 post_care job, idempotent."""
     data = setup_services
-    now = datetime.utcnow()
+    now = vn_now()
     with app.app_context():
         customer = db.session.get(KhachHang, data['customer'])
         apt = LichHen(makh=data['customer'], manv=data['staff'],
@@ -147,7 +148,7 @@ def test_single_service_sync_creates_exactly_one_postcare_job(app, setup_service
 def test_single_service_worker_sends_email(app, setup_services, monkeypatch):
     """Worker processes post_care job and marks it sent."""
     data = setup_services
-    now = datetime.utcnow()
+    now = vn_now()
     sent = []
     monkeypatch.setattr(email_service, 'send_email', lambda *a, **kw: sent.append(kw.get('idempotency_key')) or True)
 
@@ -211,7 +212,7 @@ def package_with_post_care(app, setup_services):
 def test_package_appointment_post_care_content(app, package_with_post_care):
     """Completed package appointment has BOTH service_sections and package_sections."""
     data = package_with_post_care
-    now = datetime.utcnow()
+    now = vn_now()
     with app.app_context():
         apt = LichHen(makh=data['customer'], manv=data['staff'],
             ngaygio=datetime.combine(data['day'], time(11)), trangthai=AppointmentStatus.CONFIRMED)
@@ -347,7 +348,7 @@ def test_service_without_post_care_not_in_sections(app, setup_services):
 def test_worker_sends_pending_post_care_job(app, setup_services, monkeypatch):
     """Simulate existing pending post_care jobs (like the DB currently has) → worker sends them."""
     data = setup_services
-    now = datetime.utcnow()
+    now = vn_now()
     sent = []
     monkeypatch.setattr(email_service, 'send_email', lambda *a, **kw: sent.append(kw.get('idempotency_key')) or True)
 
@@ -377,7 +378,7 @@ def test_worker_sends_pending_post_care_job(app, setup_services, monkeypatch):
 def test_worker_future_job_not_sent(app, setup_services, monkeypatch):
     """Job scheduled in the future is not sent."""
     data = setup_services
-    now = datetime.utcnow()
+    now = vn_now()
     sent = []
     monkeypatch.setattr(email_service, 'send_email', lambda *a, **kw: sent.append(True) or True)
 
@@ -525,7 +526,7 @@ def test_profile_post_care_wrong_customer(app, client, setup_services):
 def test_no_post_care_job_when_no_email(app, setup_services):
     """Customer without email → sync_appointment_jobs does NOT crash, no job created."""
     data = setup_services
-    now = datetime.utcnow()
+    now = vn_now()
     with app.app_context():
         no_email_customer = KhachHang(
             hoten='No Email', taikhoan='noemail_pc', matkhau='hash',

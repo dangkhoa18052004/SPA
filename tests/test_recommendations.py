@@ -1,3 +1,4 @@
+from app.time_utils import vn_now
 from datetime import datetime, timedelta
 from uuid import uuid4
 
@@ -35,7 +36,7 @@ def catalog(app):
 def behavior(customer, sid, action='select_service', age=0, count=1):
     for i in range(count):
         db.session.add(CustomerBehavior(makh=customer, madv=sid, action=action,
-            created_at=datetime.utcnow() - timedelta(days=age, seconds=i), source='frontend', dedupe_key=str(uuid4())))
+            created_at=vn_now() - timedelta(days=age, seconds=i), source='frontend', dedupe_key=str(uuid4())))
     db.session.commit()
 
 

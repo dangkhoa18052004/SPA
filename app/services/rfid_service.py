@@ -8,6 +8,8 @@ Check-in bằng thẻ RFID (ESP32 + RC522).
 - Nhân viên bấm "Gán thẻ" tạo một yêu cầu chờ; lần quét kế tiếp trên đầu đọc đó gán thẻ cho khách,
   không ai phải gõ UID bằng tay.
 """
+from ..time_utils import vn_iso
+from ..time_utils import vn_now
 import hmac
 import re
 from datetime import datetime, time, timedelta
@@ -18,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
 from ..models import AppointmentStatus, CustomerRFIDCard, KhachHang, LichHen, RFIDEnrollment
-from .appointment_service import CUSTOMER_EDITABLE_STATUSES, _lock_appointment, mark_checked_in, vn_now
+from .appointment_service import CUSTOMER_EDITABLE_STATUSES, _lock_appointment, mark_checked_in
 
 UID_BYTE_LENGTHS = (4, 7, 10)  # ISO 14443-A single/double/triple size UID
 DEVICE_ID_RE = re.compile(r'^[A-Za-z0-9_.-]{1,64}$')
@@ -92,7 +94,7 @@ def authenticate_device(device_id, supplied_key):
 # ---------------------------------------------------------------- serializers
 
 def _iso(value):
-    return value.isoformat(timespec='seconds') + 'Z' if value else None
+    return vn_iso(value) if value else None
 
 
 def card_dict(card):
@@ -104,7 +106,7 @@ def enrollment_dict(enrollment):
     status = enrollment.status
     seconds_left = 0
     if status == 'pending':
-        seconds_left = max(0, int((enrollment.expires_at - datetime.utcnow()).total_seconds()))
+        seconds_left = max(0, int((enrollment.expires_at - vn_now()).total_seconds()))
         if not seconds_left:
             status = 'expired'
     return dict(id=enrollment.id, makh=enrollment.makh, device_id=enrollment.device_id, status=status,
@@ -114,7 +116,7 @@ def enrollment_dict(enrollment):
 
 def appointment_brief(apt):
     return dict(id=apt.malh, status=apt.trangthai, status_vi=AppointmentStatus.to_vietnamese(apt.trangthai),
-                time=apt.ngaygio.isoformat(timespec='minutes'),
+                time=vn_iso(apt.ngaygio),
                 staff=apt.nhanvien.hoten if apt.nhanvien else None,
                 services=[ct.dichvu.tendv for ct in apt.chitiet if ct.dichvu])
 
@@ -153,7 +155,7 @@ def customer_cards(makh):
     cards = (CustomerRFIDCard.query.filter_by(makh=makh)
              .order_by(CustomerRFIDCard.created_at.desc(), CustomerRFIDCard.id.desc()).all())
     pending = (RFIDEnrollment.query.filter(RFIDEnrollment.makh == makh, RFIDEnrollment.status == 'pending',
-                                           RFIDEnrollment.expires_at > datetime.utcnow())
+                                           RFIDEnrollment.expires_at > vn_now())
                .order_by(RFIDEnrollment.id.desc()).first())
     current = next((c for c in cards if c.status in CustomerRFIDCard.HELD_STATUSES), None)
     return dict(cards=[card_dict(c) for c in cards], current=card_dict(current) if current else None,
@@ -164,7 +166,7 @@ def assign_card(makh, raw_uid, actor_id=None, commit=True):
     """Gán/đổi thẻ: thẻ mới thành thẻ duy nhất đang dùng của khách, thẻ cũ chuyển sang 'revoked' (giữ lịch sử)."""
     uid = normalize_uid(raw_uid)
     _customer_or_404(makh)
-    now = datetime.utcnow()
+    now = vn_now()
     holder = _held_card(uid)
     if holder and holder.makh != makh:
         raise RFIDError('card_in_use', 'Thẻ này đang được gán cho khách hàng khác', 409)
@@ -199,7 +201,7 @@ def set_card_status(card_id, status, makh=None):
         return card
     if status not in CARD_TRANSITIONS.get(card.status, ()):
         raise RFIDError('card_inactive', 'Thẻ đã gỡ hoặc báo mất, không thể dùng lại. Hãy gán lại thẻ.', 409)
-    now = datetime.utcnow()
+    now = vn_now()
     card.status, card.updated_at = status, now
     if status in ('lost', 'revoked'):
         card.revoked_at = now
@@ -218,7 +220,7 @@ def start_enrollment(makh, device_id=None, actor_id=None):
     keys = require_iot_enabled()
     if device_id and device_id not in keys:
         raise RFIDError('validation_error', 'Đầu đọc không tồn tại', 400)
-    now = datetime.utcnow()
+    now = vn_now()
     # Mỗi đầu đọc chỉ có một yêu cầu chờ, để lần quét kế tiếp không bao giờ mơ hồ.
     overlapping = RFIDEnrollment.query.filter(RFIDEnrollment.status == 'pending')
     if device_id:
@@ -243,7 +245,7 @@ def get_enrollment(enrollment_id):
 def cancel_enrollment(enrollment_id):
     enrollment = get_enrollment(enrollment_id)
     updated = RFIDEnrollment.query.filter_by(id=enrollment_id, status='pending').update(
-        {RFIDEnrollment.status: 'cancelled', RFIDEnrollment.completed_at: datetime.utcnow()}, synchronize_session=False)
+        {RFIDEnrollment.status: 'cancelled', RFIDEnrollment.completed_at: vn_now()}, synchronize_session=False)
     db.session.commit()
     if updated:
         db.session.refresh(enrollment)
@@ -252,7 +254,7 @@ def cancel_enrollment(enrollment_id):
 
 def _complete_enrollment(uid, device_id):
     """Nếu có yêu cầu gán thẻ đang chờ cho đầu đọc này: gán thẻ vừa quét và trả kết quả cho thiết bị."""
-    now = datetime.utcnow()
+    now = vn_now()
     candidate = (RFIDEnrollment.query.filter(
         RFIDEnrollment.status == 'pending', RFIDEnrollment.expires_at > now,
         or_(RFIDEnrollment.device_id == device_id, RFIDEnrollment.device_id.is_(None)))
@@ -363,7 +365,7 @@ def _check_in_locked(malh, customer, card, device_id, now):
             db.session.rollback()
             return _outcome(409, 'appointment_cancelled', 'Lịch hẹn đã bị hủy', customer, apt)
         mark_checked_in(apt, now, f'thẻ RFID {device_id}')
-        card.last_used_at = datetime.utcnow()
+        card.last_used_at = vn_now()
         db.session.commit()
     except RFIDError:
         raise

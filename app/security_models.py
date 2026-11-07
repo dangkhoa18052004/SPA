@@ -1,4 +1,5 @@
 """Encrypted authenticators, short-lived elevation and minimal security audit."""
+from .time_utils import vn_now
 from datetime import datetime
 from .extensions import db
 
@@ -37,4 +38,4 @@ class StaffSecurityAudit(db.Model):
     actor_id = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=False)
     action = db.Column(db.String(40), nullable=False)
     request_id = db.Column(db.String(32), nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now, index=True)

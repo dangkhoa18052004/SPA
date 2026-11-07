@@ -19,7 +19,7 @@ def billing_records(app):
             validity_months=None, items=[dict(madv=service.madv, total_sessions=10)]))
         purchase = package_service.create_purchase(package.magoi, app.config['TEST_CUSTOMER_ID'], 'cash')
         invoice = HoaDon(makh=app.config['TEST_CUSTOMER_ID'], manv=app.config['TEST_ADMIN_ID'],
-            tongtien=300000, ngaylap=datetime(2026, 10, 3, 0, 16), trangthai='Chưa thanh toán')
+            tongtien=300000, ngaylap=datetime(2026, 10, 3, 7, 16), trangthai='Chưa thanh toán')
         db.session.add(invoice)
         db.session.flush()
         db.session.add(ChiTietHoaDon(mahd=invoice.mahd, madv=service.madv, soluong=1,

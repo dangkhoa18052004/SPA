@@ -14,6 +14,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from app.time_utils import vn_now, unix_seconds
 import websocket
 from cryptography.fernet import Fernet
 from flask_jwt_extended import create_access_token
@@ -38,7 +39,7 @@ def main():
         ATTENDANCE_ENABLED=True, ATTENDANCE_SIMPLE_MODE=False, EMPLOYEE_PORTAL_ENABLED=True,
         PAYROLL_V2_ENABLED=False, BUSINESS_PORTAL_ENABLED=True, OBSERVABILITY_ENABLED=False,
         AUTH_RATE_LIMIT_ENABLED=False, GEMINI_API_KEY='', SEPAY_POLL_ENABLED=False))
-    clock = [datetime.utcnow()]
+    clock = [vn_now()]
     security.now = lambda: clock[0]
     with app.app_context():
         db.create_all()
@@ -105,7 +106,7 @@ def main():
         browser.wait('document.querySelector(".security-secret")'); screenshot('360-setup-qr')
         secret = browser.evaluate('document.querySelector(".security-secret").textContent')
         import calendar
-        def current_code(): return security.otp_at(secret, calendar.timegm(clock[0].utctimetuple()) // 30)
+        def current_code(): return security.otp_at(secret, int(unix_seconds(clock[0])) // 30)
         fill('#security-code', current_code()); browser.evaluate('document.querySelector(".security-form").requestSubmit()')
         browser.wait('document.querySelectorAll(".security-codes code").length===10'); screenshot('360-recovery-codes')
         browser.evaluate('document.querySelector(".ant-checkbox-input").click()'); click_text('Đã lưu, đóng mã')

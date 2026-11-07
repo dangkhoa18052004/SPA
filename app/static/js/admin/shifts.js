@@ -531,7 +531,7 @@ async function deleteShift(maca) {
 function formatDate(dateStr) {
     if (!dateStr) return 'N/A';
     const date = new Date(dateStr);
-    return date.toLocaleDateString('vi-VN', { 
+    return date.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
         day: '2-digit', 
         month: '2-digit' 
     }).replace('/', '-'); 

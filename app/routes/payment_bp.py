@@ -1,3 +1,4 @@
+from ..time_utils import vn_iso
 from ..services import sepay_sync_service
 from flask import Blueprint, request, jsonify, current_app, g
 from ..extensions import db
@@ -15,7 +16,7 @@ def get_my_invoices():
     customer = g.current_user
     try:
         invoices = HoaDon.query.filter_by(makh=customer.makh).order_by(HoaDon.ngaylap.desc()).all()
-        result = [{"mahd": inv.mahd, "ngaylap": inv.ngaylap.isoformat(), "tongtien": str(inv.tongtien), **loyalty.payment_summary(inv), "trangthai": inv.trangthai} for inv in invoices]
+        result = [{"mahd": inv.mahd, "ngaylap": vn_iso(inv.ngaylap), "tongtien": str(inv.tongtien), **loyalty.payment_summary(inv), "trangthai": inv.trangthai} for inv in invoices]
         return jsonify(result), 200
     except Exception as e:
         current_app.logger.error(f"Lỗi khi lấy hóa đơn: {e}")
@@ -33,7 +34,7 @@ def get_my_invoice_details(invoice_id):
             db.session.expire_all()
             invoice = HoaDon.query.filter_by(mahd=invoice_id, makh=customer.makh).first()
         details = [{"tendv": item.dichvu.tendv, "soluong": item.soluong, "dongia": str(item.dongia), "thanhtien": str(item.thanhtien)} for item in invoice.chitiet]
-        return jsonify({"mahd": invoice.mahd, "ngaylap": invoice.ngaylap.isoformat(), "tongtien": str(invoice.tongtien), **loyalty.payment_summary(invoice), "trangthai": invoice.trangthai, "chitiet": details}), 200
+        return jsonify({"mahd": invoice.mahd, "ngaylap": vn_iso(invoice.ngaylap), "tongtien": str(invoice.tongtien), **loyalty.payment_summary(invoice), "trangthai": invoice.trangthai, "chitiet": details}), 200
     except Exception as e:
         current_app.logger.error(f"Lỗi khi lấy chi tiết hóa đơn: {e}")
         return jsonify({"msg": "Lỗi máy chủ nội bộ"}), 500

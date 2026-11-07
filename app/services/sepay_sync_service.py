@@ -4,6 +4,7 @@ Ví dụ chạy trên máy trong mạng nội bộ: SePay không gọi được 
 danh sách giao dịch gần đây và xử lý bằng đúng logic webhook (chống trùng theo mã giao dịch).
 Token: SEPAY_API_TOKEN, mặc định dùng SEPAY_API_KEY. Không log token hay nội dung giao dịch đầy đủ.
 """
+from ..time_utils import vn_now
 import threading
 import time
 from datetime import datetime, timedelta
@@ -66,7 +67,7 @@ def sync(max_age_hours=48, now=None):
     except (requests.RequestException, ValueError) as error:
         current_app.logger.warning('[sepay-sync] lỗi kết nối: %s', type(error).__name__)
         return 0
-    now = now or (datetime.utcnow() + timedelta(hours=7))
+    now = now or vn_now()
     seen = {e.external_transaction_id for e in PaymentWebhookEvent.query.filter(
         PaymentWebhookEvent.provider == 'sepay',
         PaymentWebhookEvent.external_transaction_id.in_([str(t.get('id')) for t in transactions if t.get('id')])).all()}

@@ -1,13 +1,13 @@
-"""Day boundaries must agree for UTC service payments and Vietnam packages."""
+"""New payments share VN storage; protocol epochs and aware instants stay exact."""
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
 
 from app.extensions import db
-from app.models import HoaDon, ThanhToan, GoiDichVuPurchase
+from app.models import HoaDon, ThanhToan, GoiDichVuPurchase, LichHen
 from app.services import analytics_service as analytics, billing_service as billing
-from app.time_utils import VIETNAM_TZ, to_vietnam, vn_to_utc_naive
+from app.time_utils import VIETNAM_TZ, to_vietnam, vn_to_utc_naive, vn_from_timestamp, unix_seconds, vn_iso
 from test_phase4_packages_care import package_data, activate  # noqa: F401
 
 
@@ -27,7 +27,7 @@ def test_revenue_day_boundaries(app, client, customer_auth_headers, admin_auth_h
             db.session.add(invoice)
             db.session.flush()
             payment = ThanhToan(mahd=invoice.mahd, sotien=100, phuongthuc='Tiền mặt',
-                                ngaythanhtoan=vn_to_utc_naive(local))
+                                ngaythanhtoan=local)
             db.session.add(payment)
             if 0 <= seconds < 86400:
                 amounts.append(Decimal(100))
@@ -50,3 +50,30 @@ def test_explicit_source_and_aware_instants():
     assert to_vietnam(utc.replace(tzinfo=timezone.utc)).replace(tzinfo=None) == local
     assert vn_to_utc_naive(local) == utc
     assert billing.timestamp(None) is None
+
+
+def test_protocol_epoch_and_totp_are_not_shifted(monkeypatch):
+    from app.services import staff_security_service as security
+    # UTC epoch 59 seconds is 07:00:59 VN, TOTP counter 1 in both representations.
+    instant = datetime(1970, 1, 1, 0, 0, 59, tzinfo=timezone.utc)
+    wall = datetime(1970, 1, 1, 7, 0, 59)
+    assert unix_seconds(instant) == unix_seconds(wall) == 59
+    assert vn_from_timestamp(59) == wall
+    monkeypatch.setattr(security, 'now', lambda: wall)
+    secret = 'JBSWY3DPEHPK3PXP'  # public test-only secret
+    assert security.matching_counter(secret, security.otp_at(secret, 1)) == 1
+    assert vn_iso(instant) == '1970-01-01T07:00:59+07:00'
+    assert datetime.fromisoformat(vn_iso(instant)).timestamp() == instant.timestamp()
+
+
+def test_booking_offset_is_normalized_before_comparing_and_storing(app, client, customer_auth_headers, package_data):
+    wall = package_data['slot']
+    instant = wall.replace(tzinfo=VIETNAM_TZ).astimezone(timezone.utc)
+    response = client.post('/api/appointments/create', headers=customer_auth_headers, json={
+        'madv_list': [package_data['service']], 'ngaygio': instant.isoformat()})
+    assert response.status_code == 201, response.json
+    returned = datetime.fromisoformat(response.json['appointment']['ngaygio'])
+    assert returned == instant and returned.utcoffset() == timedelta(hours=7)
+    with app.app_context():
+        record = db.session.get(LichHen, response.json['appointment']['malh'])
+        assert record.ngaygio == wall

@@ -1,4 +1,5 @@
 """Customer Đổi thưởng / Ưu đãi của tôi: catalog filters, effective status groups, ownership."""
+from app.time_utils import vn_now
 from datetime import datetime, timedelta
 import pytest
 from app.extensions import db
@@ -50,7 +51,7 @@ def test_my_rewards_groups_use_effective_status(app, client, admin_auth_headers,
            (('usable', voucher), ('expired', voucher), ('applied', voucher), ('pickup', gift), ('received', gift))}
     with app.app_context():
         # DB row stays 'available'; only the derived status says expired.
-        db.session.get(LoyaltyRewardRedemption, ids['expired']).expires_at = datetime.utcnow() - timedelta(minutes=1)
+        db.session.get(LoyaltyRewardRedemption, ids['expired']).expires_at = vn_now() - timedelta(minutes=1)
         db.session.commit()
     invoice = create_invoice(500000)
     assert client.post(f'/api/payment/invoices/{invoice}/reward', headers=customer_auth_headers, json={'redemption_id': ids['applied']}).status_code == 200

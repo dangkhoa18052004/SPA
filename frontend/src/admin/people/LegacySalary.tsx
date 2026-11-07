@@ -68,7 +68,7 @@ function History({ me }: { me: Me }) {
       <ResourceState {...commissions} />
       {commissions.data && (!commissions.data.entries.length ? <Empty description="Không có hoa hồng" /> : <>
         <p><strong>Tổng {vnd(commissions.data.total)}</strong></p>
-        <ul className="history-list">{commissions.data.entries.map(e => <li key={e.id}><span>{e.service_name}<div className="muted">{e.source_label} · {new Date(e.earned_at).toLocaleDateString('vi-VN')}</div></span><strong>{vnd(e.amount)}</strong></li>)}</ul></>)}
+        <ul className="history-list">{commissions.data.entries.map(e => <li key={e.id}><span>{e.service_name}<div className="muted">{e.source_label} · {new Date(e.earned_at).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</div></span><strong>{vnd(e.amount)}</strong></li>)}</ul></>)}
     </Drawer>
   </>;
 }

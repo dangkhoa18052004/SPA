@@ -1,4 +1,5 @@
 """Deterministic hybrid ranking. Business tables are canonical; audit events never add twice."""
+from ..time_utils import vn_now, vn_naive
 import base64
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -32,14 +33,12 @@ class RecommendationError(ValueError):
 
 
 def decay(value, now, local=False):
-    """UTC for behaviors/reviews; naive Saigon time for appointments/package ledger."""
+    """All new behavior/review/appointment/package clocks are Vietnam wall time."""
     if value is None:
         return 0.0
     if not isinstance(value, datetime):
         value = datetime.fromisoformat(str(value))
-    if local:
-        value -= timedelta(hours=7)
-    age = max(0, (now - value).total_seconds() / 86400)
+    age = max(0, (vn_naive(now) - vn_naive(value)).total_seconds() / 86400)
     return 2 ** (-age / HALF_LIFE_DAYS)
 
 
@@ -57,7 +56,7 @@ def record_business_event(customer_id, action, reference, *, madv=None, magoi=No
 
 
 def record_client_event(customer_id, data, now=None):
-    now = now or datetime.utcnow()
+    now = now or vn_now()
     if not isinstance(data, dict) or set(data) - {'action', 'madv', 'magoi'}:
         raise RecommendationError('Chỉ chấp nhận action và mã dịch vụ/gói')
     action = data.get('action')
@@ -115,7 +114,7 @@ def _review_rows(customer_id=None):
 class Ranking:
     """One request computes catalog/profile/popularity once, then ranks both entity types."""
     def __init__(self, customer_id=None, now=None):
-        self.now = now or datetime.utcnow()
+        self.now = now or vn_now()
         from .crm_service import personalization_allowed
         self.customer_id = customer_id if personalization_allowed(customer_id) else None
         self.services = {s.madv: s for s in DichVu.query.options(joinedload(DichVu.category), defer(DichVu.anhdichvu)).all()}
@@ -142,7 +141,7 @@ class Ranking:
             self.category[service.category.slug] += value
 
     def _popularity(self):
-        local_cutoff = self.now + timedelta(hours=7) - timedelta(days=90)
+        local_cutoff = self.now - timedelta(days=90)
         rows = db.session.query(ChiTietLichHen.madv, func.count(),
             func.sum(db.case((LichHen.trangthai == 'completed', 1), else_=0)),
             func.sum(db.case(((LichHen.trangthai == 'completed') & (LichHen.ngaygio >= local_cutoff), 1), else_=0)))\
@@ -160,7 +159,7 @@ class Ranking:
 
     def _profile(self):
         cutoff = self.now - timedelta(days=HISTORY_DAYS)
-        local_cutoff = cutoff + timedelta(hours=7)
+        local_cutoff = cutoff
         # SQL aggregates history by service/status/day rather than loading all appointments.
         rows = db.session.query(ChiTietLichHen.madv, LichHen.trangthai,
             func.date(LichHen.ngaygio), func.count()).join(LichHen).filter(
@@ -209,7 +208,7 @@ class Ranking:
             ids.discard(None)
             for sid in ids:
                 self._add(sid, ACTION_WEIGHTS['purchase_package'] * decay(purchase.paid_at, self.now, local=True) / len(ids), self.booking)
-            if purchase.paid_at >= self.now + timedelta(hours=7) - timedelta(days=30):
+            if purchase.paid_at >= self.now - timedelta(days=30):
                 self.owned_packages.add(purchase.magoi)
         # Ledger handles legacy paid purchases without snapshots and avoids adding purchases twice.
         records = TheLieuTrinh.query.options(selectinload(TheLieuTrinh.items)).join(
@@ -217,7 +216,7 @@ class Ranking:
             GoiDichVuPurchase.status == 'paid', TheLieuTrinh.status != 'cancelled').all()
         snapshotted = {p.id for p in purchases if (p.snapshot_json or {}).get('items')}
         for record in records:
-            if record.status == 'active' and (record.expires_at is None or record.expires_at >= self.now + timedelta(hours=7)):
+            if record.status == 'active' and (record.expires_at is None or record.expires_at >= self.now):
                 self.owned_packages.add(record.magoi)
             if record.purchase_id not in snapshotted and record.activated_at >= local_cutoff:
                 ids = {item.madv for item in record.items if item.source_type == 'package'}

@@ -1,4 +1,5 @@
 """Short-lived, owner-scoped AI work that survives page navigation."""
+from .time_utils import vn_now
 from datetime import datetime
 from .extensions import db
 
@@ -15,7 +16,7 @@ class AIChatJob(db.Model):
     result_json = db.Column(db.JSON)
     error_message = db.Column(db.String(500))
     error_status = db.Column(db.Integer)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     started_at = db.Column(db.DateTime)
     completed_at = db.Column(db.DateTime)
     expires_at = db.Column(db.DateTime, nullable=False)

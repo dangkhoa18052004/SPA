@@ -1,4 +1,6 @@
 """RFC 6238 TOTP. Elevation is kept on the server and bound to one JWT JTI."""
+from ..time_utils import vn_iso
+from ..time_utils import vn_now, unix_seconds, vn_from_timestamp
 import base64
 import calendar
 import hashlib
@@ -30,7 +32,7 @@ class SecurityError(Exception):
 
 
 def now():
-    return datetime.utcnow()
+    return vn_now()
 
 
 def cipher():
@@ -98,7 +100,7 @@ def otp_at(secret, counter, digits=6):
 def matching_counter(secret, code):
     if not isinstance(code, str) or not re.fullmatch(r'[0-9]{6}', code.strip()):
         return None
-    counter = calendar.timegm(now().utctimetuple()) // 30
+    counter = int(unix_seconds(now())) // 30
     for tick in (counter, counter - 1, counter + 1):
         if hmac.compare_digest(otp_at(secret, tick), code.strip()):
             return tick
@@ -121,7 +123,7 @@ def elevated(actor, state=None):
 
 
 def grant(actor, state):
-    expires = min(now() + timedelta(seconds=ELEVATION_SECONDS), datetime.utcfromtimestamp(get_jwt()['exp']))
+    expires = min(now() + timedelta(seconds=ELEVATION_SECONDS), vn_from_timestamp(get_jwt()['exp']))
     values = dict(token_hash=token_key(), staff_id=actor.manv, generation=state.generation,
                   auth_digest=auth_digest(actor), expires_at=expires)
     db.session.execute(insert_for(StaffStepUp.__table__).values(**values).on_conflict_do_update(
@@ -133,7 +135,7 @@ def status(actor):
     state = state_for(actor)
     until = elevated(actor, state)
     remaining = StaffRecoveryCode.query.filter_by(staff_id=actor.manv, generation=state.generation, used_at=None).count() if state and state.enabled_at else 0
-    return dict(enabled=bool(state and state.enabled_at), verified_until=until.isoformat() + 'Z' if until else None,
+    return dict(enabled=bool(state and state.enabled_at), verified_until=vn_iso(until) if until else None,
         recovery_codes_remaining=remaining, elevation_seconds=ELEVATION_SECONDS,
         sensitive_actions_required=actor.role in {'admin', 'manager'})
 
@@ -218,7 +220,7 @@ def verify(actor, data):
     state = prove(actor, data.get('code'))
     until = grant(actor, state)
     audit(actor, 'step_up_verified')
-    return dict(success=True, verified_until=until.isoformat() + 'Z')
+    return dict(success=True, verified_until=vn_iso(until))
 
 
 def disable(actor, data):

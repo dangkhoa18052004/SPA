@@ -1,3 +1,4 @@
+from ..time_utils import vn_iso
 from app.services import vietqr_service
 from flask import Blueprint, request, jsonify, current_app, g
 from ..extensions import db
@@ -242,7 +243,7 @@ def get_invoice_detail(invoice_id):
             "trangthai": invoice.trangthai,
             "ngaytao": date_field.isoformat() if date_field else None,
             "thanhtoan": [{"phuongthuc": payment.phuongthuc,
-                           "ngaythanhtoan": payment.ngaythanhtoan.isoformat() if payment.ngaythanhtoan else None}
+                           "ngaythanhtoan": vn_iso(payment.ngaythanhtoan) if payment.ngaythanhtoan else None}
                           for payment in invoice.thanhtoan],
             "chitiet": details
         }

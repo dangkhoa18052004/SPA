@@ -3,7 +3,7 @@
     const {api,esc,price,status,validity,packageHtml,showPayment}=window.PackageCare;
     const el=id=>document.getElementById(id);
     const note=text=>el('packageMessage').textContent=text;
-    const date=value=>value?new Date(value).toLocaleString('vi-VN'):'';
+    const date=value=>value?new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }):'';
     const legacyQuery = new URLSearchParams(location.search).get('ui')==='legacy' ? '&ui=legacy' : '';
     const canGift =['admin','manager','letan'].includes(localStorage.getItem('admin_role'));
     const giftLink=p=>canGift && p.status==='paid' && p.mathe ? `<a class="btn btn-secondary no-print" data-gift-link="${Number(p.mathe)}" href="/admin/packages?tab=treatments&mathe=${Number(p.mathe)}&gift=1${legacyQuery}">Tặng thêm dịch vụ</a>` : '';

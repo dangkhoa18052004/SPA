@@ -219,7 +219,7 @@
     {% if config.get('RECOMMENDATION_METRICS_ENABLED') %}<script src="{{ url_for('static', filename='js/customers/recommendation-metrics.js') }}"></script>{% endif %}
     <script src="{{ url_for('static', filename='js/customers/recommendations.js', v='2.2') }}"></script>
     <script src="{{ url_for('static', filename='js/loyalty-payment.js', v='2.4') }}"></script>
-    <script src="{{ url_for('static', filename='js/customers/main.js', v='6.5') }}"></script>
+    <script src="{{ url_for('static', filename='js/customers/main.js', v='20261107.3') }}"></script>
     <script src="{{ url_for('static', filename='js/ai_chat.js', v='1.3') }}"></script>
     {% block extra_js %}{% endblock %}
     {% if customer_ui_assets %}<script type="module" src="{{ url_for('static', filename='portal/' + customer_ui_assets.entry) }}"></script>{% endif %}

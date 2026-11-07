@@ -3,6 +3,7 @@
 Set TEST_LOYALTY_POSTGRES_URL to an isolated test server to verify PostgreSQL locks.
 The suite never connects to DATABASE_URL or the application's existing database.
 """
+from app.time_utils import vn_now
 import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -138,7 +139,7 @@ def test_redemption_filters_match_effective_status_on_each_backend(concurrent_ap
         gift=loyalty.save_reward(dict(name='Quà tặng',reward_type='physical_gift',points_cost=50,reward_value=0))
         live=loyalty.redeem_reward(makh,voucher.id,'live');expired=loyalty.redeem_reward(makh,voucher.id,'expired')
         loyalty.redeem_reward(makh,gift.id,'gift')
-        expired.expires_at=datetime.utcnow()-timedelta(minutes=1);db.session.commit()
+        expired.expires_at=vn_now()-timedelta(minutes=1);db.session.commit()
         base=LoyaltyRewardRedemption.query.filter_by(makh=makh)
         ids=lambda **kw:sorted(r.id for r in loyalty.filter_redemptions(base,**kw).all())
         assert ids(group='usable')==[live.id]

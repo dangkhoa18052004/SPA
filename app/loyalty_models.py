@@ -1,4 +1,5 @@
 """Loyalty accounting tables. Imported by models for Alembic discovery."""
+from .time_utils import vn_now
 from datetime import datetime
 from .extensions import db
 
@@ -34,8 +35,8 @@ class LoyaltyWallet(db.Model):
     lifetime_earned = db.Column(db.Integer, nullable=False, default=0, server_default='0')
     lifetime_redeemed = db.Column(db.Integer, nullable=False, default=0, server_default='0')
     version = db.Column(db.Integer, nullable=False, default=0, server_default='0')
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, server_default=db.func.now())
-    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow, server_default=db.func.now())
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now, server_default=db.func.now())
+    updated_at = db.Column(db.DateTime, nullable=False, default=vn_now, onupdate=vn_now, server_default=db.func.now())
     __table_args__ = (db.CheckConstraint('available_points >= 0 AND reserved_points >= 0 AND lifetime_earned >= 0 AND lifetime_redeemed >= 0', name='ck_loyalty_wallet_nonnegative'),)
 
 
@@ -72,7 +73,7 @@ class LoyaltyPointTransaction(db.Model):
     idempotency_key = db.Column(db.String(200), nullable=False, unique=True)
     created_by_staff = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=True)
     metadata_json = db.Column(db.JSON, nullable=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, server_default=db.func.now(), index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now, server_default=db.func.now(), index=True)
     __table_args__ = (db.CheckConstraint("type IN ('earn','redeem','refund','adjustment_add','adjustment_subtract','reward_redeem') AND points_delta <> 0", name='ck_loyalty_ledger_type'), db.Index('ix_loyalty_ledger_source', 'source_type', 'source_id'))
 
 
@@ -86,7 +87,7 @@ class LoyaltyRedemptionReservation(db.Model):
     discount_amount = db.Column(db.Numeric(12, 2), nullable=False)
     status = db.Column(db.String(20), nullable=False, default='reserved')
     idempotency_key = db.Column(db.String(200), nullable=False, unique=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, server_default=db.func.now())
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now, server_default=db.func.now())
     consumed_at = db.Column(db.DateTime)
     released_at = db.Column(db.DateTime)
     __table_args__ = (db.CheckConstraint("target_type IN ('service_invoice','package_purchase') AND status IN ('reserved','consumed','released') AND points_reserved > 0 AND discount_amount > 0", name='ck_loyalty_reservation'), db.Index('uq_loyalty_active_reservation', 'target_type', 'target_id', unique=True, postgresql_where=db.text("status = 'reserved'"), sqlite_where=db.text("status = 'reserved'")))
@@ -111,8 +112,8 @@ class LoyaltyReward(db.Model):
     # voucher_percent only: percent of the original amount, optionally capped in VND.
     percentage_value = db.Column(db.Numeric(5, 2))
     max_discount_amount = db.Column(db.Numeric(12, 2))
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, server_default=db.func.now())
-    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow, server_default=db.func.now())
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now, server_default=db.func.now())
+    updated_at = db.Column(db.DateTime, nullable=False, default=vn_now, onupdate=vn_now, server_default=db.func.now())
     __table_args__ = (db.CheckConstraint(REWARD_CHECK, name='ck_loyalty_reward'),
         db.CheckConstraint(VOUCHER_TERMS_CHECK, name='ck_loyalty_reward_voucher_terms'),
         db.CheckConstraint(PERCENT_CHECK, name='ck_loyalty_reward_percent'))
@@ -128,7 +129,7 @@ class LoyaltyRewardRedemption(db.Model):
     status = db.Column(db.String(20), nullable=False, default='available')
     code = db.Column(db.String(80), nullable=False, unique=True)
     expires_at = db.Column(db.DateTime)
-    redeemed_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, server_default=db.func.now())
+    redeemed_at = db.Column(db.DateTime, nullable=False, default=vn_now, server_default=db.func.now())
     used_at = db.Column(db.DateTime)
     fulfilled_at = db.Column(db.DateTime)
     fulfilled_by_staff = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'))
@@ -153,7 +154,7 @@ class CustomerOtpRegistration(db.Model):
     """Only self-registration writes this marker; never backfill old/imported customers."""
     __tablename__ = 'customer_otp_registration'
     makh = db.Column(db.Integer, db.ForeignKey('khachhang.makh'), primary_key=True)
-    registered_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    registered_at = db.Column(db.DateTime, nullable=False, default=vn_now)
 
 
 class WelcomeVoucherConfig(db.Model):
@@ -164,6 +165,6 @@ class WelcomeVoucherConfig(db.Model):
     starts_at = db.Column(db.DateTime)
     ends_at = db.Column(db.DateTime)
     updated_by_staff = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'))
-    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=vn_now, onupdate=vn_now)
     __table_args__ = (db.CheckConstraint("id = 1 AND (NOT enabled OR (reward_id IS NOT NULL AND starts_at IS NOT NULL)) "
         "AND (ends_at IS NULL OR (starts_at IS NOT NULL AND ends_at > starts_at))", name='ck_welcome_voucher_config'),)

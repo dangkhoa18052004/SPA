@@ -203,7 +203,7 @@ function formatDateForAPI(date) {
 function formatDateDisplay(dateStr) {
     const date = new Date(dateStr);
     date.setDate(date.getDate() + 1); // Fix lỗi múi giờ (nếu cần)
-    return date.toLocaleDateString('vi-VN', {
+    return date.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
         weekday: 'short',
         month: '2-digit',
         day: '2-digit'

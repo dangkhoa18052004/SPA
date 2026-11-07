@@ -324,7 +324,7 @@ function formatDateDisplay(dateStr) {
 
     date.setDate(date.getDate() + 1);
 
-    return date.toLocaleDateString('vi-VN', {
+    return date.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
 
         weekday: 'long',
 

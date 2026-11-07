@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
         groups.replaceChildren();
         const sources = {database: 'DB (map đã duyệt)', env: '.env (SKIN_SERVICE_MAP)', empty: 'Chưa có map'};
         document.getElementById('skin-map-source').textContent = 'Nguồn đang dùng: ' + sources[data.source];
-        const approved = data.approved_at ? new Date(data.approved_at).toLocaleString('vi-VN') : '';
+        const approved = data.approved_at ? new Date(data.approved_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '';
         document.getElementById('skin-map-approved').textContent = approved ?
             `Duyệt lúc ${approved} · Người duyệt: ${data.approved_by_name || 'Không còn thông tin'}` : 'Chưa có lần duyệt trong DB.';
         Object.entries(data.types).forEach(([code, name]) => {

@@ -1,4 +1,5 @@
 """Phase 5 consent, worker recheck, CRM scope and measured conversion; mail mocked."""
+from app.time_utils import vn_now
 from datetime import datetime, timedelta
 from uuid import uuid4
 import pytest
@@ -48,7 +49,7 @@ def test_withdrawal_clears_only_interaction_data_and_stops_optional_jobs(enabled
         for source in ('frontend', 'backend'):
             db.session.add(CustomerBehavior(makh=customer.makh, madv=catalog['services'][0], action='book_service' if source == 'backend' else 'view_service', source=source, dedupe_key=str(uuid4())))
         db.session.add(RecommendationImpression(id=str(uuid4()), makh=customer.makh, madv=catalog['services'][0], placement='catalog', position=1, strategy='enabled', dedupe_key=str(uuid4())))
-        db.session.add(NotificationJob(type='review_request', makh=customer.makh, scheduled_at=datetime.utcnow(), status='pending', unique_key='consent-test', payload_json={}))
+        db.session.add(NotificationJob(type='review_request', makh=customer.makh, scheduled_at=vn_now(), status='pending', unique_key='consent-test', payload_json={}))
         db.session.commit()
     data = preferences(); data['personalization'] = False
     assert client.put('/api/me/communication-preferences', headers=customer_auth_headers, json=data).status_code == 200
@@ -66,8 +67,8 @@ def test_worker_rechecks_consent_but_keeps_transactional_confirmation(enabled, m
     calls = []
     monkeypatch.setattr(email_service, 'send_email', lambda *a, **k: calls.append(a) or True)
     with enabled.app_context():
-        now = datetime.utcnow()
-        apt = LichHen(makh=catalog['a'], manv=enabled.config['TEST_STAFF_ID'], ngaygio=now + timedelta(days=4, hours=7), trangthai='confirmed')
+        now = vn_now()
+        apt = LichHen(makh=catalog['a'], manv=enabled.config['TEST_STAFF_ID'], ngaygio=now + timedelta(days=4), trangthai='confirmed')
         db.session.add(apt); db.session.flush()
         notifications.sync_appointment_jobs(apt, now)
         assert NotificationJob.query.count() == 0
@@ -80,9 +81,9 @@ def test_worker_rechecks_consent_but_keeps_transactional_confirmation(enabled, m
 
 def test_turning_reminders_on_schedules_future_confirmed_only(enabled, client, customer_auth_headers, catalog):
     with enabled.app_context():
-        now = datetime.utcnow()
+        now = vn_now()
         for state in ('confirmed', 'completed'):
-            db.session.add(LichHen(makh=catalog['a'], manv=enabled.config['TEST_STAFF_ID'], ngaygio=now + timedelta(days=4, hours=7), trangthai=state))
+            db.session.add(LichHen(makh=catalog['a'], manv=enabled.config['TEST_STAFF_ID'], ngaygio=now + timedelta(days=4), trangthai=state))
         db.session.commit()
     data = preferences(); data['reminders'] = True; data['post_care'] = True
     assert client.put('/api/me/communication-preferences', headers=customer_auth_headers, json=data).status_code == 200
@@ -128,7 +129,7 @@ def test_baseline_empty_is_unknown_and_latency_is_real(enabled, client, admin_au
 
 def test_crm_segments_history_scope_and_flags(enabled, client, staff_auth_headers, admin_auth_headers, customer_auth_headers, catalog):
     with enabled.app_context():
-        db.session.add(LichHen(makh=catalog['a'], manv=enabled.config['TEST_STAFF_ID'], ngaygio=datetime.utcnow() + timedelta(hours=7) - timedelta(days=45), trangthai='completed'))
+        db.session.add(LichHen(makh=catalog['a'], manv=enabled.config['TEST_STAFF_ID'], ngaygio=vn_now() - timedelta(days=45), trangthai='completed'))
         db.session.commit()
     response = client.get('/api/admin/crm/customers?segment=due', headers=admin_auth_headers)
     assert response.status_code == 200, response.json
@@ -162,7 +163,7 @@ def test_consent_is_preserved_when_crm_screen_is_rolled_back(enabled, client, cu
 
 
 def test_conversion_excludes_late_and_other_customer_business_events(enabled, client, catalog, customer_auth_headers, admin_auth_headers):
-    now = datetime.utcnow()
+    now = vn_now()
     with enabled.app_context():
         sid = catalog['services'][0]
         db.session.add(RecommendationImpression(id=str(uuid4()), makh=catalog['a'], madv=sid, placement='catalog', position=1,
@@ -178,7 +179,7 @@ def test_prune_does_not_remove_business_facts_or_preferences(enabled, catalog):
     with enabled.app_context():
         for source in ('frontend', 'backend'):
             db.session.add(CustomerBehavior(makh=catalog['a'], madv=catalog['services'][0], action='view_service', source=source,
-                created_at=datetime.utcnow() - timedelta(days=100), dedupe_key=str(uuid4())))
+                created_at=vn_now() - timedelta(days=100), dedupe_key=str(uuid4())))
         db.session.commit()
     result = enabled.test_cli_runner().invoke(args=['crm', 'prune-metrics', '--dry-run'])
     assert result.exit_code == 0 and 'interactions=1' in result.output
@@ -194,7 +195,7 @@ def test_baseline_query_on_database_dialects(db_url, make_app):
     result = application.test_cli_runner().invoke(args=['db', 'upgrade'])
     assert result.exit_code == 0, result.output
     with application.app_context():
-        now = datetime.utcnow()
+        now = vn_now()
         customer = KhachHang(hoten='Dialect test', taikhoan='dialect', matkhau='hash', trangthai='active')
         service = DichVu(tendv='Dialect test service', gia=100000, thoiluong=30, active=True)
         db.session.add_all([customer, service]); db.session.flush()

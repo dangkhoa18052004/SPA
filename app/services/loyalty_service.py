@@ -4,6 +4,8 @@ Lock order: payment target -> customer/wallet -> reward redemption/catalog.
 available + reserved equals SUM(ledger.points_delta); reserving never writes ledger.
 Money is Decimal, points are integers, earning rounds down by complete amount units.
 """
+from ..time_utils import vn_iso
+from ..time_utils import vn_now
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from uuid import uuid4
@@ -179,7 +181,7 @@ def recalculate(target):
 
 def touch(wallet):
     wallet.version += 1
-    wallet.updated_at = datetime.utcnow()
+    wallet.updated_at = vn_now()
 
 
 def reserve_points(target, points, idempotency_key=None):
@@ -214,7 +216,7 @@ def release_points(target, wallet=None):
         wallet.reserved_points -= reservation.points_reserved
         wallet.available_points += reservation.points_reserved
         touch(wallet)
-        reservation.status, reservation.released_at = 'released', datetime.utcnow()
+        reservation.status, reservation.released_at = 'released', vn_now()
     target.loyalty_discount = Decimal(0)
     recalculate(target)
     db.session.flush()
@@ -268,7 +270,7 @@ def consume_reserved_points(target, wallet=None):
             raise LoyaltyError('Reservation không khớp thanh toán')
         post(wallet, -reservation.points_reserved, 'redeem', target_kind(target), target_id(target),
              ledger_key('redeem', target), reference(target)+' · Sử dụng điểm', reserved=True)
-        reservation.status, reservation.consumed_at = 'consumed', datetime.utcnow()
+        reservation.status, reservation.consumed_at = 'consumed', vn_now()
     elif money(target.loyalty_discount or 0) and not LoyaltyPointTransaction.query.filter_by(idempotency_key=ledger_key('redeem', target)).first():
         raise LoyaltyError('Thiếu reservation cho thanh toán')
 
@@ -294,7 +296,7 @@ def finalize_payment(target):
     voucher = LoyaltyRewardRedemption.query.filter_by(target_type=target_kind(target), target_id=target_id(target), status='reserved').with_for_update().first()
     if voucher:
         # A voucher already reserved for this payment remains valid on resume.
-        voucher.status, voucher.used_at = 'used', datetime.utcnow()
+        voucher.status, voucher.used_at = 'used', vn_now()
         voucher_events.after_commit('used', source=voucher.issuance_source, operation='payment', redemption_id=voucher.id, reward_id=voucher.reward_id)
     elif money(target.reward_discount or 0) and not LoyaltyRewardRedemption.query.filter_by(target_type=target_kind(target), target_id=target_id(target), status='used').first():
         raise LoyaltyError('Thiếu voucher cho thanh toán')
@@ -465,7 +467,7 @@ def issue_reward(makh, reward, key, *, points_spent, **audit):
     """Caller holds customer then catalog locks. Stock, snapshot and audit are atomic."""
     if reward.stock == 0 or (points_spent > 0 and not reward.active):
         raise LoyaltyError('Quà đã hết hoặc ngừng phát hành')
-    now = datetime.utcnow()
+    now = vn_now()
     row = LoyaltyRewardRedemption(makh=makh, reward_id=reward.id, points_spent=points_spent,
         reward_snapshot_json=serialize_reward(reward), status='available', code='BIN-'+uuid4().hex[:16].upper(),
         redeemed_at=now, expires_at=now+timedelta(days=reward.validity_days) if reward.validity_days else None,
@@ -545,7 +547,7 @@ def release_reward(target):
     get_wallet(target.makh, lock=True)
     voucher = LoyaltyRewardRedemption.query.filter_by(target_type=target_kind(target), target_id=target_id(target), status='reserved').with_for_update().first()
     if voucher:
-        voucher.status = 'expired' if voucher.expires_at and voucher.expires_at < datetime.utcnow() else 'available'
+        voucher.status = 'expired' if voucher.expires_at and voucher.expires_at < vn_now() else 'available'
         voucher.target_type, voucher.target_id = None, None
     target.reward_discount = Decimal(0)
     recalculate(target)
@@ -566,7 +568,7 @@ def fulfill_reward(redemption_id, staff_id):
         raise LoyaltyError('Quà đã hết hạn, không thể bàn giao')
     if redemption.status != 'available':
         raise LoyaltyError('Quà không ở trạng thái chờ nhận')
-    redemption.status, redemption.fulfilled_at, redemption.fulfilled_by_staff = 'fulfilled', datetime.utcnow(), staff_id
+    redemption.status, redemption.fulfilled_at, redemption.fulfilled_by_staff = 'fulfilled', vn_now(), staff_id
     return redemption, True
 
 
@@ -611,7 +613,7 @@ def payment_summary(target, context=None):
 
 
 def serialize_transaction(row):
-    return {key: getattr(row, key) for key in ('id', 'makh', 'type', 'points_delta', 'source_type', 'source_id', 'reference_code', 'description', 'created_by_staff')} | {'created_at': row.created_at.isoformat()+'Z'}
+    return {key: getattr(row, key) for key in ('id', 'makh', 'type', 'points_delta', 'source_type', 'source_id', 'reference_code', 'description', 'created_by_staff')} | {'created_at': vn_iso(row.created_at)}
 
 
 REDEMPTION_GROUPS = ('all', 'usable', 'pickup', 'applied', 'done', 'closed')
@@ -623,7 +625,7 @@ TARGET_KINDS = ('service_invoice', 'package_purchase')
 
 def redemption_status(row, now=None):
     # Expiry is derived, never written on read: filters below use the same rule.
-    now = now or datetime.utcnow()
+    now = now or vn_now()
     return 'expired' if row.status == 'available' and row.expires_at and row.expires_at < now else row.status
 
 
@@ -634,7 +636,7 @@ def like_pattern(text):
 
 def filter_redemptions(query, group='all', reward_type=None, search=None, now=None, usable_for=None):
     model = LoyaltyRewardRedemption
-    now = now or datetime.utcnow()
+    now = now or vn_now()
     kind = model.reward_snapshot_json['reward_type'].as_string()
     live = db.and_(model.status == 'available', db.or_(model.expires_at.is_(None), model.expires_at >= now))
     conditions = dict(all=[], usable=[live, kind.in_(VOUCHER_TYPES)], pickup=[live, kind == 'physical_gift'],
@@ -662,9 +664,9 @@ def serialize_redemption(row, now=None):
     status = redemption_status(row, now)
     return dict(id=row.id, makh=row.makh, reward_id=row.reward_id, points_spent=row.points_spent,
         issuance_source=row.issuance_source, customer_message=row.customer_message,
-        issued_at=row.redeemed_at.isoformat()+'Z',
+        issued_at=vn_iso(row.redeemed_at),
         reward=row.reward_snapshot_json, status=status, code=row.code,
-        expires_at=row.expires_at.isoformat()+'Z' if row.expires_at else None,
-        redeemed_at=row.redeemed_at.isoformat()+'Z', used_at=row.used_at.isoformat()+'Z' if row.used_at else None,
-        fulfilled_at=row.fulfilled_at.isoformat()+'Z' if row.fulfilled_at else None,
+        expires_at=vn_iso(row.expires_at) if row.expires_at else None,
+        redeemed_at=vn_iso(row.redeemed_at), used_at=vn_iso(row.used_at) if row.used_at else None,
+        fulfilled_at=vn_iso(row.fulfilled_at) if row.fulfilled_at else None,
         fulfilled_by_staff=row.fulfilled_by_staff, target_type=row.target_type, target_id=row.target_id)

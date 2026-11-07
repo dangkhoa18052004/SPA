@@ -1,4 +1,5 @@
 """Applying fixed-amount vouchers to payments: scope, minimum spend, ownership, reservation, points."""
+from app.time_utils import vn_now
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -185,7 +186,7 @@ def test_remove_after_expiry_closes_voucher(app, client, customer_auth_headers, 
     invoice, rid = create_invoice(500000), voucher(50000, validity_days=1)
     apply(client, customer_auth_headers, INVOICE.format(invoice), rid)
     with app.app_context():
-        db.session.get(LoyaltyRewardRedemption, rid).expires_at = datetime.utcnow() - timedelta(minutes=1)
+        db.session.get(LoyaltyRewardRedemption, rid).expires_at = vn_now() - timedelta(minutes=1)
         db.session.commit()
     result = client.delete(INVOICE.format(invoice) + '/reward', headers=customer_auth_headers)
     assert result.status_code == 200 and Decimal(result.json['payable_amount']) == 500000
@@ -197,7 +198,7 @@ def test_remove_after_expiry_closes_voucher(app, client, customer_auth_headers, 
 def test_j_expired_voucher_is_rejected(app, client, customer_auth_headers, create_invoice, voucher):
     rid = voucher(50000, validity_days=1)
     with app.app_context():
-        db.session.get(LoyaltyRewardRedemption, rid).expires_at = datetime.utcnow() - timedelta(minutes=1)
+        db.session.get(LoyaltyRewardRedemption, rid).expires_at = vn_now() - timedelta(minutes=1)
         db.session.commit()
     result = apply(client, customer_auth_headers, INVOICE.format(create_invoice(500000)), rid)
     assert result.status_code == 400 and result.json['msg'] == 'Voucher đã hết hạn'
@@ -272,7 +273,7 @@ def test_payment_voucher_lists_match_transaction_type(app, client, customer_auth
     with app.app_context():
         row = db.session.get(LoyaltyRewardRedemption, legacy)
         row.reward_snapshot_json = {k: v for k, v in row.reward_snapshot_json.items() if k not in ('apply_to', 'minimum_spend')}
-        db.session.get(LoyaltyRewardRedemption, expired).expires_at = datetime.utcnow() - timedelta(minutes=1)
+        db.session.get(LoyaltyRewardRedemption, expired).expires_at = vn_now() - timedelta(minutes=1)
         gift = loyalty.save_reward(dict(name='Khăn', reward_type='physical_gift', points_cost=50))
         loyalty.redeem_reward(app.config['TEST_CUSTOMER_ID'], gift.id, 'gift')
         db.session.commit()

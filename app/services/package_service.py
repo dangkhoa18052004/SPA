@@ -1,6 +1,7 @@
 """Package purchases and treatment entitlement ledger. Caller owns the transaction."""
+from ..time_utils import vn_iso
 import calendar
-from datetime import datetime, timedelta, time, timezone
+from datetime import datetime, timedelta, time
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import base64
 import re
@@ -11,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from flask import current_app
 
 from ..extensions import db
-from ..time_utils import vn_now as local_now
+from ..time_utils import vn_now as local_now, vn_naive
 from ..models import (GoiDichVu, GoiDichVuItem, GoiDichVuPurchase, TheLieuTrinh,
                       TheLieuTrinhItem, LieuTrinhUsage, DichVu)
 from .appointment_service import AppointmentValidationError, AppointmentServiceError
@@ -293,7 +294,7 @@ def gift_service_once(record_id, data, staff, request_key=None):
             raw = str(data['expires_at'])
             expiry = datetime.fromisoformat(raw.replace('Z', '+00:00'))
             if expiry.tzinfo:
-                expiry = expiry.astimezone(timezone(timedelta(hours=7))).replace(tzinfo=None)
+                expiry = vn_naive(expiry)
             if len(raw) == 10:
                 expiry = datetime.combine(expiry.date(), time.max)
         except (ValueError, TypeError):
@@ -468,16 +469,16 @@ def serialize_treatment(record, history=False, counts=None, usages=None, image_u
     result = dict(mathe=record.mathe, makh=record.makh, magoi=record.magoi,
         tengoi=record.purchase.snapshot_json['tengoi'], status=record.status,
         image_url=record.purchase.snapshot_json.get('image_url') or image_url or package_image(record.purchase.package),
-        purchased_at=record.purchased_at.isoformat(), activated_at=record.activated_at.isoformat(),
-        expires_at=record.expires_at.isoformat() if record.expires_at is not None else None, items=[dict(id=i.id, madv=i.madv,
+        purchased_at=vn_iso(record.purchased_at), activated_at=vn_iso(record.activated_at),
+        expires_at=vn_iso(record.expires_at) if record.expires_at is not None else None, items=[dict(id=i.id, madv=i.madv,
         tendv=i.service.tendv, total_sessions=i.total_sessions,
         unit_value_snapshot=str(i.unit_value_snapshot), regular_price_snapshot=str(i.regular_price_snapshot),
-        source_type=i.source_type, valid_from=i.valid_from.isoformat() if i.valid_from else None,
-        expires_at=i.expires_at.isoformat() if i.expires_at else None,
+        source_type=i.source_type, valid_from=vn_iso(i.valid_from) if i.valid_from else None,
+        expires_at=vn_iso(i.expires_at) if i.expires_at else None,
         effective_expires_at=effective_item_expiry(i, record).isoformat() if effective_item_expiry(i, record) else None,
         usable=is_treatment_item_usable(i, record), gifted_by_staff=i.gifted_by_staff,
         gifted_by_name=i.gift_staff.hoten if i.gift_staff else None, gift_note=i.gift_note or '',
-        created_at=i.created_at.isoformat() if i.created_at else None,
+        created_at=vn_iso(i.created_at) if i.created_at else None,
         **count_item(i)) for i in record.items])
     if record.status != 'cancelled':
         valid_items = [i for i in result['items'] if i['usable']]
@@ -486,8 +487,8 @@ def serialize_treatment(record, history=False, counts=None, usages=None, image_u
     if history:
         result['history'] = [dict(id=u.id, malh=u.malh, madv=u.madv, the_item_id=u.the_item_id,
             source_type=u.item.source_type, tendv=u.item.service.tendv, state=u.state,
-            reserved_at=u.reserved_at.isoformat(), consumed_at=u.consumed_at.isoformat() if u.consumed_at else None,
-            released_at=u.released_at.isoformat() if u.released_at else None)
+            reserved_at=vn_iso(u.reserved_at), consumed_at=vn_iso(u.consumed_at) if u.consumed_at else None,
+            released_at=vn_iso(u.released_at) if u.released_at else None)
             for u in (usages if usages is not None else LieuTrinhUsage.query.filter_by(
                 mathe=record.mathe).order_by(LieuTrinhUsage.id.desc()).all())]
     return result

@@ -1,6 +1,5 @@
 """Read-only view of service invoices and package sale receipts."""
 import json
-from datetime import timezone
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy.orm import joinedload, selectinload
@@ -11,8 +10,8 @@ from . import loyalty_service as loyalty
 LOCAL_TZ = VIETNAM_TZ
 
 
-def timestamp(value, local=False):
-    converted = to_vietnam(value, source=LOCAL_TZ if local else timezone.utc)
+def timestamp(value, local=True):
+    converted = to_vietnam(value, source=LOCAL_TZ)
     return converted.isoformat() if converted else None
 
 

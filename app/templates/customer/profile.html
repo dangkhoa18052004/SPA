@@ -215,10 +215,10 @@
 
 {% block extra_js %}
 <script src="{{ url_for('static', filename='js/admin/qrcode.min.js') }}"></script>
-<script src="{{ url_for('static', filename='js/reviews.js') }}"></script>
-<script src="{{ url_for('static', filename='js/change-services.js', v='1.0') }}"></script>
-<script src="{{ url_for('static', filename='js/customers/profile.js', v='1.7') }}"></script>
-<script src="{{ url_for('static', filename='js/packages.js', v='1.6') }}"></script>
+<script src="{{ url_for('static', filename='js/reviews.js', v='20261107.3') }}"></script>
+<script src="{{ url_for('static', filename='js/change-services.js', v='20261107.3') }}"></script>
+<script src="{{ url_for('static', filename='js/customers/profile.js', v='20261107.3') }}"></script>
+<script src="{{ url_for('static', filename='js/packages.js', v='20261107.3') }}"></script>
 <script src="{{ url_for('static', filename='js/customers/loyalty.js', v='2.4') }}"></script>
 {% if config.get('CRM_ENABLED') or config.get('CUSTOMER_CONSENT_ENABLED') %}<link rel="stylesheet" href="{{ url_for('static', filename='css/communication-preferences.css') }}"><script src="{{ url_for('static', filename='js/customers/communication-preferences.js') }}"></script>{% endif %}
 {% endblock %}
