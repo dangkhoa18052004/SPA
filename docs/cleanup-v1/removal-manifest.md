@@ -18,6 +18,25 @@ Tổng **62 file cũ đã xóa**, thêm một module helper dùng chung. Danh s�
 
 Không xóa upload, backup, dữ liệu lương, bảng hay migration lịch sử. Shared customer auth/payment/package/chat là implementation đang có caller, không phải file thừa.
 
+## UI-02 / UI-03 / CLEAN — khách và harness chốt
+
+Thêm **12 file nghỉ hưu**, đưa tổng các batch renderer/harness mới lên **74 file** (ngoài QUICK-01/archive/pyc đã ghi trước đó):
+
+| Đối tượng | Bằng chứng / thay thế |
+|---|---|
+| `customer/appointment_create.html`, `js/customers/appointments.js`, `css/customers/appointments.css` dưới templates/static | Route `/appointments/create` dùng React Booking cố định, thiếu build 503; CI phase4/booking catalog và customer treatment deep link kiểm service/treatment/item, mixed package/gift, slots, lỗi và phân quyền |
+| `tests/test_customer_staff_display.py` | Chỉ VM-evaluate controller booking đã nghỉ hưu; API slots/staff và React booking model/browser giữ kiểm tra nhân viên bận/rảnh, lịch làm và lựa chọn |
+| `app/static/js/admin/qrcode.min.js` | Hết caller sau khi bỏ QR dựng trùng trong profile; bỏ include. QR của Security dùng component Ant Design riêng, không phụ thuộc file này |
+| `tests/{ui-review-controls,voucher-issuance,voucher-template-editors,voucher-admin-actions,master-legacy-inbox}.playwright.js` | Probe của admin modal/inbox/flag cũ; thay bằng admin care/catalog/booking/billing, cleanup retry/pagination và test API voucher/fulfillment/PII. Không còn command CI gọi các probe này |
+| `tests/voucher_issuance_preview.py` | Fixture chỉ phục vụ các probe cũ trên; canonical admin care và master fixture đã thay thế, không còn consumer |
+| `tests/booking_gifts_reviews_browser.py` | Chờ `#appointmentForm` của renderer đã xóa. Thay bằng phase4/booking catalog và customer treatment/review journeys; giữ test API review/gift/booking |
+
+Trong file giữ lại: bỏ form edit/password Jinja trùng, renderer appointment/invoice/QR/polling cũ của `customers/profile.js`, treatment/booking renderer hết caller và nhánh admin của `packages.js`. Auth/session, LoyaltyPayment, PackageCare, review/chat/preferences vẫn là owner runtime chính. Nút retry lazy chunk tài khoản tải lại cùng URL/phiên; public catalog chỉ còn một nút xóa bộ lọc. Các field capability API được giữ, chín Config UI rollout flag đã nghỉ hưu.
+
+Các probe manual còn phù hợp được cập nhật selector (auth/viewport/gift); [catalog](browser-harnesses.md) phân biệt chúng với suite đã chạy. Không coi cập nhật selector là bằng chứng đã chạy lại mọi probe manual. Node/Vitest/API regression vẫn giữ assertions nghiệp vụ; regression non-JSON dùng API helper thực còn hoạt động, không còn bám renderer treatment cũ.
+
+**Artifact/dependency tách riêng số file source trên:** bỏ track **70 file QA cũ** trong `output/binspa-qa/` bằng `git rm --cached`, đã kiểm mọi file vẫn còn local; `.gitignore` đã bỏ qua output. Không có caller runtime/CI, Git history giữ bản cũ; không xóa dữ liệu/ảnh/backup của người dùng. Không còn runtime/cache được Git theo dõi. Bỏ pin `pytz==2024.1` khỏi requirements sau khi không còn import trong app/test/script và đồ thị dependency runtime không có parent cần pytz; startup với import pytz bị chặn vẫn đăng ký đủ 321 route. Không uninstall môi trường dùng chung.
+
 ## Gói bổ sung schema — FIX-05 / DB-02 (07/11/2026)
 
 Theo phương án A đã duyệt trong mục 6.1 kế hoạch: **không tạo/xóa bảng nghiệp vụ**, chỉ thêm cột nullable và unique index:
@@ -33,18 +52,11 @@ Theo phương án A đã duyệt trong mục 6.1 kế hoạch: **không tạo/x�
 
 Gói migration chỉ được thử trên DB riêng. Chưa áp dụng lên DB đang phục vụ, chưa deploy. Trước khi đưa code mới vào phục vụ phải backup/kiểm restore và áp dụng migration theo quy trình phát hành đã duyệt; không khởi động bản code mới với schema 0027.
 
-## FIX-03 — kế hoạch chuyển đồng hồ cần hoàn thiện trước khi áp dụng
+## FIX-03a ?? tri?n khai / FIX-03b t?m d?ng
 
-Không đổi toàn bộ `utcnow` bằng tìm-thay trong lượt sửa này: source đang có ít nhất bốn loại ngữ nghĩa, cần chuyển writer/reader/comparator/default và dữ liệu tương ứng cùng đợt.
+Code m?i ?? ??ng b? clock VN theo nh?m, gi? epoch JWT/TOTP v? aware instant; xem [time-cutover.md](time-cutover.md) v? progress.md cho c?c ca ranh gi?i ng?y, doanh thu, deadline v? b?o m?t. ??y kh?ng ph?i vi?c ??i format ??n l?.
 
-| Nhóm | Đối tượng đã xác minh | Hướng xử lý |
-|---|---|---|
-| Tài chính lưu UTC naive | `thanhtoan.ngaythanhtoan`, `hoadon.ngaylap`; billing formatter đang gắn UTC rồi đổi +07 | Đợt đầu có thể chuyển hai cột sang VN; phải đổi default, VietQR/MoMo/cash writer, analytics và formatter cùng migration backfill có kiểm soát |
-| Nghiệp vụ đã lưu VN | `lichhen.ngaygio`, `goidichvupurchase.created_at/paid_at` qua `package_service.local_now()`, các mốc liệu trình qua service, hoa hồng qua `commission_service.local_now()` | Không cộng thêm 7 giờ; gom helper trùng sau khi rà mọi nơi ghi và dữ liệu lịch sử |
-| UTC naive ở auth/job/consent/skin/RFID | Ví dụ OTP/reset expiry, `ai_chat_job.*`, `notificationjob.*`, `skin_analysis.created_at/consent_at`, `skin_service_map.approved_at`, timestamp RFID, `staff_step_up.expires_at` | Mỗi nhóm đổi cả tạo/hết hạn/claim/retry/serializer; skin hiện nối `Z`, không giữ `Z` sau khi đổi sang wall time VN |
-| Timestamp aware / giao thức | Attendance/payroll dùng `DateTime(timezone=True)`; JWT exp NumericDate và TOTP dùng epoch UTC; `calendar.timegm()` và `datetime.utcfromtimestamp()` ở step-up | Giữ đúng thời điểm tuyệt đối khi chuyển múi giờ; hiển thị/ISO có offset +07. Không dịch epoch/TOTP 7 giờ; cần xác nhận cách diễn giải yêu cầu “mọi giờ VN” cho dữ liệu aware |
-
-Trước backfill cần hoàn thiện danh sách từng cột, phân loại nguồn/thời kỳ, mốc cutover và cách nhận diện dòng đã lưu VN (dữ liệu thủ công/import có thể khác default). Chạy đối soát tổng tiền/điểm/lượt, báo cáo sát nửa đêm/cuối tháng và expiry đang hoạt động trên bản sao kiểm soát. Không dùng heuristic giờ trong ngày để tự cộng/trừ 7 giờ cho dữ liệu thật. **Chưa có migration chuyển giờ, chưa sửa dữ liệu thời gian vận hành và chưa coi FIX-03 đã xong.**
+**FIX-03b: ch? x?c ??nh ngu?n d? li?u.** Kh?ng c? migration c?ng/tr? 7h ho?c UPDATE gi? l?ch s?. C?c m? t? source UTC/mixed tr??c tri?n khai n?m trong h? s? l?ch s?, kh?ng ph?i l?nh backfill hi?n h?nh. A t?o l?i demo sau backup / B cutover gi? l?ch s? ch?a ???c ch?n.
 
 ## Quyết định đã chốt — quyền KTV ở liệu trình
 
