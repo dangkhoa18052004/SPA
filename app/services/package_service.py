@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
+from ..time_utils import vn_now as local_now
 from ..models import (GoiDichVu, GoiDichVuItem, GoiDichVuPurchase, TheLieuTrinh,
                       TheLieuTrinhItem, LieuTrinhUsage, DichVu)
 from .appointment_service import AppointmentValidationError, AppointmentServiceError

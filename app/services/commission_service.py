@@ -17,11 +17,8 @@ from flask import current_app
 from sqlalchemy import func
 
 from ..extensions import db
+from ..time_utils import vn_now as local_now
 from ..models import CommissionEntry, DichVu, LieuTrinhUsage
-
-
-def local_now():
-    return datetime.utcnow() + timedelta(hours=7)
 
 
 def _vnd(value):
