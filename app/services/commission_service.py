@@ -13,6 +13,7 @@ Mỗi (lịch hẹn, dịch vụ) chỉ có một bản ghi; hoàn thành lặp 
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, timedelta
 
+from flask import current_app
 from sqlalchemy import func
 
 from ..extensions import db
@@ -62,6 +63,13 @@ def record_for_appointment(appointment):
             if entry.status == 'voided':
                 # Mở lại rồi hoàn thành lại: khôi phục snapshot cũ, không tính lại theo mức mới.
                 entry.status, entry.voided_at = 'active', None
+                if entry.manv != appointment.manv:
+                    # Đã đổi KTV khi lịch mở lại: hoa hồng thuộc người thực hiện. Chỉ chuyển khi bản ghi
+                    # chưa từng vào bảng lương (truy thu của bảng lương đã khóa tính theo entry.manv).
+                    if _is_settled(entry.id):
+                        current_app.logger.warning('Hoa hồng #%s đã chốt lương, giữ cho NV #%s', entry.id, entry.manv)
+                    else:
+                        entry.manv, entry.earned_at = appointment.manv, now
             entries.append(entry)
             continue
         source, base = _source_for(usages.get(service.madv), service)
@@ -76,6 +84,19 @@ def record_for_appointment(appointment):
         entries.append(entry)
     db.session.flush()
     return entries
+
+
+def _is_settled(commission_id):
+    from ..operations_models import PayrollCommissionClaim
+    return db.session.get(PayrollCommissionClaim, commission_id) is not None
+
+
+def settled_for_appointment(malh):
+    """True khi hoa hồng của lịch đã được trả trong một bảng lương (không được chuyển sang người khác)."""
+    from ..operations_models import PayrollCommissionClaim
+    return db.session.query(PayrollCommissionClaim.commission_id).join(
+        CommissionEntry, CommissionEntry.id == PayrollCommissionClaim.commission_id).filter(
+        CommissionEntry.malh == malh).first() is not None
 
 
 def void_for_appointment(malh):

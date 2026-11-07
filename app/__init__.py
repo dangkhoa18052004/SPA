@@ -105,6 +105,8 @@ def create_app(config_overrides=None):
     from .routes.operations_bp import operations_bp, register_commands as register_operations_commands
     app.register_blueprint(operations_bp)
     register_operations_commands(app)
+    from .routes.iot_bp import iot_bp
+    app.register_blueprint(iot_bp)
     register_commands(app)
 
     # Đăng ký blueprints admin
@@ -118,6 +120,7 @@ def create_app(config_overrides=None):
     from .admin.chat_manage_bp import chat_manage_bp
     from .admin.appointment_manage_bp import appointment_manage_bp
     from .admin.admin_bp import admin_bp
+    from .admin.rfid_manage_bp import rfid_manage_bp
     
     app.register_blueprint(admin_bp, url_prefix="/admin")    
     app.register_blueprint(staff_manage_bp, url_prefix="/api/admin")
@@ -129,6 +132,7 @@ def create_app(config_overrides=None):
     app.register_blueprint(invoice_manage_bp, url_prefix="/api/admin")
     app.register_blueprint(appointment_manage_bp, url_prefix="/api/admin")
     app.register_blueprint(chat_manage_bp, url_prefix="/api/admin")
+    app.register_blueprint(rfid_manage_bp, url_prefix="/api/admin")
 
     # Thêm alias cho GET /api/admin/reviews/stats
     from .decorators import roles_required

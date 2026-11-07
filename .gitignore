@@ -61,3 +61,7 @@ frontend/node_modules/
 app/static/portal/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+
+# PlatformIO / ESP32 firmware: build output and local Wi-Fi/API secrets
+iot/**/.pio/
+iot/**/include/secrets.h

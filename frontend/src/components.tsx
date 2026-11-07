@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Empty, Form, Input, Pagination, Skeleton, Tag } from 'antd';
 import { api } from './api';
 import { statusLabel } from './attendance';
@@ -19,7 +19,21 @@ export function useResource<T>(path: string) {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [path, revision]);
-  return { data, error, loading, reload };
+  // Background refresh for live views: keeps the current data on screen (no skeleton), ignores
+  // transient errors, and only replaces data when the response actually changed.
+  const latest = useRef({ path, data });
+  latest.current = { path, data };
+  const refresh = useCallback(async (): Promise<T | undefined> => {
+    const requested = latest.current.path;
+    if (!requested) return undefined;
+    try {
+      const value = await api<T>(requested);
+      if (latest.current.path !== requested) return undefined;  // filters changed mid-flight
+      if (JSON.stringify(value) !== JSON.stringify(latest.current.data)) setData(value);
+      return value;
+    } catch { return undefined; }
+  }, []);
+  return { data, error, loading, reload, refresh };
 }
 
 export function ResourceState({ loading, error, reload, empty }: {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Input, Modal, Pagination, Result, Select, Skeleton, Space, Statistic, Table, Tag } from 'antd';
 import { api, ApiError, post } from '../../api';
 import { ResourceState, useResource } from '../../components';
@@ -7,11 +7,13 @@ import type { Me } from '../../types';
 import { InvoicePayment, ReceiptModal } from '../billing/InvoicePayment';
 import { BookingDrawer } from './BookingDrawer';
 import { ChangeServices } from './ChangeServices';
+import { ChangeStaff } from './ChangeStaff';
 import { bookingSource, dateRange, dateTime, matchesAppointment, spaToday, statusColor, statusLabel, vnd } from './model';
 import type { AdminService, AppointmentDetail, AppointmentRow, RangeKey, Statistics } from './model';
 import './booking.css';
 
 const PAGE = 10;
+const LIVE_REFRESH_MS = 5000;
 const RANGES: { value: RangeKey; label: string }[] = [{ value: '', label: 'Toàn bộ thời gian' }, { value: 'today', label: 'Hôm nay' },
   { value: 'week', label: 'Tuần này' }, { value: 'month', label: 'Tháng này' }, { value: 'custom', label: 'Chọn ngày…' }];
 const status = (row: { trangthai: string; trangthai_vi?: string }) => <Tag color={statusColor[row.trangthai] || 'default'}>{statusLabel[row.trangthai] || row.trangthai_vi || row.trangthai}</Tag>;
@@ -91,10 +93,39 @@ export default function Appointments({ me }: { me: Me }) {
     setDetail(Number.isSafeInteger(requestedDetail) && requestedDetail > 0 ? requestedDetail : null);
   }, [requestedDetail]);
   const [changing, setChanging] = useState<number | null>(null);
+  const [staffing, setStaffing] = useState<number | null>(null);
   const [paying, setPaying] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<number | null>(null);
   const [acting, setActing] = useState<string>('');
   const reload = () => { list.reload(); stats.reload(); setRevision(n => n + 1); };
+
+  // Live desk: RFID check-ins (and changes from other counters) show up without reloading the page.
+  // Pauses while a form/payment is open or an action is running, and while the tab is hidden.
+  const rowsRef = useRef(rows); rowsRef.current = rows;
+  const detailRef = useRef(detail); detailRef.current = detail;
+  const livePaused = creating || changing !== null || staffing !== null || paying !== null || !!acting;
+  useEffect(() => {
+    if (!listPath || livePaused) return;
+    let running = false;
+    const tick = async () => {
+      if (running || document.visibilityState !== 'visible') return;
+      running = true;
+      try {
+        const before = new Map(rowsRef.current.map(r => [r.malh, r.trangthai]));
+        const [data] = await Promise.all([list.refresh(), stats.refresh()]);
+        if (!data) return;
+        const next = Array.isArray(data) ? data : data.appointments || [];
+        next.filter(r => r.trangthai === 'in_progress' && before.has(r.malh) && before.get(r.malh) !== 'in_progress')
+          .forEach(r => message.success(`${r.khachhang_hoten} đã check-in · lịch #${r.malh} chuyển sang Đang thực hiện`));
+        const open = detailRef.current;
+        if (open !== null && next.some(r => r.malh === open && before.has(open) && before.get(open) !== r.trangthai)) setRevision(n => n + 1);
+      } finally { running = false; }
+    };
+    const timer = window.setInterval(tick, LIVE_REFRESH_MS);
+    const onVisible = () => { if (document.visibilityState === 'visible') void tick(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, [listPath, livePaused, list.refresh, stats.refresh, message]);
 
   async function act(key: string, run: () => Promise<{ msg?: string }>, fallback: string) {
     if (acting) return;
@@ -140,6 +171,7 @@ export default function Appointments({ me }: { me: Me }) {
       {p.canViewInvoice && row.invoice && <Button size="small" onClick={() => setReceipt(row.invoice!.mahd)}>Xem hóa đơn</Button>}
       {p.canCreateInvoice && <Button size="small" type="primary" loading={busy('invoice')} onClick={() => createInvoice(row)}>Tạo hóa đơn</Button>}
       {p.canChangeServices && <Button size="small" onClick={() => setChanging(row.malh)}>Đổi dịch vụ</Button>}
+      {p.canChangeStaff && <Button size="small" onClick={() => setStaffing(row.malh)} aria-label={`Đổi nhân viên lịch #${row.malh}`}>Đổi nhân viên</Button>}
       {p.canCancel && <Button size="small" danger loading={busy('cancel')} onClick={() => cancel(row)}>Hủy</Button>}
       {p.canView && <Button size="small" onClick={() => setDetail(row.malh)} aria-label={`Xem chi tiết lịch #${row.malh}`}>Xem</Button>}
     </>;
@@ -199,6 +231,7 @@ export default function Appointments({ me }: { me: Me }) {
       onCreated={malh => { setCreating(false); if (query.get('new')) setQuery({ new: null }, true); reload(); setDetail(malh); }} />}
     <Detail malh={detail} revision={revision} onClose={() => { setDetail(null); if (query.has('view')) setQuery({ view: null }); }} actions={row => actions(row)} />
     <ChangeServices malh={changing} canUseTreatments={desk} services={services} onClose={() => setChanging(null)} onSaved={reload} />
+    <ChangeStaff malh={staffing} onClose={() => setStaffing(null)} onSaved={reload} />
     <InvoicePayment invoiceId={paying} onClose={() => { setPaying(null); reload(); }} onPaid={reload} />
     <ReceiptModal target={receipt !== null ? { kind: 'service', id: receipt } : null} onClose={() => setReceipt(null)} onPay={t => setPaying(t.id)} />
   </>;

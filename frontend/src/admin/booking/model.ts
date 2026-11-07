@@ -4,7 +4,7 @@ export type TreatmentItem = BaseItem & { total_sessions?: number; consumed?: num
   gifted_by_name?: string | null; gift_note?: string | null };
 export type Treatment = Omit<BaseTreatment, 'items'> & { expires_at?: string | null; items: TreatmentItem[] };
 
-export type Permissions = { canView?: boolean; canConfirm?: boolean; canComplete?: boolean; canCancel?: boolean; canChangeServices?: boolean;
+export type Permissions = { canView?: boolean; canConfirm?: boolean; canComplete?: boolean; canCancel?: boolean; canChangeServices?: boolean; canChangeStaff?: boolean;
   canCheckIn?: boolean; canCreateInvoice?: boolean; canPayInvoice?: boolean; canViewInvoice?: boolean };
 export type AppointmentRow = { malh: number; ngaygio: string; makh?: number | null; khachhang_hoten: string; khachhang_sdt?: string | null;
   dichvu_ten: string; nhanvien_hoten: string; manv: number | null; trangthai: string; trangthai_vi: string; ghichu: string;
@@ -18,7 +18,8 @@ export type AppointmentDetail = Omit<AppointmentRow, 'khachhang_hoten' | 'dichvu
 export type Statistics = { total: number; pending: number; confirmed: number; in_progress: number; completed: number; cancelled: number };
 export type AdminService = { madv: number; tendv: string; gia: string | number; thoiluong: number | null; active?: boolean; mota?: string | null;
   image_url?: string | null; anhdichvu?: string | null };
-export type Customer = { makh: number; hoten: string; sdt: string | null; email: string | null; trangthai: string; anhdaidien?: string | null };
+export type Customer = { makh: number; hoten: string; sdt: string | null; email: string | null; trangthai: string; anhdaidien?: string | null;
+  rfid_uid?: string | null; rfid_status?: string | null };
 export type PackageChoice = { mathe: number; tengoi: string; item: TreatmentItem };
 
 export const statusLabel: Record<string, string> = { pending: 'Chờ xác nhận', confirmed: 'Đã xác nhận', in_progress: 'Đang thực hiện',

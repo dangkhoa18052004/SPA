@@ -595,8 +595,8 @@ def _lock_appointment(appointment_id):
     return apt
 
 
-SYSTEM_NOTE_KINDS = ('Đổi dịch vụ', 'Check-in', 'Tự động hủy', 'Cần hoàn tiền')
-_SYSTEM_NOTE_RE = re.compile(r'\[(Đổi dịch vụ|Check-in|Tự động hủy|Cần hoàn tiền)\s+(\d{2}:\d{2} \d{2}/\d{2}/\d{4})([^\]]*)\]')
+SYSTEM_NOTE_KINDS = ('Đổi dịch vụ', 'Check-in', 'Tự động hủy', 'Cần hoàn tiền', 'Đổi nhân viên')
+_SYSTEM_NOTE_RE = re.compile(r'\[(Đổi dịch vụ|Check-in|Tự động hủy|Cần hoàn tiền|Đổi nhân viên)\s+(\d{2}:\d{2} \d{2}/\d{2}/\d{4})([^\]]*)\]')
 
 
 def set_system_note(apt, kind, text):
@@ -729,13 +729,20 @@ def can_check_in(apt, now=None):
     return apt.trangthai in CUSTOMER_EDITABLE_STATUSES and apt.ngaygio.date() == now.date()
 
 
+def mark_checked_in(apt, now, actor_name=None):
+    """Đổi lịch (đã khóa, chờ/đã xác nhận) sang Đang thực hiện + ghi chú Check-in. Người gọi commit."""
+    from .notification_service import sync_appointment_jobs
+    apt.trangthai = AppointmentStatus.IN_PROGRESS
+    set_system_note(apt, 'Check-in', f"{now:%H:%M %d/%m/%Y}{' bởi ' + actor_name if actor_name else ''}")
+    sync_appointment_jobs(apt)
+
+
 def check_in_appointment(appointment_id, user_id=None, role='letan', actor_name=None):
     """
     Ghi nhận khách đã đến: chuyển lịch sang "Đang thực hiện" (in_progress).
     Lịch đã check-in không bị tự hủy vì không đến; nhắc lịch còn chờ được hủy.
     KTV chỉ check-in lịch được phân cho mình; lễ tân/quản lý/admin check-in mọi lịch.
     """
-    from .notification_service import sync_appointment_jobs
     apt = _lock_appointment(appointment_id)
     if role == 'staff' and apt.manv != user_id:
         raise AppointmentPermissionError("Bạn chỉ check-in lịch được phân cho mình")
@@ -746,9 +753,7 @@ def check_in_appointment(appointment_id, user_id=None, role='letan', actor_name=
     if apt.ngaygio.date() != now.date():
         raise AppointmentValidationError("Chỉ check-in được trong ngày hẹn")
     try:
-        apt.trangthai = AppointmentStatus.IN_PROGRESS
-        set_system_note(apt, 'Check-in', f"{now:%H:%M %d/%m/%Y}{' bởi ' + actor_name if actor_name else ''}")
-        sync_appointment_jobs(apt)
+        mark_checked_in(apt, now, actor_name)
         db.session.commit()
     except Exception as e:
         db.session.rollback()
@@ -946,15 +951,47 @@ def update_appointment_status(appointment_id, new_status, user_id=None, role='st
     }
 
 
-def assign_staff_to_appointment(appointment_id, manv):
-    """Gán nhân viên cho lịch hẹn, kiểm tra ca làm và trùng lịch."""
-    apt = LichHen.query.get(appointment_id)
-    if not apt:
-        raise AppointmentNotFoundError("Không tìm thấy lịch hẹn")
+def ensure_staff_reassignable(apt, new_manv):
+    """
+    Chỉ đổi KTV khi lịch còn hoạt động (chờ xác nhận / đã xác nhận / đang thực hiện).
+    Hoa hồng ghi cho người đang gán lúc bấm Hoàn thành, nên lịch đã hoàn thành phải mở lại trước khi đổi;
+    nếu hoa hồng cũ đã được trả trong bảng lương thì không đổi được (tránh lệch lương đã chốt).
+    """
+    if new_manv == apt.manv:
+        return
+    if apt.trangthai not in AppointmentStatus.ACTIVE_STATUSES:
+        raise AppointmentValidationError(
+            f"Không thể đổi nhân viên của lịch hẹn {AppointmentStatus.to_vietnamese(apt.trangthai).lower()}. "
+            "Mở lại lịch trước khi đổi")
+    from . import commission_service
+    if commission_service.settled_for_appointment(apt.malh):
+        raise AppointmentConflictError(
+            "Hoa hồng của lịch này đã được trả trong bảng lương của nhân viên cũ, không thể đổi nhân viên")
 
-    staff = NhanVien.query.get(manv)
+
+def note_staff_change(apt, old_staff, new_staff, actor_name=None):
+    old_name = old_staff.hoten if old_staff else 'chưa gán'
+    new_name = new_staff.hoten if new_staff else 'chưa gán'
+    set_system_note(apt, 'Đổi nhân viên',
+                    f"{vn_now():%H:%M %d/%m/%Y}: {old_name} → {new_name}{' bởi ' + actor_name if actor_name else ''}")
+
+
+def assign_staff_to_appointment(appointment_id, manv, actor_name=None):
+    """Gán/đổi nhân viên cho lịch hẹn, kiểm tra trạng thái, hoa hồng đã chốt, ca làm và trùng lịch."""
+    apt = _lock_appointment(appointment_id)
+
+    staff = db.session.get(NhanVien, manv)
     if not staff:
         raise AppointmentNotFoundError("Không tìm thấy nhân viên")
+    if apt.manv == manv:
+        db.session.rollback()
+        return {"success": True, "message": f"{staff.hoten} đang phụ trách lịch hẹn #{apt.malh}",
+                "malh": apt.malh, "manv": manv, "nhanvien_hoten": staff.hoten}
+    try:
+        ensure_staff_reassignable(apt, manv)
+    except AppointmentServiceError:
+        db.session.rollback()
+        raise
 
     # Tính tổng thời lượng của lịch hẹn này
     duration = 0
@@ -968,6 +1005,7 @@ def assign_staff_to_appointment(appointment_id, manv):
         manv, apt.ngaygio, duration, exclude_malh=apt.malh
     )
     if not is_avail:
+        db.session.rollback()
         reason_msg = AVAILABILITY_MESSAGES.get(reason, reason)
         raise AppointmentConflictError(
             f"Nhân viên {staff.hoten} không khả dụng: {reason_msg}",
@@ -975,7 +1013,10 @@ def assign_staff_to_appointment(appointment_id, manv):
         )
 
     try:
+        from .notification_service import sync_appointment_jobs
+        note_staff_change(apt, db.session.get(NhanVien, apt.manv) if apt.manv else None, staff, actor_name)
         apt.manv = manv
+        sync_appointment_jobs(apt)
         db.session.commit()
     except Exception as e:
         db.session.rollback()
