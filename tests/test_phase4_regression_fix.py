@@ -45,7 +45,7 @@ const list={textContent:''};
 let calls=0;
 const response={ok:false,status:500,headers:{get:()=>process.argv[1]==='html'?'text/html':'application/json'},
  json:async()=>{throw new SyntaxError("Unexpected token '<'");}};
-const context={console:{error:()=>{}},Intl,Date,Map,window:{CustomerAuth:{fetch:async()=>{calls++;return response;}}},
+const context={console:{error:()=>{}},Intl,Date,Map,AbortController,setTimeout,clearTimeout,window:{CustomerAuth:{fetch:async()=>{calls++;return response;}}},
  document:{querySelector:()=>null,getElementById:id=>id==='myTreatments'?list:null,addEventListener:()=>{}}};
 vm.runInNewContext(fs.readFileSync('app/static/js/packages.js','utf8'),context);
 context.window.PackageCare.loadTreatments().then(()=>{

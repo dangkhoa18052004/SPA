@@ -1,10 +1,19 @@
 import json
 import logging
+import pytest
 from sqlalchemy.exc import IntegrityError
 from app.extensions import db
 from app.models import LoyaltyReward
 from app.services import loyalty_service as loyalty, voucher_issuance_service as issuance
 from test_loyalty_voucher_issuance import gift_template, gift, configure, new_pending
+
+
+@pytest.fixture(autouse=True)
+def restore_application_log_level(app):
+    # Flask factories share the named app logger. Do not leak WARNING into later tests.
+    previous = app.logger.level
+    yield
+    app.logger.setLevel(previous)
 
 
 def events(caplog):
