@@ -138,6 +138,7 @@ def test_missing_schema_keeps_explicit_mapping_readable_and_blocks_saving(app, c
 
 
 def test_missing_schema_without_approved_mapping_does_not_invent_services(enabled, client, catalog, fake_ai, customer_auth_headers, gemini):
+    enabled.config['SKIN_RECOMMENDATIONS_ENABLED'] = True
     fake_ai.result = ai_result()
     analysis = post(client, customer_auth_headers).json['data']['id']
     with enabled.app_context():
@@ -287,6 +288,7 @@ def test_save_insert_failure_rolls_back(app, client, catalog, admin_auth_headers
 
 
 def test_db_mapping_change_invalidates_customer_cache(enabled, client, catalog, fake_ai, gemini, customer_auth_headers):
+    enabled.config['SKIN_RECOMMENDATIONS_ENABLED'] = True
     a = catalog[0]
     with enabled.app_context():
         maps.save({'papule': [a]}, enabled.config['TEST_ADMIN_ID'])
