@@ -20,7 +20,7 @@ from werkzeug.serving import make_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import conftest
-from billing_browser_check import Browser, free_port
+from browser_cdp import Browser, free_port
 from test_package_completion import catalog
 from app.extensions import db
 from app.models import GoiDichVuPurchase, TheLieuTrinh

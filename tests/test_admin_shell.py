@@ -12,7 +12,7 @@ def _build(tmp_path):
 
 
 @pytest.mark.parametrize('missing', ['admin.css', 'lazy.js', 'missing-import'])
-def test_admin_partial_build_falls_back_before_loading_broken_assets(app, client, tmp_path, monkeypatch, missing):
+def test_admin_partial_build_returns_503_before_loading_broken_assets(app, client, tmp_path, monkeypatch, missing):
     _build(tmp_path)
     folder = tmp_path / 'portal'
     (folder / 'lazy.js').write_text('')
@@ -29,34 +29,12 @@ def test_admin_partial_build_falls_back_before_loading_broken_assets(app, client
     with app.app_context():
         assert portal_assets('src/main.tsx') is None
     response = client.get('/admin/login')
-    assert response.status_code == 200
-    assert b'adminLoginForm' in response.data and b'/static/portal/portal.js' not in response.data
+    assert response.status_code == 503
+    assert b'/static/portal/portal.js' not in response.data
 
 
-def test_profile_and_login_use_shared_shell_only_when_enabled(app, client, tmp_path, monkeypatch):
-    monkeypatch.setattr(app, 'static_folder', str(tmp_path))
-    app.config.update(BUSINESS_PORTAL_ENABLED=True)
-    # An unbuilt release keeps the legacy pages working.
-    assert b'type="module"' not in client.get('/admin/profile').data
-    assert b'adminLoginForm' in client.get('/admin/login').data
-    _build(tmp_path)
-    for path in ['/admin/profile', '/admin/login', '/admin/dashboard']:
-        page = client.get(path).data
-        assert b'portal.js' in page and page.count(b'id="root"') == 1, path
-        legacy = client.get(f'{path}?ui=legacy').data
-        assert b'portal.js' not in legacy, path
-    assert b'adminLoginForm' in client.get('/admin/login?ui=legacy').data
-    app.config.update(BUSINESS_PORTAL_ENABLED=False)
-    for path in ['/admin/profile', '/admin/login', '/admin/dashboard']:
-        assert b'portal.js' not in client.get(path).data, path
 
 
-def test_staff_context_reports_business_portal_flag(app, client, staff_auth_headers):
-    app.config.update(BUSINESS_PORTAL_ENABLED=True)
-    assert client.get('/api/me/operations', headers=staff_auth_headers).json['features']['business_portal'] is True
-    app.config.update(BUSINESS_PORTAL_ENABLED=False)
-    body = client.get('/api/me/operations', headers=staff_auth_headers).json
-    assert body['features']['business_portal'] is False and body['user']['role'] == 'staff'
 
 
 def test_login_still_lands_on_profile(app, client):
@@ -72,26 +50,8 @@ def test_login_still_lands_on_profile(app, client):
     assert result.status_code == 200 and result.json['redirect_url'] == '/admin/profile'
 
 
-def test_booking_screens_switch_by_flag_with_legacy_fallback(app, client, tmp_path, monkeypatch):
-    monkeypatch.setattr(app, 'static_folder', str(tmp_path))
-    _build(tmp_path)
-    app.config.update(BUSINESS_PORTAL_ENABLED=True, ADMIN_BOOKING_REACT_ENABLED=False)
-    for path in ['/admin/appointments', '/admin/customers']:
-        assert b'portal.js' not in client.get(path).data, path
-    app.config.update(ADMIN_BOOKING_REACT_ENABLED=True)
-    for path in ['/admin/appointments', '/admin/customers']:
-        assert b'portal.js' in client.get(path).data, path
-        assert b'portal.js' not in client.get(f'{path}?ui=legacy').data, path
-    # The booking flag alone never bypasses the shared-shell switch.
-    app.config.update(BUSINESS_PORTAL_ENABLED=False)
-    assert b'portal.js' not in client.get('/admin/appointments').data
 
 
-def test_staff_context_reports_booking_flag(app, client, staff_auth_headers):
-    app.config.update(BUSINESS_PORTAL_ENABLED=True, ADMIN_BOOKING_REACT_ENABLED=True)
-    assert client.get('/api/me/operations', headers=staff_auth_headers).json['features']['admin_booking'] is True
-    app.config.update(BUSINESS_PORTAL_ENABLED=False)
-    assert client.get('/api/me/operations', headers=staff_auth_headers).json['features']['admin_booking'] is False
 
 
 def test_appointment_list_adds_customer_fields_and_filter(app, client, admin_auth_headers, staff_auth_headers):
@@ -116,50 +76,10 @@ def test_appointment_list_adds_customer_fields_and_filter(app, client, admin_aut
     assert client.get('/api/admin/appointments', headers=staff_auth_headers).status_code == 403
 
 
-def test_billing_screens_switch_by_flag_with_legacy_fallback(app, client, staff_auth_headers, tmp_path, monkeypatch):
-    monkeypatch.setattr(app, 'static_folder', str(tmp_path))
-    _build(tmp_path)
-    app.config.update(BUSINESS_PORTAL_ENABLED=True, ADMIN_BILLING_REACT_ENABLED=False)
-    for path in ['/admin/invoices', '/admin/package-sales']:
-        assert b'portal.js' not in client.get(path).data, path
-    app.config.update(ADMIN_BILLING_REACT_ENABLED=True)
-    for path in ['/admin/invoices', '/admin/package-sales']:
-        assert b'portal.js' in client.get(path).data, path
-        assert b'portal.js' not in client.get(f'{path}?ui=legacy').data, path
-    assert client.get('/api/me/operations', headers=staff_auth_headers).json['features']['admin_billing'] is True
-    app.config.update(BUSINESS_PORTAL_ENABLED=False)
-    assert b'portal.js' not in client.get('/admin/package-sales').data
-    assert client.get('/api/me/operations', headers=staff_auth_headers).json['features']['admin_billing'] is False
 
 
-def test_catalog_screens_switch_by_flag_with_legacy_fallback(app, client, staff_auth_headers, tmp_path, monkeypatch):
-    monkeypatch.setattr(app, 'static_folder', str(tmp_path))
-    _build(tmp_path)
-    paths = ['/admin/services', '/admin/packages', '/admin/packages/new', '/admin/packages/3', '/admin/packages/3/edit']
-    app.config.update(BUSINESS_PORTAL_ENABLED=True, ADMIN_CATALOG_REACT_ENABLED=False)
-    for path in paths:
-        assert b'portal.js' not in client.get(path).data, path
-    app.config.update(ADMIN_CATALOG_REACT_ENABLED=True)
-    for path in paths:
-        assert b'portal.js' in client.get(path).data, path
-        assert b'portal.js' not in client.get(f'{path}?ui=legacy').data, path
-    assert client.get('/api/me/operations', headers=staff_auth_headers).json['features']['admin_catalog'] is True
-    app.config.update(BUSINESS_PORTAL_ENABLED=False)
-    assert b'portal.js' not in client.get('/admin/packages').data
 
 
-def test_people_screens_switch_by_flag_with_legacy_fallback(app, client, staff_auth_headers, tmp_path, monkeypatch):
-    monkeypatch.setattr(app, 'static_folder', str(tmp_path))
-    _build(tmp_path)
-    paths = ['/admin/staff', '/admin/roles', '/admin/shifts', '/admin/approve-shifts', '/admin/my-schedule', '/admin/register-shift', '/admin/salary']
-    app.config.update(BUSINESS_PORTAL_ENABLED=True, ADMIN_PEOPLE_REACT_ENABLED=False)
-    for path in paths:
-        assert b'portal.js' not in client.get(path).data, path
-    app.config.update(ADMIN_PEOPLE_REACT_ENABLED=True)
-    for path in paths:
-        assert b'portal.js' in client.get(path).data, path
-        assert b'portal.js' not in client.get(f'{path}?ui=legacy').data, path
-    assert client.get('/api/me/operations', headers=staff_auth_headers).json['features']['admin_people'] is True
 
 
 def test_staff_list_and_personal_schedule_expose_ids(app, client, admin_auth_headers, staff_auth_headers):
@@ -182,3 +102,43 @@ def test_staff_list_and_personal_schedule_expose_ids(app, client, admin_auth_hea
     assert by_code['approved']['maca'] == ids[0] and by_code['pending']['maca'] == ids[1] and by_code['pending']['reg_id']
     # Existing fields are unchanged.
     assert {'ngay', 'ten_ca', 'giobatdau', 'gioketthuc', 'trangthai_text', 'colleagues'} <= set(by_code['approved'])
+
+
+ADMIN_PATHS = ['/admin/login', '/admin/dashboard', '/admin/profile', '/admin/appointments',
+    '/admin/customers', '/admin/invoices', '/admin/package-sales', '/admin/services', '/admin/packages',
+    '/admin/packages/new', '/admin/packages/3', '/admin/packages/3/edit', '/admin/staff', '/admin/roles',
+    '/admin/shifts', '/admin/approve-shifts', '/admin/my-schedule', '/admin/register-shift', '/admin/salary',
+    '/admin/loyalty', '/admin/reviews', '/admin/chat', '/admin/skin-service-map']
+
+
+@pytest.mark.parametrize('path', ADMIN_PATHS)
+def test_admin_renderer_is_stable_without_retired_flags(app, client, tmp_path, monkeypatch, path):
+    monkeypatch.setattr(app, 'static_folder', str(tmp_path))
+    app.config.update(PAYROLL_V2_ENABLED=True, BUSINESS_PORTAL_ENABLED=False,
+        ADMIN_BOOKING_REACT_ENABLED=False, ADMIN_BILLING_REACT_ENABLED=False,
+        ADMIN_CATALOG_REACT_ENABLED=False, ADMIN_PEOPLE_REACT_ENABLED=False, ADMIN_CARE_REACT_ENABLED=False)
+    assert client.get(path).status_code == 503
+    _build(tmp_path)
+    for suffix in ['', '?ui=legacy', '?ui=react']:
+        page = client.get(path + suffix)
+        assert page.status_code == 200
+        assert b'portal.js' in page.data and page.data.count(b'id="root"') == 1
+    (tmp_path / 'portal/admin.css').unlink()
+    assert client.get(path + '?ui=legacy').status_code == 503
+
+
+def test_admin_capabilities_are_no_longer_rollout_flags(app, client, staff_auth_headers):
+    app.config.update(BUSINESS_PORTAL_ENABLED=False, ADMIN_BOOKING_REACT_ENABLED=False,
+        ADMIN_BILLING_REACT_ENABLED=False, ADMIN_CATALOG_REACT_ENABLED=False,
+        ADMIN_PEOPLE_REACT_ENABLED=False, ADMIN_CARE_REACT_ENABLED=False)
+    body = client.get('/api/me/operations', headers=staff_auth_headers).json
+    assert all(body['features'][key] for key in ['business_portal','admin_booking','admin_billing',
+        'admin_catalog','admin_people','admin_care'])
+    assert body['user']['role'] == 'staff'
+
+
+def test_salary_calculation_remains_available_when_gps_payroll_is_off(app, client):
+    app.config['PAYROLL_V2_ENABLED'] = False
+    page = client.get('/admin/salary')
+    assert page.status_code == 200 and b'js/admin/salaries.js' in page.data
+    assert b'openCalculateSalaryModal()' in page.data

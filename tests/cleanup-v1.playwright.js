@@ -68,33 +68,25 @@ async (page) => {
       await page.waitForURL(u=>u.pathname==='/admin/packages');
     }
     await page.goto(base+`/admin/packages?tab=treatments&mathe=${treatment.mathe}&gift=1${legacy?'&ui=legacy':''}`);
-    if(legacy) {
-      await page.locator('#treatmentDetailDialog[open]').waitFor();
-      assert(await page.locator('#giftServiceButton,#giftServiceDialog[open]').count()===0,'legacy staff treatment is read-only');
-    } else {
+
       const drawer=page.getByRole('dialog').filter({hasText:`Liệu trình #${treatment.mathe}`});await drawer.waitFor();
       assert(await page.getByRole('button',{name:/^Tặng (dịch vụ|thêm dịch vụ)$/}).count()===0,'React staff has no gift action');
       assert(await page.getByRole('dialog',{name:'Tặng dịch vụ',exact:true}).count()===0,'gift query cannot open form for staff');
-    }
+
     await page.evaluate(async()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>undefined))));
     await page.screenshot({path:`${out}/staff-treatment-${legacy?'legacy':'react'}-390.png`});
-    checks.push(`${legacy?'Legacy':'React'} KTV: assigned package visible, other customer hidden, no gift UI/API`);
+    checks.push(`${legacy?'Ignored legacy query':'React'} KTV: assigned package visible, other customer hidden, no gift UI/API`);
     await login('letan');
     const before=(await get(path)).treatment.items.length;
     await page.goto(base+`/admin/packages?tab=treatments&mathe=${treatment.mathe}&gift=1${legacy?'&ui=legacy':''}`);
-    if(legacy) {
-      const modal=page.locator('#giftServiceDialog');await modal.waitFor();
-      await modal.locator('[name=madv]').selectOption({index:0});
-      await modal.getByRole('button',{name:'Xác nhận tặng',exact:true}).click();
-      await modal.waitFor({state:'hidden'});
-    } else {
+
       const modal=page.getByRole('dialog',{name:'Tặng dịch vụ',exact:true});await modal.waitFor();
       await modal.getByRole('combobox',{name:'Dịch vụ tặng',exact:true}).click();
       await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option').first().click();
       await modal.getByRole('button',{name:'Xác nhận tặng',exact:true}).click();await modal.waitFor({state:'hidden'});
-    }
+
     assert((await get(path)).treatment.items.length===before+1,'reception gifts exactly once');
-    checks.push(`${legacy?'Legacy':'React'} reception can open treatment and gift a service`);
+    checks.push(`${legacy?'Ignored legacy query':'React'} reception can open treatment and gift a service`);
   }
   await login('admin');
   const giftRoute='**/api/admin/packages/treatments/*/gifts';
@@ -110,13 +102,7 @@ async (page) => {
     try {
       await page.setViewportSize({width:legacy?1440:390,height:900});
       await page.goto(base+`/admin/packages?tab=treatments&mathe=${treatment.mathe}&gift=1${legacy?'&ui=legacy':''}`);
-      if(legacy) {
-        const modal=page.locator('#giftServiceDialog');await modal.waitFor();
-        await modal.locator('[name=madv]').selectOption({index:0});
-        await modal.getByRole('button',{name:'Xác nhận tặng',exact:true}).click();
-        const retry=modal.getByRole('button',{name:'Thử lại cùng yêu cầu',exact:true});await retry.waitFor();
-        await retry.click();await modal.waitFor({state:'hidden'});
-      } else {
+
         const modal=page.getByRole('dialog',{name:'Tặng dịch vụ',exact:true});await modal.waitFor();
         const select=modal.getByRole('combobox',{name:'Dịch vụ tặng',exact:true});await select.click();
         await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option').first().click();
@@ -125,11 +111,11 @@ async (page) => {
         await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').waitFor({state:'hidden'});
         await page.screenshot({path:`${out}/gift-retry-react-390.png`});
         await retry.click();await modal.waitFor({state:'hidden'});
-      }
+
       const pair=requests.slice(offset);
       assert(pair.length===2&&!!pair[0].key&&pair[0].key===pair[1].key&&pair[0].body===pair[1].body,'retry preserves key and payload');
       assert((await get(path)).treatment.items.length===before+1,'lost committed response creates one gift');
-      checks.push(`${legacy?'Legacy':'React'} lost-response retry: same key/payload, exactly one gift`);
+      checks.push(`${legacy?'Ignored legacy query':'React'} lost-response retry: same key/payload, exactly one gift`);
     }finally{await page.unroute(giftRoute);}
   }
   assert(errors.length===0,'page errors: '+errors.join(';'));

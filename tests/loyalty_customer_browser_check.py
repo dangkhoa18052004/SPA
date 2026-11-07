@@ -19,7 +19,7 @@ from werkzeug.serving import make_server
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.time_utils import vn_now
 import conftest
-from billing_browser_check import Browser, free_port
+from browser_cdp import Browser, free_port
 from app.extensions import db
 from app.models import HoaDon, LoyaltyRewardRedemption, LoyaltyWallet
 from app.services import loyalty_service as loyalty
@@ -211,9 +211,12 @@ def main():
 
         # T03: staff still see the reserved balance.
         b.call('Emulation.setDeviceMetricsOverride', dict(width=1280, height=900, deviceScaleFactor=1, mobile=False))
-        navigate('/admin/invoices'); b.wait('!!window.openInvoicePayment')
-        b.evaluate(f'openInvoicePayment({iid})'); b.wait('!!document.querySelector("#sharedInvoicePayment .loyalty-payment h4")')
-        assert 'Đang giữ: 100 điểm' in text('#sharedInvoicePayment'), text('#sharedInvoicePayment')
+        navigate('/admin/invoices')
+        row = f"tr[data-row-key='service-{iid}']"
+        b.wait(f'!!document.querySelector({json.dumps(row)})')
+        b.evaluate(f"[...document.querySelector({json.dumps(row)}).querySelectorAll('button')].find(b=>b.textContent.includes('Thu tiền')).click()")
+        b.wait('document.querySelector(".loyalty-editor")?.textContent.includes("Đang giữ 100 điểm")')
+        assert 'Đang giữ 100 điểm' in text('.loyalty-editor'), text('.loyalty-editor')
         errors()
         print('PASS: 3-metric wallet without reserved points; catalog filters; confirm/cancel; double-click; lost-response retry after reload; offer groups/detail/copy; URL tab restore; customer payment hides reserved; admin keeps it; mobile 390px + keyboard tabs.')
         print('Artifacts:', artifacts)

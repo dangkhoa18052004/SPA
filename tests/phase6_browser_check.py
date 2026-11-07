@@ -21,7 +21,7 @@ import websocket
 from flask import session
 from flask_jwt_extended import create_access_token
 from werkzeug.serving import make_server, WSGIRequestHandler
-from billing_browser_check import Browser, free_port
+from browser_cdp import Browser, free_port
 from test_bi_release import bi_records
 from app import create_app
 from app.extensions import db

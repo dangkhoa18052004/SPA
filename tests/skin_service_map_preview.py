@@ -53,6 +53,10 @@ def main():
         token = create_access_token(identity=f'staff:{uid}')
         return jsonify(access_token=token, role=role, hoten='Test ' + role)
 
+    @app.route('/__qa/ping')
+    def fixture_marker():
+        return jsonify(environment='isolated-sqlite', fixture='skin-map')
+
     @app.route('/favicon.ico')
     def favicon():
         return '', 204

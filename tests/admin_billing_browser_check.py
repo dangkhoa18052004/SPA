@@ -18,8 +18,8 @@ sys.path.insert(0, str(ROOT / 'tests'))
 from flask_jwt_extended import create_access_token
 from app import create_app
 from app.extensions import db
-from app.models import ChucVu, NhanVien, KhachHang, DichVu, HoaDon, ChiTietHoaDon, ThanhToan, GoiDichVuPurchase, TheLieuTrinh
-from app.services import email_service, package_service as ps
+from app.models import ChucVu, NhanVien, KhachHang, DichVu, HoaDon, ChiTietHoaDon, ThanhToan, GoiDichVuPurchase, TheLieuTrinh, LoyaltyRedemptionReservation
+from app.services import email_service, package_service as ps, loyalty_service as loyalty
 from admin_browser import Harness
 
 artifacts = ROOT / '.test-tmp' / ('admin-billing-browser-' + uuid4().hex[:8])
@@ -48,8 +48,15 @@ with app.app_context():
     unpaid = HoaDon(makh=second.makh, manv=actors['letan'].manv, tongtien=500000, trangthai='Chưa thanh toán')
     db.session.add(unpaid); db.session.flush()
     db.session.add(ChiTietHoaDon(mahd=unpaid.mahd, madv=facial.madv, soluong=1, dongia=500000, thanhtien=500000))
+    points_invoice = HoaDon(makh=second.makh, manv=actors['letan'].manv, tongtien=100000, trangthai='Chưa thanh toán')
+    db.session.add(points_invoice); db.session.flush()
+    db.session.add(ChiTietHoaDon(mahd=points_invoice.mahd, madv=facial.madv, soluong=1, dongia=100000, thanhtien=100000))
+    loyalty.update_config({'maximum_redeem_percent': 100})
+    loyalty.admin_adjust_points(second.makh, 1000, 'Browser-only credit', actors['admin'].manv, 'browser-initial')
+    loyalty.reserve_points(unpaid, 100)
+    loyalty.reserve_points(points_invoice, 100)
     db.session.commit()
-    ids = dict(customer=customer.makh, second=second.makh, package=package.magoi, counter=counter.magoi, unpaid=unpaid.mahd)
+    ids = dict(customer=customer.makh, second=second.makh, package=package.magoi, counter=counter.magoi, unpaid=unpaid.mahd, points=points_invoice.mahd)
     tokens = {role: create_access_token(identity=f'staff:{person.manv}') for role, person in actors.items()}
 app.config['BROWSER_ROLE'] = 'letan'
 h = Harness(app, tokens, artifacts)
@@ -58,6 +65,12 @@ browser = h.browser
 
 def purchases():
     return h.query(lambda: [(p.id, p.magoi, p.makh, p.status, p.payment_method) for p in GoiDichVuPurchase.query.order_by(GoiDichVuPurchase.id)])
+
+
+def open_invoice_payment(invoice_id):
+    scope = f"document.querySelector(\"tr[data-row-key='service-{invoice_id}']\")"
+    browser.wait(f"!!{scope}?.querySelector('button')", 'invoice row loaded')
+    browser.button('Thu tiền', scope)
 
 
 try:
@@ -127,7 +140,21 @@ try:
     # 5. Collect a service invoice from the list (cash), then the pending package (cash).
     browser.wait(f"document.querySelector(\"tr[data-row-key='service-{ids['unpaid']}']\")", 'service row')
     browser.button('Thu tiền', f"document.querySelector(\"tr[data-row-key='service-{ids['unpaid']}']\")")
-    browser.wait("document.querySelector('[data-testid=invoice-payable]')?.textContent.includes('500.000')", 'invoice dialog')
+    browser.wait("document.querySelector('[data-testid=invoice-payable]')?.textContent.includes('400.000')", 'invoice dialog with reserved points')
+    browser.close_modals()
+    assert h.query(lambda: LoyaltyRedemptionReservation.query.filter_by(target_type='service_invoice', target_id=ids['unpaid'], status='reserved').count()) == 1
+    browser.navigate('/admin/invoices')
+    open_invoice_payment(ids['unpaid'])
+    browser.wait("document.querySelector('[data-testid=invoice-payable]')?.textContent.includes('400.000')", 'resume preserves reservation')
+    browser.js("window.__heldQr=null;const f=window.fetch;window.fetch=async(u,...a)=>{const r=await f(u,...a);if(String(u).endsWith('/generate-qr'))await new Promise(resolve=>window.__heldQr=resolve);return r}")
+    browser.button('Chuyển khoản VietQR', "document.querySelector('.ant-modal')")
+    browser.wait('!!window.__heldQr', 'QR response held')
+    browser.close_modals()
+    browser.js('window.__heldQr()')
+    browser.wait("!document.querySelector('.ant-modal:not([style*=\"display: none\"])')", 'late QR must not reopen the dialog')
+    browser.navigate('/admin/invoices')
+    open_invoice_payment(ids['unpaid'])
+    browser.wait("document.querySelector('[data-testid=invoice-payable]')?.textContent.includes('400.000')", 'resume after closed QR')
     browser.button('Tiền mặt', "document.querySelector('.ant-modal')")
     browser.button('Xác nhận đã thu tiền', "document.querySelector('.ant-modal')")
     browser.wait(f"document.querySelector(\"tr[data-row-key='service-{ids['unpaid']}']\")?.textContent.includes('Đã thanh toán')", 'service paid')
@@ -143,6 +170,18 @@ try:
     browser.button('Xem', f"document.querySelector(\"tr[data-row-key='service-{ids['unpaid']}']\")")
     browser.wait("document.querySelector('[data-testid=receipt]')?.textContent.includes('Tiền mặt')")
     assert not browser.js("[...document.querySelectorAll('.ant-modal button')].some(b=>b.textContent.includes('Thanh toán ngay'))")
+    browser.close_modals()
+
+    # Zero payable: settle the existing reservation without generating a QR.
+    browser.navigate('/admin/invoices')
+    browser.js("window.__zeroPaymentCalls=[];const f=window.fetch;window.fetch=(u,...a)=>{__zeroPaymentCalls.push(String(u));return f(u,...a)}")
+    open_invoice_payment(ids['points'])
+    browser.wait("document.querySelector('[data-testid=invoice-payable]')?.textContent.trim().startsWith('0')")
+    browser.button('Thanh toán bằng điểm', "document.querySelector('.ant-modal')")
+    browser.wait(f"document.querySelector(\"tr[data-row-key='service-{ids['points']}']\")?.textContent.includes('Đã thanh toán')")
+    calls = browser.js('window.__zeroPaymentCalls')
+    assert any('/pay-points' in url for url in calls) and not any('/generate-qr' in url for url in calls)
+    assert h.query(lambda: (db.session.get(HoaDon, ids['points']).trangthai, ThanhToan.query.filter_by(mahd=ids['points']).one().sotien)) == ('Đã thanh toán', 0)
 
     # 6. Roles: staff cannot open billing.
     app.config['BROWSER_ROLE'] = 'staff'

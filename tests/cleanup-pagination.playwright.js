@@ -37,14 +37,14 @@ async (page) => {
   await page.setViewportSize({ width: 390, height: 900 });
   for (const legacy of [false, true]) {
     await page.goto(base + '/admin/packages?tab=treatments' + (legacy ? '&ui=legacy' : ''));
-    const more = legacy ? page.locator('#loadMoreTreatments') : page.getByRole('button', { name: 'Xem thêm liệu trình', exact: true });
+    const more = page.getByRole('button', { name: 'Xem thêm liệu trình', exact: true });
     await more.waitFor();
     rejectOnce = true;
     await more.click();
     await page.getByText('QA page unavailable', { exact: true }).waitFor();
     assert(await page.getByText('#500 · QA First 0', { exact: true }).count() > 0, 'older-page failure preserves first page');
     await more.click();
-    await page.getByText(legacy ? '#296 · QA Older 4' : '#296 · QA Older 4', { exact: true }).waitFor();
+    await page.getByText('#296 · QA Older 4', { exact: true }).waitFor();
     assert(!await more.isVisible(), 'last page hides load-more');
     checks.push((legacy ? 'legacy' : 'React') + ': 200+5 records, retry preserves rows, cursor exhausted');
 
@@ -54,8 +54,7 @@ async (page) => {
     const pending = new Promise(resolve => { started = resolve; });
     const clicking = more.click();
     await Promise.race([pending, new Promise((_, reject) => setTimeout(() => reject(Error('older request did not start')), 5000))]);
-    if (legacy) await page.locator('#treatmentStatusFilter').selectOption('cancelled');
-    else {
+    {
       await page.getByRole('combobox', { name: 'Trạng thái liệu trình' }).press('Enter');
       await page.getByTitle('Đã hủy', { exact: true }).click();
     }

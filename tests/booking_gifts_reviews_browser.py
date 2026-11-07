@@ -17,7 +17,7 @@ from werkzeug.serving import make_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import conftest
-from billing_browser_check import Browser, free_port
+from browser_cdp import Browser, free_port
 from test_phase4_packages_care import package_data
 from test_booking_gifts_reviews import review_data
 from app.extensions import db

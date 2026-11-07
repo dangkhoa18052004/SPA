@@ -1,3 +1,4 @@
+from ..ui_assets import admin_portal_page
 from ..time_utils import vn_iso
 from flask import current_app, Blueprint, request, jsonify, g, render_template, abort
 
@@ -103,8 +104,7 @@ def payment_options():
 
 @package_bp.route('/admin/package-sales')
 def package_sales_page():
-    from ..ui_assets import admin_portal_page
-    return admin_portal_page('Bán gói', 'ADMIN_BILLING_REACT_ENABLED') or render_template('admin/package_sales.html')
+    return admin_portal_page('Bán gói')
 
 
 @package_bp.route('/api/admin/packages/<int:package_id>/image', methods=['PUT'])
@@ -141,29 +141,24 @@ def package_page(package_id=None):
     return render_template('customer/packages.html', package_id=package_id)
 
 
-def _catalog_portal(title):
-    from ..ui_assets import admin_portal_page
-    return admin_portal_page(title, 'ADMIN_CATALOG_REACT_ENABLED')
-
-
 @package_bp.route('/admin/packages')
 def admin_package_page():
-    return _catalog_portal('Gói dịch vụ') or render_template('admin/packages.html')
+    return admin_portal_page('Gói dịch vụ')
 
 
 @package_bp.route('/admin/packages/new')
 def admin_package_create_page():
-    return _catalog_portal('Tạo gói dịch vụ') or render_template('admin/package_form.html', package_id=None, form_mode='create')
+    return admin_portal_page('Tạo gói dịch vụ')
 
 
 @package_bp.route('/admin/packages/<int:package_id>')
 def admin_package_detail_page(package_id):
-    return _catalog_portal('Chi tiết gói dịch vụ') or render_template('admin/package_detail.html', package_id=package_id)
+    return admin_portal_page('Chi tiết gói dịch vụ')
 
 
 @package_bp.route('/admin/packages/<int:package_id>/edit')
 def admin_package_edit_page(package_id):
-    return _catalog_portal('Sửa gói dịch vụ') or render_template('admin/package_form.html', package_id=package_id, form_mode='edit')
+    return admin_portal_page('Sửa gói dịch vụ')
 
 
 @package_bp.route('/api/packages')

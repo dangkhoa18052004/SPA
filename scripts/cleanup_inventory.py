@@ -106,7 +106,9 @@ def main():
                 '<br>'.join(f'`{h}`' for h in tests) or 'No literal test match; review test matrix',
                 '410; mutation retired' if retired else 'Keep; no deletion inferred from absence of literal callers'))
         else:
-            renderer = 'React main + Jinja fallback' if path.startswith('/admin/') else (
+            renderer = ('Jinja salary when GPS payroll off; React history when on' if path == '/admin/salary' else
+                'Jinja personal salary or employee redirect' if path == '/admin/my-salary' else
+                'React main; incomplete build 503; rollout flags and legacy query retired') if path.startswith('/admin/') else (
                 'React main' if path.startswith('/employee') else 'Jinja/helper; inspect enhancement flag')
             ui_rows.append((f'`{methods} {path}`', f'`{location}`', renderer,
                             '<br>'.join(f'`{t}`' for t in templates) or 'Helper/redirect/technical resource',

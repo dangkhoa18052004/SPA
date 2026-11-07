@@ -11,15 +11,6 @@ def _read(path):
         return f.read()
 
 
-def test_dashboard_has_no_inline_two_column_grid():
-    html = _read('app/templates/admin/dashboard.html')
-    assert '2fr 1fr' not in html
-    assert 'class="analytics-row"' in html and 'id="dash-range-preset"' in html
-    css = _read('app/static/css/admin/dashboard.css')
-    # Một cột mặc định, nhiều cột chỉ từ màn hình rộng.
-    block = css[css.index('.analytics-row {'):]
-    assert 'grid-template-columns: 1fr;' in block.split('}')[0]
-    assert '.chart-panel { min-width: 0; }' in css
 
 
 def test_admin_menu_order_follows_daily_tasks():
@@ -57,10 +48,3 @@ def test_staff_list_includes_rating_average_and_count(app, client, admin_auth_he
     other = next(r for r in rows if r['manv'] == app.config['TEST_STAFF2_ID'])
     assert other['rating_average'] is None and other['rating_count'] == 0
     assert client.get('/api/admin/staff/list-all', headers=staff_auth_headers).status_code == 403
-
-
-def test_cancel_uses_accessible_danger_dialog():
-    js = _read('app/static/js/admin/appointments.js')
-    assert "prompt('Lý do hủy" not in js
-    body = js[js.index('function showConfirm('):js.index('function exportAppointments()')]
-    assert 'role="alertdialog"' in body and "e.key === 'Escape'" in body and 'btn-danger' in body

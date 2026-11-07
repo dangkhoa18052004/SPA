@@ -56,16 +56,6 @@ class Config:
     ATTENDANCE_BRANCH_ID = int(os.getenv('ATTENDANCE_BRANCH_ID', '0'))
     PAYROLL_V2_ENABLED = _is_truthy(os.getenv('PAYROLL_V2_ENABLED', 'false'))
     EMPLOYEE_PORTAL_ENABLED = _is_truthy(os.getenv('EMPLOYEE_PORTAL_ENABLED', 'false'))
-    BUSINESS_PORTAL_ENABLED = _is_truthy(os.getenv('BUSINESS_PORTAL_ENABLED', 'false'))
-    # Lịch hẹn và khách hàng trên khung quản trị React (cần BUSINESS_PORTAL_ENABLED).
-    ADMIN_BOOKING_REACT_ENABLED = _is_truthy(os.getenv('ADMIN_BOOKING_REACT_ENABLED', 'false'))
-    # Hóa đơn và bán gói tại quầy trên khung quản trị React (cần BUSINESS_PORTAL_ENABLED).
-    ADMIN_BILLING_REACT_ENABLED = _is_truthy(os.getenv('ADMIN_BILLING_REACT_ENABLED', 'false'))
-    # Dịch vụ, gói dịch vụ và liệu trình khách trên khung quản trị React (cần BUSINESS_PORTAL_ENABLED).
-    ADMIN_CATALOG_REACT_ENABLED = _is_truthy(os.getenv('ADMIN_CATALOG_REACT_ENABLED', 'false'))
-    # Nhân viên, chức vụ, ca làm, đăng ký/duyệt ca, lịch cá nhân và lịch sử lương cũ trên khung React.
-    ADMIN_PEOPLE_REACT_ENABLED = _is_truthy(os.getenv('ADMIN_PEOPLE_REACT_ENABLED', 'false'))
-    ADMIN_CARE_REACT_ENABLED = _is_truthy(os.getenv('ADMIN_CARE_REACT_ENABLED', 'false'))
     CUSTOMER_BOOKING_REACT_ENABLED = _is_truthy(os.getenv('CUSTOMER_BOOKING_REACT_ENABLED', 'false'))
     CUSTOMER_PUBLIC_UI_ENABLED = _is_truthy(os.getenv('CUSTOMER_PUBLIC_UI_ENABLED', 'false'))
     CUSTOMER_ACCOUNT_REACT_ENABLED = _is_truthy(os.getenv('CUSTOMER_ACCOUNT_REACT_ENABLED', 'false'))

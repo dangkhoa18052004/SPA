@@ -1,7 +1,7 @@
-"""Resolve built UI entries without making an unbuilt release break legacy pages."""
+"""Validate complete UI builds before rendering an application entry."""
 import json
 from pathlib import Path
-from flask import current_app, render_template, request
+from flask import abort, current_app, render_template, request
 
 
 def portal_assets(source, *, require_complete=True):
@@ -63,15 +63,9 @@ def customer_account_assets():
     return dict(styles=assets['portal_styles'], entry=assets['portal_entry']) if assets else None
 
 
-def admin_portal_page(title, flag=None):
-    """Render the shared React admin shell, or None to keep the legacy page.
-
-    BUSINESS_PORTAL_ENABLED switches the shell; `flag` switches one group of screens; ?ui=legacy
-    and an unbuilt release always fall back to the server-rendered page.
-    """
-    if not current_app.config.get('BUSINESS_PORTAL_ENABLED') or request.args.get('ui') == 'legacy':
-        return None
-    if flag and not current_app.config.get(flag):
-        return None
+def admin_portal_page(title, *, not_found=False):
+    """The verified admin screens have one renderer; incomplete releases fail closed."""
     assets = portal_assets('src/main.tsx', require_complete=True)
-    return render_template('operations/portal.html', portal_title=title, **assets) if assets else None
+    if not assets:
+        abort(503, description='Giao diện quản trị đang tạm thời chưa sẵn sàng. Vui lòng liên hệ quản trị viên.')
+    return render_template('operations/portal.html', portal_title=title, portal_not_found=not_found, **assets)
