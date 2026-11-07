@@ -2,6 +2,8 @@
 
 Ngày lập: **07/11/2026**, rà soát và cập nhật cùng ngày (bổ sung Đợt 0.5, sửa phụ thuộc, dữ kiện kiểm kê thực tế). Trạng thái: **kế hoạch để triển khai; chưa thực hiện xóa code/file/API hoặc thay đổi database**.
 
+Tiến độ thực thi mới nhất được ghi tại [docs/cleanup-v1/progress.md](../docs/cleanup-v1/progress.md). INV-01/QUICK-01 đã thực hiện; các sửa P0 và migration mới đang được triển khai/kiểm thử theo checkpoint trong progress. Bảng dưới giữ đặc tả công việc, không thay thế trạng thái thực tế.
+
 Nguồn đầu vào: [báo cáo đánh giá 07/11](../docs/PROJECT_AUDIT_2026-11-07.md), các kế hoạch cũ trong thư mục này và mã nguồn hiện tại. Kế hoạch này là thứ tự thực hiện đợt ổn định/dọn dẹp; giữ các kế hoạch cũ để truy vết yêu cầu nghiệp vụ, không coi phần ghi trạng thái cũ là kết quả nghiệm thu hiện hành.
 
 ## 1. Mục tiêu và phạm vi
@@ -14,13 +16,15 @@ Phạm vi gồm giao diện khách/quản trị/nhân viên/quản lý, xác th�
 
 ### Quyết định nghiệp vụ đã chốt (07/11/2026)
 
+**Cập nhật quyền KTV sau trao đổi triển khai:** KTV được xem dịch vụ/gói đã đăng ký của khách có lịch được gán cho mình (kể cả lịch sử), không thấy SĐT/email và không được tặng dịch vụ. **Lễ tân, quản lý, admin** được xem và tặng dịch vụ; chỉ quản lý/admin được sửa danh mục gói. Quyết định này thay thế quyền tặng cũ của role `staff` trong các phần mô tả hiện trạng/lịch sử bên dưới. Không đổi quyền hoàn thành lịch, tạo hóa đơn, thu tiền hoặc check-in đã chốt.
+
 | Mục | Quyết định | Hiện trạng code khi chốt | Việc còn phải làm |
 |---|---|---|---|
 | FIX-02 | **Giữ RFID trong v1** (bảng `customer_rfid_card`, `rfid_enrollment`, migration `20261104_0027`) | Danh sách khách gọi `held_cards_by_customer()` vô điều kiện | Commit phần RFID; danh sách khách không 500 khi chưa có bảng (ẩn thông tin thẻ + log cảnh báo); áp dụng migration 0027 trên DB đích sau duyệt; nghiệm thu ESP32/RC522 thật và `API_ROOT_CA` |
 | FIX-03 | **Toàn hệ thống dùng giờ Việt Nam (GMT+7)** cho cả khách hàng và nhân viên: ghi, đọc, hiển thị, báo cáo | Có ~119 chỗ `datetime.utcnow` (models, loyalty, auth, AI jobs, RFID…); `ThanhToan.ngaythanhtoan` lưu UTC, `GoiDichVuPurchase.paid_at` lưu giờ VN; hai bản `local_now()` trùng nhau ở `commission_service.py` và `package_service.py` | Một helper giờ VN dùng chung; thay `utcnow` theo nhóm (nghiệp vụ trước, token/OTP/job sau và đổi cả hai phía so sánh cùng lúc); quy đổi dữ liệu cũ của từng cột lưu UTC bằng migration có danh sách cột, backup và đối soát tổng theo ngày |
 | FIX-04 | **KTV chỉ xem khách có lịch hẹn với mình, chỉ thấy họ tên và dịch vụ.** KTV bấm hoàn thành lịch → lễ tân mới tạo hóa đơn và thu tiền. Lễ tân có quyền check-in khách | Tạo hóa đơn đã yêu cầu lịch “Đã hoàn thành” và chỉ cho letan/manager/admin; check-in đã cho letan; `/api/admin/customers/list` vẫn cho KTV xem mọi khách + SĐT/email/RFID; `record-payment` vẫn cho role `staff` | Thu hẹp API khách cho KTV; bỏ `staff` khỏi `record-payment` (thu tiền chỉ letan/manager/admin); test trực tiếp từng role. **Đã chốt:** lễ tân/quản lý/admin vẫn được bấm “hoàn thành” thay KTV (giữ quyền hiện có của `POST /api/admin/appointments/<id>/complete`, phòng khi KTV quên bấm); KTV chỉ hoàn thành lịch của chính mình |
 | FIX-05 | **Chọn phương án A: mã yêu cầu (idempotency key).** Mỗi lần mở hộp thoại “Tặng”, giao diện sinh một mã; gửi lại cùng mã thì server trả quà đã tạo, không tạo thêm. Chủ dự án đồng ý thêm 1 cột | `gift_service()` (`app/services/package_service.py`) luôn tạo `TheLieuTrinhItem` mới; probe gửi 2 POST giống nhau → 201 + 201, hai quà | Thiết kế chi tiết ở mục 6.1; migration bổ sung đưa vào gói schema DB-02 cùng FIX-03 |
-| FIX-06 | Đồ án tốt nghiệp: dùng nội dung mẫu hợp lý do nhóm soạn | Đã tạo `/terms`, `/privacy` (`app/templates/customer/terms.html`, `privacy.html`, test `tests/test_legal_pages.py`) | Chủ dự án đọc duyệt nội dung; kiểm giao diện bằng Playwright ở 390/1440. Chính sách bảo mật đã mô tả quyền KTV theo FIX-04, cần FIX-04 xong để nội dung đúng thực tế |
+| FIX-06 | Đồ án tốt nghiệp: dùng nội dung mẫu hợp lý do nhóm soạn | Đã tạo `/terms`, `/privacy` (`app/templates/customer/terms.html`, `privacy.html`, test `tests/test_legal_pages.py`) | Chủ dự án đã duyệt nội dung hiện tại ngày 07/11/2026 (“Tôi duyệt nội dung hiện tại”); Playwright 390/1440 đạt. Quyền KTV đã kiểm theo FIX-04 |
 
 ## 2. Baseline và quy tắc thực hiện
 
@@ -35,7 +39,7 @@ Phạm vi gồm giao diện khách/quản trị/nhân viên/quản lý, xác th�
 
 ## 3. Bảng triển khai tổng thể
 
-P0: chặn chốt bản v1. P1: phải hoàn thành trước khi tuyên bố đã dọn sạch phạm vi hỗ trợ. P2: tối ưu sau khi luồng chính ổn định. Tất cả công việc dưới đây **chưa bắt đầu triển khai**; khảo sát audit trước đó chỉ là đầu vào.
+P0: chặn chốt bản v1. P1: phải hoàn thành trước khi tuyên bố đã dọn sạch phạm vi hỗ trợ. P2: tối ưu sau khi luồng chính ổn định. Trạng thái từng ID xem `docs/cleanup-v1/progress.md`; không dùng mô tả backlog để kết luận việc đã xong hay chưa bắt đầu.
 
 | Đợt / ID | Ưu tiên | Công việc | Phụ thuộc | Sản phẩm / điều kiện xong |
 |---|---|---|---|---|
@@ -113,7 +117,7 @@ Các mục “ứng viên” dưới đây **chưa phải lệnh xóa**. INV-02 
 | `salary_export_day.html`, `salary_export_month.html`, CSS/JS in hóa đơn | Giữ hoặc thay bằng mẫu in tương đương | `salary_manage_bp.py` còn render PDF; kiểm PDF/in thực tế, không chỉ kiểm trang web |
 | `operations/portal.html`, các entry trong `frontend/vite.config.ts` | Giữ shell và entry đang dùng; gộp chỉ khi đo được lợi ích | Hiện có bốn entry portal/booking/public/account. Build đủ manifest và dynamic imports trước khi sửa cấu trúc |
 | QR và thư viện JS vendored còn lại (jQuery/Select2 đã xử lý ở 4.1) | Xóa khi mọi caller đã hết | Kiểm layout, script động, modal/in/xuất; không gỡ QR chỉ vì đã bỏ trang admin legacy |
-| `text/model.txt`, `text/auth.txt`, `text/requirements.txt` (khác `requirements.txt` ở gốc), `refactorUI_Customer.md` ở gốc | Chuyển tài liệu còn giá trị vào `docs/`, xóa bản nháp cũ | Không xóa tài liệu yêu cầu còn giá trị; `requirements.txt` ở gốc là nguồn duy nhất cho cài đặt |
+| `text/model.txt`, `text/auth.txt`, `text/requirements.txt` (khác `requirements.txt` ở gốc), `docs/customer-ui/refactor-plan.md` ở gốc | Chuyển tài liệu còn giá trị vào `docs/`, xóa bản nháp cũ | Không xóa tài liệu yêu cầu còn giá trị; `requirements.txt` ở gốc là nguồn duy nhất cho cài đặt |
 | `run.py`, `run_dev.py`, `dev_https.py`, `wsgi.py`, `create_admin.py` | Chốt một đường dev, một đường prod, một CLI tạo admin | Đối chiếu `render.yaml`/`build.sh`/README trước khi bỏ file nào |
 | Kế hoạch cũ trong `plans/` | Chuyển vào `plans/archive/`, giữ nguyên nội dung | `plans/README.md` chỉ trỏ tới kế hoạch hiện hành và báo cáo audit |
 | `.test-tmp`, output/ảnh/log cũ, preview/test runner trùng | Giữ bằng chứng cần thiết; đặt quy tắc lưu trữ và gom harness | Không xóa mọi output làm mất bằng chứng nghiệm thu; không commit token/ảnh chứa dữ liệu thật |
