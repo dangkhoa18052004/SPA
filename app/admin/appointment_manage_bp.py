@@ -551,7 +551,13 @@ def update_appointment(malh):
         if "ngaygio" in data:
             new_ngaygio = datetime.strptime(data["ngaygio"], "%Y-%m-%dT%H:%M")
         if "manv" in data:
-            new_manv = data["manv"]
+            new_manv = int(data["manv"]) if data["manv"] not in (None, "") else None
+            if new_manv != apt.manv:
+                # KTV không tự chuyển lịch cho người khác; lễ tân/quản lý đổi theo cùng quy tắc với /assign.
+                if staff.role == "staff":
+                    db.session.rollback()
+                    return jsonify({"msg": "Bạn không có quyền đổi nhân viên của lịch hẹn"}), 403
+                appointment_service.ensure_staff_reassignable(apt, new_manv)
         if "ghichu" in data:
             apt.ghichu = data["ghichu"]
 
@@ -571,6 +577,10 @@ def update_appointment(malh):
                         "conflicts": conflicts
                     }), 409
 
+            if new_manv != apt.manv:
+                appointment_service.note_staff_change(
+                    apt, db.session.get(NhanVien, apt.manv) if apt.manv else None,
+                    db.session.get(NhanVien, new_manv) if new_manv else None, staff.hoten)
             apt.ngaygio = new_ngaygio
             apt.manv = new_manv
 
@@ -584,6 +594,7 @@ def update_appointment(malh):
         db.session.rollback()
         return jsonify({"msg": e.message}), 400
     except AppointmentServiceError as e:
+        db.session.rollback()
         return jsonify({"msg": e.message}), e.status_code
     except Exception as e:
         db.session.rollback()
@@ -724,7 +735,7 @@ def assign_staff_to_appointment(malh):
         return jsonify({"msg": "Thiếu mã nhân viên (manv)"}), 400
 
     try:
-        res = appointment_service.assign_staff_to_appointment(malh, int(manv))
+        res = appointment_service.assign_staff_to_appointment(malh, int(manv), actor_name=g.current_user.hoten)
         return jsonify({"success": True, "msg": res["message"], "data": res}), 200
     except AppointmentConflictError as e:
         return jsonify({"success": False, "msg": e.message, "conflicts": e.conflicts}), 409
@@ -831,6 +842,7 @@ def appointment_billing_data(appointment, invoice, covered):
             'canComplete': own_appointment and status in (AppointmentStatus.CONFIRMED, AppointmentStatus.IN_PROGRESS),
             'canCancel': billing_role and status in AppointmentStatus.ACTIVE_STATUSES,
             'canChangeServices': own_appointment and status in AppointmentStatus.ACTIVE_STATUSES and not prepaid,
+            'canChangeStaff': billing_role and status in AppointmentStatus.ACTIVE_STATUSES,
             'canCheckIn': own_appointment and appointment_service.can_check_in(appointment),
             'canCreateInvoice': billing_role and completed and invoice is None and bool(service_ids - covered),
             'canPayInvoice': billing_role and completed and invoice is not None and invoice.trangthai == 'Chưa thanh toán',

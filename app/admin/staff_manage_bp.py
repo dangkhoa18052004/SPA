@@ -201,7 +201,9 @@ def get_all_customers():
     """API: Lấy danh sách tất cả khách hàng."""
     try:
         customers = KhachHang.query.all()
-        
+        from ..services.rfid_service import held_cards_by_customer
+        cards = held_cards_by_customer()
+
         result = [
             {
                 "makh": c.makh,
@@ -209,7 +211,9 @@ def get_all_customers():
                 "sdt": c.sdt,
                 "email": c.email,
                 "trangthai": c.trangthai,
-                "anhdaidien": c.anhdaidien
+                "anhdaidien": c.anhdaidien,
+                "rfid_uid": cards[c.makh].uid if c.makh in cards else None,
+                "rfid_status": cards[c.makh].status if c.makh in cards else None,
             } for c in customers
         ]
         return jsonify(result), 200

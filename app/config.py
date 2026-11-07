@@ -119,6 +119,14 @@ class Config:
     PUBLIC_SITE_URL = os.getenv("PUBLIC_SITE_URL", "https://binspa.id.vn")
     # Số phút sau giờ hẹn mà khách chưa đến thì notification-worker tự hủy lịch.
     NO_SHOW_GRACE_MINUTES = int(os.getenv("NO_SHOW_GRACE_MINUTES", "30"))
+    # Check-in bằng thẻ RFID (ESP32 + RC522). Mỗi đầu đọc có khóa riêng: "DEVICE_ID=khóa,DEVICE_2=khóa".
+    # Để trống = tắt API thiết bị. Khóa phải dài tối thiểu 16 ký tự; không bao giờ commit khóa thật.
+    IOT_DEVICE_KEYS = os.getenv("IOT_DEVICE_KEYS", "")
+    # Khách được quét thẻ từ X phút trước đến Y phút sau giờ hẹn.
+    RFID_CHECKIN_BEFORE_MINUTES = int(os.getenv("RFID_CHECKIN_BEFORE_MINUTES", "30"))
+    RFID_CHECKIN_AFTER_MINUTES = int(os.getenv("RFID_CHECKIN_AFTER_MINUTES", "30"))
+    # Thời gian chờ khách quét thẻ khi nhân viên bấm "Gán thẻ".
+    RFID_ENROLL_TIMEOUT_SECONDS = int(os.getenv("RFID_ENROLL_TIMEOUT_SECONDS", "60"))
     # Gemini AI (giai đoạn 5): chỉ đọc từ môi trường; để trống thì AI tắt, phần còn lại vẫn chạy.
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
     GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")

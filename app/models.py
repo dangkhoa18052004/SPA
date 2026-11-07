@@ -581,3 +581,4 @@ from .release_models import AuthRateBucket, ReportExportAudit, WorkerHeartbeat, 
 from .ai_chat_models import AIChatJob
 from .skin_models import SkinAnalysis  # noqa: E402,F401
 from .security_models import StaffMFA, StaffRecoveryCode, StaffStepUp, StaffSecurityAudit
+from .iot_models import CustomerRFIDCard, RFIDEnrollment  # noqa: E402,F401

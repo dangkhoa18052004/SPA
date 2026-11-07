@@ -6,6 +6,8 @@ import { navigate, useQuery } from '../../router';
 import type { Me } from '../../types';
 import { QuickCustomer } from './BookingDrawer';
 import VoucherGifts, { VoucherGiftDialog } from '../care/VoucherGifts';
+import RfidCard, { rfidStatus } from './RfidCard';
+import type { RfidStatus } from './RfidCard';
 import { customerStatus, treatmentStatus, dateTime, dayLabel, matchesCustomer, statusColor, statusLabel } from './model';
 import type { AppointmentRow, Customer, Treatment } from './model';
 import './booking.css';
@@ -94,6 +96,7 @@ function Profile({ makh, revision, me, onClose, onEdit }: { makh: number | null;
         { key: 'info', label: 'Thông tin', children: <Descriptions column={1} size="small" items={[
           { key: 'email', label: 'Email', children: data.email || 'Chưa có' }, { key: 'account', label: 'Tài khoản', children: data.taikhoan },
           { key: 'address', label: 'Địa chỉ', children: data.diachi || 'Chưa có' }]} /> },
+        { key: 'rfid', label: 'Thẻ RFID', children: <RfidCard key={data.makh} makh={data.makh} /> },
         { key: 'appointments', label: 'Lịch hẹn', children: tabError ? <Alert type="error" showIcon message={tabError} /> : !appointments ? <Skeleton active /> : !appointments.length
           ? <Empty description="Khách chưa có lịch hẹn" /> : <ul className="history-list">{appointments.slice(0, 30).map(a => <li key={a.malh}>
             <div><strong>{dateTime(a.ngaygio)}</strong> · #{a.malh}<div className="muted">{a.dichvu_ten} · {a.nhanvien_hoten}</div></div>
@@ -177,7 +180,10 @@ function CustomerList({ me }: { me: Me }) {
           { title: 'Khách hàng', render: (_: unknown, c: Customer) => <Space><img className="table-avatar" src={avatar(c)} alt="" onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/static/images/default-avatar.svg'; }} />
             <span><strong>{c.hoten}</strong><div className="muted">#{c.makh}</div></span></Space> },
           { title: 'Điện thoại', dataIndex: 'sdt', render: (v: string | null) => v || '—' }, { title: 'Email', dataIndex: 'email', render: (v: string | null) => v || '—' },
-          { title: 'Trạng thái', dataIndex: 'trangthai', render: statusTag }, { title: 'Thao tác', render: (_: unknown, c: Customer) => actions(c), width: 300 }]} /></div>
+          { title: 'Trạng thái', dataIndex: 'trangthai', render: statusTag },
+          { title: 'Thẻ RFID', render: (_: unknown, c: Customer) => c.rfid_uid ? <Space size={4} wrap><code>{c.rfid_uid}</code>
+            {c.rfid_status !== 'active' && <Tag color={rfidStatus[c.rfid_status as RfidStatus]?.color}>{rfidStatus[c.rfid_status as RfidStatus]?.label}</Tag>}</Space> : <span className="muted">—</span> },
+          { title: 'Thao tác', render: (_: unknown, c: Customer) => actions(c), width: 300 }]} /></div>
         <div className="mobile-cards">{pageRows.map(c => <Card key={c.makh} className="small-card"><div className="card-head"><h2>{c.hoten}</h2>{statusTag(c.trangthai)}</div>
           <p>{c.sdt || 'Chưa có SĐT'}{c.email ? ` · ${c.email}` : ''}</p>{actions(c)}</Card>)}</div>
         {rows.length > PAGE && <Pagination className="pager" current={page} pageSize={PAGE} total={rows.length} showSizeChanger={false} onChange={n => setQuery({ page: n > 1 ? n : null })} />}
