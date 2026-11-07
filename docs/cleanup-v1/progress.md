@@ -4,6 +4,10 @@ Kế hoạch: [plans/2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2
 
 Trạng thái: Chưa bắt đầu → Đang làm → Chờ quyết định cụ thể / Đã triển khai → Đã kiểm thử → Đã nghiệm thu.
 
+Checkpoint mới nhất 07/11: các thay đổi tồn đọng đã chia thành **12 commit local** trước khi làm tiếp: FIX-01 `b81ad02`, FIX-02 `e8296ca`, FIX-05/DB-01 `6bcec46`, FIX-04 `66f7200`, API-03 `3a96d1b`, nền tảng giờ VN `5c4a623`, API-01/02 `3458047`, UI asset `87a0fa5`, harness `15fc4d6`, archive `6eb4f40`, INV `c1bd08c`, nội dung đã duyệt/tài liệu `ab7a45b`. Sau đó FIX-03a code mới ở `e89cbab`. **Chưa push, chưa merge main.** Các chữ “Working tree” trong checkpoint cũ bên dưới là lịch sử, không còn nghĩa chưa commit.
+
+FIX-03a: full PostgreSQL tạm/SQLite **1.118 đạt**, 0 fail/skip; Vitest **73**, Node **59**, build đạt. Log `output/cleanup-v1-2026-11-07/fix03a-full-final.log`, `fix03a-vitest.log`, `fix03a-node.log`, `fix03a-build.log`. Browser CI sáu nhóm đầu đạt; script bảo mật lỗi import đã sửa và chạy riêng đạt (`fix03a-browser-security.log`); admin đang kiểm tiếp. FIX-03b **chờ xác định nguồn dữ liệu**; không migration cộng/trừ 7h, không sửa DB đang chạy. INV/API/UI/CLEAN tiếp tục độc lập.
+
 | ID | Trạng thái | Commit | Ghi chú |
 |---|---|---|---|
 | INV-01 | Đã kiểm thử | `a0461a1`, `8393750`, `5ec3314` | Baseline đã commit; 34 file `.pyc` bỏ theo dõi |
@@ -11,7 +15,8 @@ Trạng thái: Chưa bắt đầu → Đang làm → Chờ quyết định cụ 
 | FIX-01 | Đã kiểm thử local | Working tree sau `8ff030f` | Full PostgreSQL/SQLite 1.106 đạt, 0 fail/skip; sau đó tối ưu truy vấn ảnh có 65 test tập trung đạt. Chín lỗi baseline không còn. Chưa có hosted CI trên commit mới |
 | DB-01 | Đã kiểm thử local | Working tree | Marker qua 0024–0028, nhóm đủ dấu hiệu mỗi revision; kiểm schema hiện hành không có Alembic → detect/stamp/upgrade; schema RFID một phần không báo hoàn tất |
 | FIX-02 | Đã kiểm thử local | Working tree | Thiếu bảng RFID → danh sách khách vẫn 200, card null và warning; không làm hỏng transaction |
-| FIX-03 | Đã sửa ranh giới ngày doanh thu; chuyển storage toàn hệ thống còn mở | Working tree | Helper giờ chung, query UTC theo ngày VN và grouping VN; 46 test tập trung đạt. Chủ dự án chưa rõ nguồn lịch sử; 91 cột thời gian có dữ liệu. Giữ lịch sử, xem time-cutover.md |
+| FIX-03a | Đã triển khai và kiểm thử backend/frontend; đang chốt browser toàn nhóm | `e89cbab` | Writer/reader/comparator/serializer dữ liệu mới dùng VN; JWT/TOTP giữ epoch, aware giữ instant. Full 1.118, Vitest 73, Node 59 và build đạt. Không sửa DB đang chạy |
+| FIX-03b | **chờ xác định nguồn dữ liệu** | Tạm dừng theo yêu cầu chủ dự án | Không viết migration cộng/trừ 7h, không sửa DB đang chạy. A: tạo lại demo sau backup / B: mốc cutover giữ dữ liệu cũ — chưa chọn/thực hiện phương án nào |
 | FIX-04 | Đã kiểm thử local theo quyết định mới | Working tree | KTV xem dịch vụ/gói của khách có lịch với mình, không contact/tặng/thu tiền; lễ tân/quản lý/admin tặng. Full 1.063 đạt và Playwright React/legacy đạt; chưa deploy |
 | FIX-05 / DB-02 (cột gift key) | Đã kiểm thử local; chưa áp dụng DB vận hành | Working tree | 0028 thêm đúng một cột nullable + unique index; replay 200/new 201/conflict 409; React/legacy retry cùng key/payload, một quà |
 | FIX-06 | Nội dung đã được chủ dự án duyệt ngày 07/11/2026 | `58fe786` + QA working tree | Chủ dự án trả lời “Tôi duyệt nội dung hiện tại”; `/terms`, `/privacy` đã kiểm 390/1440. Không còn chờ duyệt nội dung; giữ kiểm tra consent và khách bị khóa |

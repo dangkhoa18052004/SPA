@@ -1,4 +1,12 @@
-# FIX-03 — giờ Việt Nam và kế hoạch chuyển dữ liệu
+# FIX-03a / FIX-03b — code giờ Việt Nam và dữ liệu lịch sử
+
+## Quyết định mới của chủ dự án ngày 07/11/2026
+
+- **FIX-03a làm ngay:** code mới ghi/đọc/so sánh/hiển thị theo giờ VN, từng nhóm writer/reader/comparator/serializer cùng thay đổi. JWT/TOTP giữ nguyên epoch; cột timezone-aware giữ nguyên instant. Kiểm thử trên DB cô lập, không đổi DB đang chạy.
+- **FIX-03b tạm dừng: chờ xác định nguồn dữ liệu.** Không viết migration cộng/trừ 7h cho dữ liệu cũ, không sửa dữ liệu/schema DB đang chạy. Phương án dự kiến A (tạo lại demo sau backup) hoặc B (mốc cutover, lịch sử giữ nguyên) chưa được chọn; không tự thực hiện A/B.
+- Nguồn lịch sử chưa rõ không chặn INV/API/UI/CLEAN hoặc triển khai code FIX-03a. Các mô tả migration/backfill bên dưới là hồ sơ cũ, không phải công việc đang được phép thực hiện; phải được đánh giá lại khi mở FIX-03b.
+
+Contract code FIX-03a áp dụng cho dữ liệu mới do phiên bản mới tạo. Không tự diễn giải lại dòng lịch sử không rõ nguồn hoặc chạy code mới trên DB legacy để thử. Trước phát hành vào DB có dữ liệu cũ, cần phương án A/B được chốt và kiểm chứng tương thích; việc chuẩn bị source/test độc lập tiếp tục bình thường.
 
 Yêu cầu đã chốt: nghiệp vụ, ngày báo cáo và hiển thị dùng giờ Việt Nam. Không cần hỏi lại yêu cầu này. Tuy nhiên, nguồn giờ của dữ liệu lịch sử phải xác định theo cột/nguồn ghi; không suy đoán từ giờ trong ngày.
 
@@ -8,11 +16,11 @@ Yêu cầu đã chốt: nghiệp vụ, ngày báo cáo và hiển thị dùng gi
 
 ## Đã sửa và có thể kiểm chứng độc lập
 
-`app/time_utils.py` tập trung `vn_now`, `utc_now`, `to_vietnam`, `vn_to_utc_naive`. Package, commission và appointment dùng chung đồng hồ VN; kiểm tra lịch quá khứ không còn phụ thuộc timezone máy chủ. Billing sử dụng cùng phép quy đổi có khai báo nguồn.
+`app/time_utils.py` tập trung `vn_now`, `vn_naive`, `vn_iso`, `unix_seconds`, `vn_from_timestamp` và các helper UTC tường minh. Python default/onupdate và writer naive dùng VN; input aware chuẩn hóa về VN trước validation/storage; ISO trả `+07:00`. JWT/TOTP giữ epoch; công/lương/GPS aware giữ instant và chuyển đúng boundary ngày VN. Default SQL `now()` cũ không đổi bằng DDL; ORM truyền giá trị VN, nguồn SQL/import phải xác định riêng khi mở FIX-03b.
 
-`ThanhToan.ngaythanhtoan` đang là UTC naive, trong khi package `paid_at` là VN naive. Analytics chuyển ranh giới ngày VN sang UTC để lọc service payment, rồi chuyển kết quả về VN trước khi group ngày/tháng. Package vẫn lọc theo VN. Không thay timestamp lưu trữ của các dòng cũ/mới trong bước sửa báo cáo này.
+Code mới của hóa đơn/thanh toán, gói/liệu trình/hoa hồng, auth/OTP/reset/MFA, notification/AI/runtime, loyalty/CRM/skin/RFID/chat đã chuyển đồng bộ clock, deadline, comparator và serializer. Service payment và package cùng dùng ngày VN; bỏ phép bù boundary/group 7h của contract cũ. Notification không trừ lại 7h từ giờ hẹn. Frontend dùng `Asia/Ho_Chi_Minh`, giữ offset có sẵn, không nối `Z` sai hoặc nhân đôi offset. Không thay dòng dữ liệu lịch sử.
 
-Kiểm thử bao gồm 00:00, 00:30, 06:59, 07:00, 23:59, đúng đầu ngày kế tiếp; giao tháng/năm và 29/02. Tổng dịch vụ, gói, tổng chung và số giao dịch được đối chiếu, không bỏ assertion doanh thu. Fixture BI cũ gán nhầm giờ VN trực tiếp vào cột UTC được chuyển sang giá trị UTC tương ứng, giữ nguyên assertion tiền/ngày nghiệp vụ.
+Kiểm thử bao gồm 00:00, 00:30, 06:59, 07:00, 23:59, đúng đầu ngày kế tiếp; giao tháng/năm và 29/02. Giữ assertions doanh thu, quyền, deadline và cạnh tranh. Epoch 59 vẫn là VN 07:00:59 ngày 01/01/1970, TOTP counter 1; booking ISO UTC giữ instant khi lưu VN; attendance trả +07 và cùng timestamp gốc. Full PostgreSQL tạm/SQLite: **1.118 đạt**, không fail/skip, 507,95 giây; Vitest **73**, Node **59**, build đạt. Logs `output/cleanup-v1-2026-11-07/fix03a-*`.
 
 ## Danh sách cột và các nhóm phải chuyển cùng nhau
 
@@ -27,7 +35,7 @@ Kiểm thử bao gồm 00:00, 00:30, 06:59, 07:00, 23:59, đúng đầu ngày k�
 | Loyalty/reward/CRM/skin/RFID/chat | Model + writer + expiry/bộ lọc + serializer | Bỏ suffix `Z` ở những serializer đổi sang wall time VN; ISO phải có `+07:00` hoặc hợp đồng VN rõ ràng. Không trộn UTC mới với VN cũ trong cùng cột |
 | Attendance/payroll aware | Giá trị có timezone, ngày làm việc, snapshot công/lương | Giữ đúng thời điểm tuyệt đối và epoch; trình bày `+07:00`, ngày công theo VN. `timestamptz` PostgreSQL biểu diễn cùng một instant, không UPDATE cộng 7h |
 
-## Thứ tự cutover cần thực hiện tiếp
+## Hồ sơ FIX-03b tạm dừng — không thực hiện các bước dưới đây
 
 1. Chốt manifest nguồn lịch sử cho từng cột: UTC/VN/mixed/aware; nguồn import hoặc ghi thủ công không rõ phải được phân loại rõ. Với mixed, ghi điều kiện chọn dòng/nguồn cụ thể, không dùng heuristic theo giờ.
 2. Chuẩn bị migration chuyển dữ liệu có điều kiện và code đổi đồng thời writer/reader/comparator/serializer; thử upgrade/downgrade SQLite và PostgreSQL. Không áp dụng migration mới chỉ từ việc model default là utcnow.
@@ -35,4 +43,4 @@ Kiểm thử bao gồm 00:00, 00:30, 06:59, 07:00, 23:59, đúng đầu ngày k�
 4. Lập gói phát hành chứa migration, code, asset/manifest cùng revision; mô tả rollback cả dữ liệu và code. Sau đó mới xin duyệt tác động DB vận hành theo AGENTS.md: “Do not modify database schemas without approval.”
 5. Bảo trì/dừng writer trong cutover được duyệt; đối soát sau chuyển, rồi mới mở worker và web. Chưa thực hiện bước này trên DB cấu hình/hosted.
 
-**FIX-03 chưa hoàn tất toàn hệ thống.** Sửa đúng báo cáo không thay thế việc chuyển storage, xác minh dữ liệu lịch sử và kiểm tra bảo mật/job. Không có migration thời gian được áp dụng trong checkpoint này.
+**FIX-03a đã có code và kiểm thử riêng; FIX-03b: chờ xác định nguồn dữ liệu.** Bảng quy tắc lịch sử và thứ tự backfill trên đây chỉ là hồ sơ cũ để xem lại khi chủ dự án chọn A/B, không phải lệnh thực hiện. Không có migration thời gian hoặc thay đổi DB vận hành trong checkpoint này.
