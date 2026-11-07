@@ -35,6 +35,16 @@ def google_verification():
     )
 
 
+@customer_bp.route('/terms')
+def terms():
+    return render_template('customer/terms.html')
+
+
+@customer_bp.route('/privacy')
+def privacy():
+    return render_template('customer/privacy.html')
+
+
 @customer_bp.route('/services/<int:service_id>')
 def service_detail_page(service_id):
     """Trang chi tiết dịch vụ - HTML page"""

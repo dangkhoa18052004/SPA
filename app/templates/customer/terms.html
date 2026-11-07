@@ -1,0 +1,99 @@
+{% extends "customer/layout.html" %}
+{% block body_class %}is-subpage{% endblock %}
+{% block title %}Điều khoản dịch vụ - Bin Spa{% endblock %}
+{% block description %}Điều khoản sử dụng website và dịch vụ đặt lịch, gói liệu trình, thanh toán, điểm thưởng của Bin Spa.{% endblock %}
+{% block extra_css %}{% include "customer/_legal_style.html" %}{% endblock %}
+
+{% block content %}
+<section class="services-header">
+    <div class="container">
+        <h1>Điều khoản dịch vụ</h1>
+        <p>Quy định khi sử dụng website và dịch vụ của Bin Spa</p>
+    </div>
+</section>
+
+<article class="legal-page">
+    <p class="legal-meta">Có hiệu lực từ ngày 07/11/2026. Xem thêm <a href="/privacy">Chính sách bảo mật</a>.</p>
+
+    <nav class="legal-toc" aria-label="Mục lục">
+        <ol>
+            <li><a href="#chung">Quy định chung</a></li>
+            <li><a href="#tai-khoan">Tài khoản</a></li>
+            <li><a href="#dat-lich">Đặt lịch, check-in và hủy lịch</a></li>
+            <li><a href="#goi">Gói dịch vụ và liệu trình</a></li>
+            <li><a href="#thanh-toan">Giá và thanh toán</a></li>
+            <li><a href="#diem">Điểm thưởng, voucher và quà tặng</a></li>
+            <li><a href="#soi-da">Soi da bằng AI và trợ lý chat</a></li>
+            <li><a href="#suc-khoe">Sức khỏe và an toàn</a></li>
+            <li><a href="#danh-gia">Đánh giá và nội dung khách gửi</a></li>
+            <li><a href="#trach-nhiem">Giới hạn trách nhiệm</a></li>
+            <li><a href="#thay-doi">Thay đổi điều khoản và liên hệ</a></li>
+        </ol>
+    </nav>
+
+    <h2 id="chung">1. Quy định chung</h2>
+    <p>Điều khoản này áp dụng cho mọi khách hàng sử dụng website Bin Spa để xem dịch vụ, đặt lịch, mua gói liệu trình, thanh toán, tích điểm và sử dụng các tiện ích trực tuyến. Khi đăng ký tài khoản hoặc sử dụng dịch vụ, bạn xác nhận đã đọc và đồng ý với điều khoản này và <a href="/privacy">Chính sách bảo mật</a>.</p>
+
+    <h2 id="tai-khoan">2. Tài khoản</h2>
+    <ul>
+        <li>Bạn cung cấp họ tên, số điện thoại và email chính xác; tài khoản chỉ được kích hoạt sau khi xác minh mã OTP gửi qua email.</li>
+        <li>Bạn tự bảo mật mật khẩu và chịu trách nhiệm cho các thao tác thực hiện bằng tài khoản của mình. Hãy đổi mật khẩu và báo cho spa ngay khi nghi ngờ tài khoản bị sử dụng trái phép.</li>
+        <li>Mỗi số điện thoại và email chỉ gắn với một tài khoản.</li>
+        <li>Bin Spa có thể tạm khóa tài khoản khi phát hiện thông tin giả mạo, gian lận điểm thưởng/voucher, thanh toán bất thường hoặc hành vi gây ảnh hưởng tới nhân viên và khách khác. Trong thời gian bị khóa, tài khoản không thể đặt lịch mới và không nhận được quà tặng dịch vụ.</li>
+    </ul>
+
+    <h2 id="dat-lich">3. Đặt lịch, check-in và hủy lịch</h2>
+    <ul>
+        <li>Lịch hẹn được giữ theo khung giờ, dịch vụ và kỹ thuật viên bạn chọn. Spa có thể xác nhận hoặc liên hệ đề nghị đổi giờ/kỹ thuật viên khi có phát sinh.</li>
+        <li>Khi đến spa, bạn check-in tại quầy lễ tân hoặc quẹt thẻ thành viên (nếu được cấp). Thẻ thành viên chỉ dùng để nhận diện khách hàng; vui lòng báo ngay cho spa nếu mất thẻ để khóa thẻ.</li>
+        <li>Bạn có thể tự hủy lịch đang chờ xác nhận hoặc đã xác nhận trước giờ hẹn trên trang tài khoản.</li>
+        <li>Nếu bạn không đến sau thời gian chờ quy định (mặc định 30 phút kể từ giờ hẹn), hệ thống có thể tự hủy lịch để nhường khung giờ cho khách khác. Buổi liệu trình đã giữ cho lịch đó sẽ được hoàn lại vào liệu trình.</li>
+        <li>Thời gian thực hiện thực tế có thể thay đổi theo tình trạng da/cơ thể và tư vấn của kỹ thuật viên.</li>
+    </ul>
+
+    <h2 id="goi">4. Gói dịch vụ và liệu trình</h2>
+    <ul>
+        <li>Gói dịch vụ gồm số buổi và thời hạn sử dụng được ghi trên từng gói. Buổi chưa dùng hết khi gói hết hạn sẽ không còn hiệu lực, trừ khi spa có thông báo gia hạn.</li>
+        <li>Mỗi lần đặt lịch bằng liệu trình, một buổi được tạm giữ; buổi chỉ bị trừ khi dịch vụ hoàn thành và được hoàn lại khi lịch bị hủy theo quy định.</li>
+        <li>Liệu trình gắn với tài khoản của người mua và không chuyển nhượng, trừ khi spa đồng ý.</li>
+        <li>Việc hủy gói và hoàn tiền (nếu có) được xem xét tại quầy dựa trên số buổi đã sử dụng và ưu đãi đã nhận.</li>
+    </ul>
+
+    <h2 id="thanh-toan">5. Giá và thanh toán</h2>
+    <ul>
+        <li>Giá hiển thị trên website là giá niêm yết bằng Việt Nam đồng tại thời điểm xem, có thể thay đổi theo chương trình. Giá áp dụng là giá trên hóa đơn tại thời điểm thanh toán.</li>
+        <li>Hóa đơn được lập sau khi kỹ thuật viên xác nhận hoàn thành dịch vụ. Bạn có thể thanh toán tại quầy bằng tiền mặt, chuyển khoản qua mã VietQR hoặc ví điện tử được spa hỗ trợ.</li>
+        <li>Với chuyển khoản, giao dịch được ghi nhận khi ngân hàng/đơn vị thanh toán xác nhận. Vui lòng giữ biên lai cho tới khi hóa đơn hiển thị trạng thái đã thanh toán.</li>
+        <li>Mọi thời gian trên website và hóa đơn được tính theo giờ Việt Nam (GMT+7).</li>
+    </ul>
+
+    <h2 id="diem">6. Điểm thưởng, voucher và quà tặng</h2>
+    <ul>
+        <li>Điểm thưởng được cộng sau khi hóa đơn thanh toán thành công, theo tỷ lệ và hạng thành viên do spa công bố. Điểm không quy đổi thành tiền mặt.</li>
+        <li>Voucher và quà tặng dịch vụ có điều kiện, phạm vi áp dụng và hạn sử dụng riêng được ghi trên từng ưu đãi. Mỗi voucher chỉ dùng một lần trừ khi có ghi chú khác.</li>
+        <li>Spa có quyền thu hồi điểm, voucher hoặc quà tặng được nhận do lỗi hệ thống hoặc hành vi gian lận.</li>
+    </ul>
+
+    <h2 id="soi-da">7. Soi da bằng AI và trợ lý chat</h2>
+    <ul>
+        <li>Kết quả soi da và gợi ý dịch vụ do AI tạo ra chỉ mang tính tham khảo, <strong>không phải chẩn đoán y khoa</strong>. Hãy đặt lịch để chuyên viên tư vấn trực tiếp.</li>
+        <li>Trợ lý chat AI hỗ trợ tra cứu và đặt lịch nháp; lịch chỉ được tạo khi bạn xác nhận. Thông tin quan trọng (giá, khuyến mãi, chống chỉ định) cần được nhân viên xác nhận lại.</li>
+    </ul>
+
+    <h2 id="suc-khoe">8. Sức khỏe và an toàn</h2>
+    <p>Vui lòng thông báo trước cho kỹ thuật viên nếu bạn đang mang thai, có bệnh lý da, dị ứng, vết thương hở, đang dùng thuốc điều trị hoặc vừa thực hiện thủ thuật thẩm mỹ. Spa có thể từ chối hoặc điều chỉnh dịch vụ nếu nhận thấy không an toàn. Hãy làm theo hướng dẫn chăm sóc sau dịch vụ được gửi kèm lịch hẹn.</p>
+
+    <h2 id="danh-gia">9. Đánh giá và nội dung khách gửi</h2>
+    <p>Bạn có thể đánh giá dịch vụ sau khi sử dụng. Nội dung đánh giá, tin nhắn và ảnh đại diện không được chứa thông tin sai sự thật, xúc phạm, quảng cáo hoặc vi phạm pháp luật. Spa có quyền ẩn nội dung vi phạm và phản hồi công khai các đánh giá.</p>
+
+    <h2 id="trach-nhiem">10. Giới hạn trách nhiệm</h2>
+    <p>Bin Spa nỗ lực duy trì website hoạt động ổn định nhưng không bảo đảm không gián đoạn do bảo trì, sự cố mạng hoặc nhà cung cấp bên thứ ba (ngân hàng, email, ví điện tử). Khi có sai lệch giữa dữ liệu trên website và hóa đơn/biên lai tại quầy, hai bên cùng đối soát để xử lý. Spa không chịu trách nhiệm với thiệt hại phát sinh do khách cung cấp thông tin sai hoặc không thông báo tình trạng sức khỏe.</p>
+
+    <h2 id="thay-doi">11. Thay đổi điều khoản và liên hệ</h2>
+    <p>Điều khoản có thể được cập nhật; ngày hiệu lực được ghi ở đầu trang. Việc tiếp tục sử dụng dịch vụ sau khi cập nhật đồng nghĩa với việc bạn chấp nhận điều khoản mới. Tranh chấp được ưu tiên giải quyết bằng thương lượng, nếu không thành sẽ theo quy định pháp luật Việt Nam.</p>
+    <ul>
+        <li>Bin SPA CS1: Nhơn Đức, Nhà Bè, TP. Hồ Chí Minh — <a href="tel:0387829152">038 782 9152</a></li>
+        <li>Bin SPA CS2: 236 Lê Văn Sỹ, Phường 1, Tân Bình, TP. Hồ Chí Minh — <a href="tel:02835210670">028 352 10670</a></li>
+    </ul>
+</article>
+{% endblock %}
