@@ -1,4 +1,5 @@
 """RFID/NFC cards for customer self check-in (ESP32 + RC522) and staff-started card enrollment."""
+from .time_utils import vn_now
 from datetime import datetime
 from .extensions import db
 
@@ -20,8 +21,8 @@ class CustomerRFIDCard(db.Model):
     uid = db.Column(db.String(32), nullable=False, index=True)  # normalized "FB:6E:4E:06"
     status = db.Column(db.String(20), nullable=False, default='active', server_default='active')
     assigned_by = db.Column(db.Integer, db.ForeignKey('nhanvien.manv', ondelete='SET NULL'), nullable=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
+    updated_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     revoked_at = db.Column(db.DateTime, nullable=True)
     last_used_at = db.Column(db.DateTime, nullable=True)
     customer = db.relationship('KhachHang', lazy=True)
@@ -43,6 +44,6 @@ class RFIDEnrollment(db.Model):
     card_id = db.Column(db.Integer, db.ForeignKey('customer_rfid_card.id', ondelete='SET NULL'), nullable=True)
     uid = db.Column(db.String(32), nullable=True)
     error = db.Column(db.String(40), nullable=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     expires_at = db.Column(db.DateTime, nullable=False)
     completed_at = db.Column(db.DateTime, nullable=True)

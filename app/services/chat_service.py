@@ -1,12 +1,12 @@
+from ..time_utils import vn_now
 # app/services/chat_service.py
 from ..extensions import db
 from ..models import Hoithoai, TinNhan, NhanVien, KhachHang 
 from sqlalchemy import desc, or_, func
 from datetime import datetime, timezone
-import pytz
 
 CSKH_ROLES = ['letan', 'manager', 'admin']
-VIETNAM_TZ = pytz.timezone('Asia/Ho_Chi_Minh')
+from ..time_utils import VIETNAM_TZ, to_vietnam
 
 
 def _unread_counts(rows, sender):
@@ -51,7 +51,7 @@ def get_conversations_for_user(user, user_type):
 
             last_msg_time = None
             if conv.tin_nhan_cuoi_thoi_gian:
-                utc_time = conv.tin_nhan_cuoi_thoi_gian.replace(tzinfo=timezone.utc)
+                utc_time = to_vietnam(conv.tin_nhan_cuoi_thoi_gian, source=VIETNAM_TZ)
                 vietnam_time = utc_time.astimezone(VIETNAM_TZ)
                 last_msg_time = vietnam_time.isoformat()
 
@@ -90,7 +90,7 @@ def get_conversations_for_user(user, user_type):
 
             last_msg_time = None
             if conv.tin_nhan_cuoi_thoi_gian:
-                utc_time = conv.tin_nhan_cuoi_thoi_gian.replace(tzinfo=timezone.utc)
+                utc_time = to_vietnam(conv.tin_nhan_cuoi_thoi_gian, source=VIETNAM_TZ)
                 vietnam_time = utc_time.astimezone(VIETNAM_TZ)
                 last_msg_time = vietnam_time.isoformat()
 
@@ -149,7 +149,7 @@ def get_messages_for_conversation(conversation_id, user, user_type):
     
     messages = []
     for msg in messages_query:
-        utc_time = msg.thoigiangui.replace(tzinfo=timezone.utc)
+        utc_time = to_vietnam(msg.thoigiangui, source=VIETNAM_TZ)
         vietnam_time = utc_time.astimezone(VIETNAM_TZ)
         
         if user_type == 'staff':
@@ -175,7 +175,7 @@ def send_message_as_user(conversation, noidung, user, user_type):
     Gửi tin nhắn.
     """
     # Database timestamps are UTC; both web clients convert to Vietnam time on read.
-    vietnam_now = datetime.utcnow()
+    vietnam_now = vn_now()
     
     new_message = TinNhan(
         maht=conversation.maht, 

@@ -219,7 +219,7 @@ async function openCommissionDetail(maluong) {
         const rows = data.entries.length
             ? data.entries.map(e => `
                 <tr>
-                    <td>${new Date(e.earned_at).toLocaleDateString('vi-VN')}</td>
+                    <td>${new Date(e.earned_at).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</td>
                     <td>#${e.malh}</td>
                     <td>${escapeHtml(e.service_name)}</td>
                     <td>${escapeHtml(e.source_label)}</td>
@@ -523,7 +523,7 @@ function formatCurrency(amount) {
 function formatDate(dateStr) {
     if (!dateStr) return 'N/A';
     const date = new Date(dateStr);
-    return date.toLocaleDateString('vi-VN', { 
+    return date.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
         day: '2-digit', 
         month: '2-digit',
         year: 'numeric'

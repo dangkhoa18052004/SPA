@@ -1,4 +1,5 @@
 """Physical gift handover: front-desk permissions, lookup, expiry and idempotent fulfillment."""
+from app.time_utils import vn_now
 from datetime import datetime, timedelta
 
 import pytest
@@ -41,7 +42,7 @@ def gifts(app):
         makh = app.config['TEST_CUSTOMER_ID']
         ids = {name: loyalty.redeem_reward(makh, gift.id, name).id for name in ('admin', 'manager', 'letan', 'spare', 'expired')}
         ids['voucher'] = loyalty.redeem_reward(makh, voucher.id, 'voucher').id
-        db.session.get(LoyaltyRewardRedemption, ids['expired']).expires_at = datetime.utcnow() - timedelta(minutes=1)
+        db.session.get(LoyaltyRewardRedemption, ids['expired']).expires_at = vn_now() - timedelta(minutes=1)
         db.session.commit()
     return ids
 

@@ -1,3 +1,4 @@
+from ..time_utils import vn_now
 from datetime import datetime
 from flask import Blueprint, request, jsonify, g
 from sqlalchemy.exc import IntegrityError
@@ -95,7 +96,7 @@ def rewards():
 @customer_required
 def my_rewards():
     # Ownership comes only from the token; one `now` keeps filter, total and labels consistent.
-    now = datetime.utcnow()
+    now = vn_now()
     query = service.filter_redemptions(LoyaltyRewardRedemption.query.filter_by(makh=g.current_user.makh),
         choice_arg('status', service.REDEMPTION_GROUPS) or 'all', choice_arg('reward_type', service.REWARD_FILTERS),
         text_arg('search'), now, choice_arg('usable_for', service.TARGET_KINDS))

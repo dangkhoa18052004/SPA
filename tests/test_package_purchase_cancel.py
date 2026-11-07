@@ -1,3 +1,4 @@
+from app.time_utils import vn_now
 from datetime import datetime, timedelta
 
 import pytest
@@ -62,7 +63,7 @@ def test_cancel_releases_points_and_voucher_once(app, client, customer_auth_head
         loyalty.apply_reward(target, voucher.id)
         loyalty.reserve_points(target, 100)
         if expired:
-            voucher.expires_at = datetime.utcnow() - timedelta(seconds=1)
+            voucher.expires_at = vn_now() - timedelta(seconds=1)
         voucher_id = voucher.id
         db.session.commit()
     for _ in range(2):

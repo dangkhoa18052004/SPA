@@ -1,6 +1,8 @@
 """Bounded per-process HTTP measurements and database-shared authentication throttling."""
+from ..time_utils import vn_iso
+from ..time_utils import vn_now, unix_seconds, vn_from_timestamp, VIETNAM_TZ
 from collections import deque
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import hashlib
 import calendar
 import hmac
@@ -62,14 +64,14 @@ def insert_for(table):
 
 
 def consume_limit(endpoint, address, limit, seconds, now=None):
-    now = now or datetime.utcnow()
-    tick = calendar.timegm(now.utctimetuple())
+    now = now or vn_now()
+    tick = int(unix_seconds(now))
     bucket = tick // seconds
     secret = str(current_app.config['SECRET_KEY']).encode()
     key = hmac.new(secret, f'{endpoint}|{address}'.encode(), hashlib.sha256).hexdigest()
     table = AuthRateBucket.__table__
     statement = insert_for(table).values(key=key, bucket=bucket, attempts=1,
-        expires_at=datetime.utcfromtimestamp((bucket + 1) * seconds))
+        expires_at=vn_from_timestamp((bucket + 1) * seconds))
     statement = statement.on_conflict_do_update(index_elements=['key', 'bucket'], set_={'attempts': table.c.attempts + 1}).returning(table.c.attempts)
     # Independent transaction: limits must survive rejected logins and their rollbacks.
     with db.engine.begin() as conn:
@@ -125,7 +127,7 @@ def heartbeat(status='ok', name='notification'):
     if not current_app.config.get('OBSERVABILITY_ENABLED'): return
     try:
         table = WorkerHeartbeat.__table__
-        values = dict(name=name, last_seen_at=datetime.utcnow(), status=status)
+        values = dict(name=name, last_seen_at=vn_now(), status=status)
         statement = insert_for(table).values(**values).on_conflict_do_update(index_elements=['name'], set_=values)
         with db.engine.begin() as conn: conn.execute(statement)
     except SQLAlchemyError:
@@ -133,18 +135,18 @@ def heartbeat(status='ok', name='notification'):
 
 
 def runtime_snapshot(start, end, branch_ids):
-    lo = datetime.combine(start, datetime.min.time()) - timedelta(hours=7)
-    hi = datetime.combine(end + timedelta(days=1), datetime.min.time()) - timedelta(hours=7)
-    now = datetime.utcnow()
+    lo = datetime.combine(start, datetime.min.time())
+    hi = datetime.combine(end + timedelta(days=1), datetime.min.time())
+    now = vn_now()
     worker = db.session.get(WorkerHeartbeat, 'notification')
     worker_data = dict(state='unknown', last_seen_at=None)
     if worker:
-        worker_data = dict(state=worker.status if now - worker.last_seen_at < timedelta(seconds=120) else 'stale', last_seen_at=worker.last_seen_at.isoformat() + 'Z')
+        worker_data = dict(state=worker.status if now - worker.last_seen_at < timedelta(seconds=120) else 'stale', last_seen_at=vn_iso(worker.last_seen_at))
     jobs = dict(db.session.query(NotificationJob.status, func.count()).group_by(NotificationJob.status).all())
     overdue = NotificationJob.query.filter(NotificationJob.status == 'pending', NotificationJob.scheduled_at < now - timedelta(minutes=5)).count()
     stuck = NotificationJob.query.filter(NotificationJob.status == 'processing', NotificationJob.processing_at < now - timedelta(minutes=10)).count()
     webhooks = dict(db.session.query(PaymentWebhookEvent.status, func.count()).filter(PaymentWebhookEvent.created_at >= lo, PaymentWebhookEvent.created_at < hi).group_by(PaymentWebhookEvent.status).all())
     gps = [dict(verdict=v, reason=r, count=n) for v, r, n in db.session.query(AttendanceEvent.verdict, AttendanceEvent.reason, func.count()).filter(
-        AttendanceEvent.branch_id.in_(branch_ids), AttendanceEvent.server_at >= lo, AttendanceEvent.server_at < hi).group_by(AttendanceEvent.verdict, AttendanceEvent.reason)]
+        AttendanceEvent.branch_id.in_(branch_ids), AttendanceEvent.server_at >= lo.replace(tzinfo=VIETNAM_TZ).astimezone(timezone.utc), AttendanceEvent.server_at < hi.replace(tzinfo=VIETNAM_TZ).astimezone(timezone.utc)).group_by(AttendanceEvent.verdict, AttendanceEvent.reason)]
     return dict(http=current_app.extensions['request_measurements'].snapshot(), worker=worker_data,
         jobs=dict(states=jobs, overdue_pending=overdue, stuck_processing=stuck), webhooks=webhooks, gps=gps)

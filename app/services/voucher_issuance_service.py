@@ -3,6 +3,8 @@
 No commits. Manual locks actor -> customer -> catalog; welcome already holds customer.
 The actor lock serializes a key even when requests specify different recipients.
 """
+from ..time_utils import vn_iso
+from ..time_utils import vn_now, vn_naive
 from datetime import datetime, timezone
 from ..extensions import db
 from ..models import (KhachHang, NhanVien, LoyaltyReward, LoyaltyRewardRedemption,
@@ -83,14 +85,14 @@ def cancel_gift(redemption_id, reason, staff_id):
         raise IssuanceError('Chỉ thu hồi voucher được tặng')
     if loyalty.redemption_status(row) != 'available':
         raise IssuanceError('Chỉ thu hồi voucher còn hạn, chưa giữ hoặc sử dụng', 409)
-    row.status, row.cancelled_at, row.cancelled_by_staff, row.cancel_reason = 'cancelled', datetime.utcnow(), staff_id, reason
+    row.status, row.cancelled_at, row.cancelled_by_staff, row.cancel_reason = 'cancelled', vn_now(), staff_id, reason
     db.session.flush()
     events.after_commit('cancelled', source=row.issuance_source, operation='cancel', redemption_id=row.id, reward_id=row.reward_id)
     return row
 
 
 def iso(value):
-    return value.isoformat()+'Z' if value else None
+    return vn_iso(value) if value else None
 
 
 def get_welcome_config():
@@ -111,7 +113,7 @@ def parse_date(value):
         date = datetime.fromisoformat(value.replace('Z', '+00:00'))
         if date.tzinfo is None:
             raise ValueError()
-        return date.astimezone(timezone.utc).replace(tzinfo=None)
+        return vn_naive(date)
     except (TypeError, ValueError, AttributeError):
         raise IssuanceError('Thời gian phải là ISO 8601 kèm múi giờ')
 
@@ -124,7 +126,7 @@ def update_welcome_config(data, staff_id):
         raise IssuanceError('Trạng thái chương trình phải là boolean')
     start, end = parse_date(data.get('starts_at')), parse_date(data.get('ends_at'))
     if enabled and not start:
-        start = datetime.utcnow()
+        start = vn_now()
     if end and (not start or end <= start):
         raise IssuanceError('Ngày kết thúc phải sau ngày bắt đầu')
     reward_id = data.get('reward_id')
@@ -148,7 +150,7 @@ def update_welcome_config(data, staff_id):
         if reward.reward_type not in loyalty.VOUCHER_TYPES or not reward.validity_days:
             raise IssuanceError('Mẫu chào mừng phải là voucher có số ngày hiệu lực')
     row.enabled, row.reward_id, row.starts_at, row.ends_at = enabled, reward_id, start, end
-    row.updated_by_staff, row.updated_at = staff_id, datetime.utcnow()
+    row.updated_by_staff, row.updated_at = staff_id, vn_now()
     db.session.flush()
     return row
 
@@ -183,7 +185,7 @@ def _welcome_skip(reason):
 
 def issue_welcome(customer, now=None):
     """Called only by successful pending -> active OTP CAS, with the customer lock held."""
-    now = now or datetime.utcnow()
+    now = now or vn_now()
     once = f'welcome:{customer.makh}'
     previous = LoyaltyRewardRedemption.query.filter_by(welcome_once_key=once).first()
     if previous:

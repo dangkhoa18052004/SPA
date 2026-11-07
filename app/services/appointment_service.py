@@ -3,6 +3,7 @@
 Appointment Service - Core Business Logic for Spa Appointment Management.
 Dùng chung cho Customer Booking, Admin Management, và AI Assistant.
 """
+from ..time_utils import vn_iso
 
 import re
 from datetime import datetime, date, time, timedelta
@@ -11,7 +12,7 @@ from flask import current_app
 from sqlalchemy import func, and_, or_
 
 from ..extensions import db
-from ..time_utils import vn_now
+from ..time_utils import vn_now, vn_naive
 from ..models import (
     LichHen,
     ChiTietLichHen,
@@ -104,7 +105,7 @@ def send_appointment_confirmation_email_async(customer_email, customer_name, app
     </table>
     <p style="margin-top: 20px;">Trân trọng,<br><strong>Bin Spa</strong></p>
     """
-    return enqueue(appointment, 'booking_confirmation', datetime.utcnow(), subject, html_content, 'confirmation')
+    return enqueue(appointment, 'booking_confirmation', vn_now(), subject, html_content, 'confirmation')
 
 
 # ==========================================
@@ -421,6 +422,7 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
                 except ValueError:
                     raise AppointmentValidationError("Định dạng ngày giờ không hợp lệ (cần YYYY-MM-DDTHH:MM)")
 
+    start_dt = vn_naive(start_dt)
     if start_dt < vn_now():
         raise AppointmentValidationError("Không thể đặt lịch trong quá khứ")
 
@@ -556,7 +558,7 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
         "message": "Đặt lịch thành công!",
         "appointment": {
             "malh": new_appointment.malh,
-            "ngaygio": new_appointment.ngaygio.isoformat(),
+            "ngaygio": vn_iso(new_appointment.ngaygio),
             "trangthai": new_appointment.trangthai,
             "trangthai_vi": AppointmentStatus.to_vietnamese(new_appointment.trangthai),
             "nhanvien": assigned_staff.hoten if assigned_staff else None,

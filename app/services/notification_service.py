@@ -1,4 +1,5 @@
 """Persisted care outbox. UTC scheduling; appointment times are Asia/Saigon."""
+from ..time_utils import vn_now
 import time as _time
 import signal
 import click
@@ -191,7 +192,7 @@ def sync_appointment_jobs(appointment, now=None):
     Idempotent  : unique_key dam bao khong tao trung.
     Khong fail neu khach khong co email (chi log).
     """
-    now = now or datetime.utcnow()
+    now = now or vn_now()
     if appointment.trangthai != AppointmentStatus.CONFIRMED:
         NotificationJob.query.filter(
             NotificationJob.malh == appointment.malh,
@@ -208,9 +209,9 @@ def sync_appointment_jobs(appointment, now=None):
     name = escape(appointment.khachhang.hoten or 'Quy khach')
 
     if appointment.trangthai == AppointmentStatus.CONFIRMED:
-        start_utc = appointment.ngaygio - timedelta(hours=7)
+        start_vn = appointment.ngaygio
         for hours, suffix in [(24, 'reminder24'), (2, 'reminder2')]:
-            at = start_utc - timedelta(hours=hours)
+            at = start_vn - timedelta(hours=hours)
             if at > now:
                 enqueue(appointment, f'appointment_reminder_{hours}h', at,
                     f'Bin Spa - Nhắc lịch hẹn #{appointment.malh}',
@@ -264,7 +265,7 @@ def enqueue_no_show_cancelled(appointment, released_sessions=0, grace_minutes=30
         '<p style="color:#666;font-size:13px;">Nếu bạn đã đến spa nhưng vẫn nhận email này, vui lòng liên hệ '
         'Bin Spa để được hỗ trợ.<br>Trân trọng,<br><strong>Đội ngũ Bin Spa</strong></p>'
     )
-    return enqueue(appointment, NO_SHOW_JOB, now or datetime.utcnow(),
+    return enqueue(appointment, NO_SHOW_JOB, now or vn_now(),
                    f'Bin Spa - Lịch hẹn #{appointment.malh} đã bị hủy', body, 'noshow')
 
 
@@ -278,7 +279,7 @@ def process_jobs(batch_size=50, now=None, appointment_id=None):
     Idempotent: atomic claim bang UPDATE truoc khi gui.
     Retry toi da max_attempts lan; backoff 5*attempts phut.
     """
-    now = now or datetime.utcnow()
+    now = now or vn_now()
     stale = now - timedelta(minutes=10)
     eligible = or_(
         and_(NotificationJob.status == 'pending', NotificationJob.scheduled_at <= now),
@@ -323,7 +324,7 @@ def process_jobs(batch_size=50, now=None, appointment_id=None):
                 AppointmentStatus.IN_PROGRESS, AppointmentStatus.COMPLETED)
         else:
             valid = apt.trangthai == AppointmentStatus.COMPLETED
-        if not valid or (job.type.startswith('appointment_reminder') and apt.ngaygio - timedelta(hours=7) <= now):
+        if not valid or (job.type.startswith('appointment_reminder') and apt.ngaygio <= now):
             job.status = 'cancelled'
             result['cancelled'] += 1
             db.session.commit()
@@ -386,7 +387,7 @@ def register_commands(app):
     def retry_failed_notifications(hours, job_types, yes):
         """Đưa email lỗi (vd. do RESEND_API_KEY hỏng) trở lại hàng đợi sau khi đã sửa cấu hình.
         Worker gửi lại với cùng idempotency key nên Resend không gửi trùng thư đã nhận."""
-        since = datetime.utcnow() - timedelta(hours=hours)
+        since = vn_now() - timedelta(hours=hours)
         query = NotificationJob.query.filter(NotificationJob.status == 'failed', NotificationJob.created_at >= since)
         if job_types:
             query = query.filter(NotificationJob.type.in_(job_types))
@@ -396,7 +397,7 @@ def register_commands(app):
         if not yes:
             click.echo(f'{len(jobs)} job loi. Them --yes de gui lai.')
             return
-        now = datetime.utcnow()
+        now = vn_now()
         for job in jobs:
             job.status, job.attempts, job.first_attempt_at = 'pending', 0, None
             job.scheduled_at, job.last_error, job.processing_at = now, None, None

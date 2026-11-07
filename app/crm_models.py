@@ -1,4 +1,5 @@
 """Additive CRM consent and recommendation measurements; no payment data is copied."""
+from .time_utils import vn_now
 from datetime import datetime
 from .extensions import db
 
@@ -11,7 +12,7 @@ class CustomerPreference(db.Model):
     review_requests = db.Column(db.Boolean, nullable=False, default=False)
     personalization = db.Column(db.Boolean, nullable=False, default=True)
     version = db.Column(db.Integer, nullable=False, default=1)
-    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=vn_now)
 
 
 class CustomerPreferenceAudit(db.Model):
@@ -20,7 +21,7 @@ class CustomerPreferenceAudit(db.Model):
     makh = db.Column(db.Integer, db.ForeignKey('khachhang.makh'), nullable=False, index=True)
     version = db.Column(db.Integer, nullable=False)
     settings = db.Column(db.JSON, nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     __table_args__ = (db.UniqueConstraint('makh', 'version', name='uq_customer_preference_version'),)
 
 
@@ -34,7 +35,7 @@ class RecommendationImpression(db.Model):
     position = db.Column(db.Integer, nullable=False)
     strategy = db.Column(db.String(20), nullable=False)
     dedupe_key = db.Column(db.String(150), nullable=False, unique=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     clicked_at = db.Column(db.DateTime)
     __table_args__ = (
         db.CheckConstraint('(madv IS NOT NULL AND magoi IS NULL) OR (madv IS NULL AND magoi IS NOT NULL)', name='ck_impression_target'),
@@ -49,4 +50,4 @@ class RecommendationTiming(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     placement = db.Column(db.String(20), nullable=False)
     duration_ms = db.Column(db.Float, nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now, index=True)

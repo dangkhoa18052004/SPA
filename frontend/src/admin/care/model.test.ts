@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { canFulfill, reconcileMessage, rewardPayload, richMessage, safeImage } from './model';
+import { canFulfill, reconcileMessage, rewardPayload, richMessage, safeImage, utcDate } from './model';
 import type { ChatMessage, Redemption } from './model';
 describe('care parity', () => {
+  it('uses VN wall times and preserves the instant of explicit offsets', () => {
+    const instant = Date.parse('2026-10-20T00:00:00Z');
+    const gift = { reward: { reward_type: 'physical_gift' }, status: 'available', expires_at: '2026-10-20T07:00:00' } as Redemption;
+    expect(canFulfill(gift, instant)).toBe(false);
+    expect(canFulfill({ ...gift, expires_at: '2026-10-20T07:00:01' }, instant)).toBe(true);
+    expect(utcDate('2026-10-20T00:00:00Z')).toBe(utcDate('2026-10-20T07:00:00+07:00'));
+    expect(utcDate('2026-10-20T00:00:00Z')).toContain('07:00');
+  });
   it('blocks expired physical gifts without treating vouchers as gifts',()=>{
     const now=Date.parse('2026-10-20T00:00:00Z');
     const gift={reward:{reward_type:'physical_gift'},status:'available',expires_at:'2026-10-20T00:00:00Z'} as Redemption;

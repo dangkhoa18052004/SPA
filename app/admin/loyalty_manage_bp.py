@@ -1,3 +1,4 @@
+from ..time_utils import vn_now
 from datetime import datetime
 from flask import Blueprint, jsonify, request, g, render_template
 from sqlalchemy import func, or_
@@ -153,7 +154,7 @@ def desk_redemption(row, now=None):
 @roles_required(*GIFT_DESK_ROLES)
 def redemptions():
     manager()
-    now = datetime.utcnow()
+    now = vn_now()
     query = service.filter_redemptions(desk_query(), choice_arg('status', service.REDEMPTION_GROUPS) or 'all',
         choice_arg('reward_type', service.REWARD_FILTERS), now=now)
     if request.args.get('makh'):
@@ -181,7 +182,7 @@ def fulfill(redemption_id):
 @roles_required('admin', 'manager', 'letan', 'staff')
 def payment_vouchers(makh):
     manager()
-    now = datetime.utcnow()
+    now = vn_now()
     usable_for = choice_arg('usable_for', service.TARGET_KINDS)
     query = service.filter_redemptions(LoyaltyRewardRedemption.query.filter_by(makh=makh), 'usable', now=now, usable_for=usable_for)
     return jsonify(success=True, **paginate(query.order_by(LoyaltyRewardRedemption.id), lambda row: service.serialize_redemption(row, now)))

@@ -1,3 +1,4 @@
+from app.time_utils import vn_now
 from datetime import datetime, date, time, timedelta
 import pytest
 from app.extensions import db
@@ -252,8 +253,8 @@ def test_cancel_appointment_more_than_4_hours_succeeds(app, client, customer_aut
 # =========================================================================
 def test_cancel_appointment_until_start_time(app, client, customer_auth_headers, seed_data):
     """Test 8: Hủy 2 giờ trước giờ hẹn thành công; lịch đã quá giờ hẹn bị từ chối (400)."""
-    close_dt = datetime.utcnow() + timedelta(hours=9)  # giờ Việt Nam + 2 giờ
-    past_dt = datetime.utcnow() + timedelta(hours=7) - timedelta(minutes=5)
+    close_dt = vn_now() + timedelta(hours=9)  # giờ Việt Nam + 2 giờ
+    past_dt = vn_now() - timedelta(minutes=5)
     malhs = []
     with app.app_context():
         for dt in (close_dt, past_dt):

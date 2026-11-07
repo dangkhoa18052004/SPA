@@ -1,3 +1,4 @@
+from app.time_utils import vn_now
 from datetime import datetime, timedelta, time
 from decimal import Decimal
 from concurrent.futures import ThreadPoolExecutor
@@ -215,9 +216,9 @@ def test_mixed_booking_only_uncovered_service_is_invoiced(app,client,customer_au
 
 @pytest.mark.parametrize('hours,expected',[(30,2),(5,1),(1,0)])
 def test_notification_scheduling_idempotency(app,package_data,hours,expected):
-    now=datetime.utcnow()
+    now=vn_now()
     with app.app_context():
-        apt=LichHen(makh=package_data['customer'],ngaygio=now+timedelta(hours=7+hours),trangthai='confirmed')
+        apt=LichHen(makh=package_data['customer'],ngaygio=now+timedelta(hours=hours),trangthai='confirmed')
         db.session.add(apt);db.session.flush()
         notifications.sync_appointment_jobs(apt,now);db.session.flush()
         notifications.sync_appointment_jobs(apt,now);db.session.commit()
@@ -225,11 +226,11 @@ def test_notification_scheduling_idempotency(app,package_data,hours,expected):
 
 
 def test_worker_due_success_no_duplicate_and_failure_max(app,package_data,monkeypatch):
-    now=datetime.utcnow()
+    now=vn_now()
     sent=[]
     monkeypatch.setattr(email_service,'send_email',lambda *a,**kw: sent.append(kw['idempotency_key']) or True)
     with app.app_context():
-        apt=LichHen(makh=package_data['customer'],ngaygio=now+timedelta(days=3,hours=7),trangthai='confirmed')
+        apt=LichHen(makh=package_data['customer'],ngaygio=now+timedelta(days=3),trangthai='confirmed')
         db.session.add(apt);db.session.flush();notifications.sync_appointment_jobs(apt,now);db.session.commit()
         assert notifications.process_jobs(now=now)['sent']==0
         job=NotificationJob.query.first();job.scheduled_at=now;db.session.commit()
@@ -246,11 +247,11 @@ def test_worker_due_success_no_duplicate_and_failure_max(app,package_data,monkey
 
 
 def test_stale_worker_retry_uses_same_payload_and_key(app,package_data,monkeypatch):
-    now=datetime.utcnow()
+    now=vn_now()
     calls=[]
     monkeypatch.setattr(email_service,'send_email',lambda *a,**kw:calls.append((a,kw)) or True)
     with app.app_context():
-        apt=LichHen(makh=package_data['customer'],ngaygio=now+timedelta(days=3,hours=7),trangthai='confirmed')
+        apt=LichHen(makh=package_data['customer'],ngaygio=now+timedelta(days=3),trangthai='confirmed')
         db.session.add(apt);db.session.flush();notifications.sync_appointment_jobs(apt,now);db.session.commit()
         job=NotificationJob.query.first();job.status='processing';job.processing_at=now-timedelta(minutes=20)
         job.first_attempt_at=now-timedelta(minutes=20);job.attempts=1;db.session.commit()
@@ -365,12 +366,12 @@ def test_migration_additive_preserves_existing_service(app,phase4_temp_dir):
 
 def test_parallel_workers_claim_job_once(app,package_data,monkeypatch,phase4_temp_dir):
     from app import create_app
-    now=datetime.utcnow()
+    now=vn_now()
     sent=[]
     monkeypatch.setattr(email_service,'send_email',lambda *a,**kw:sent.append(kw['idempotency_key']) or True)
     target=create_engine(f'sqlite:///{phase4_temp_dir / "workers.sqlite"}')
     with app.app_context():
-        apt=LichHen(makh=package_data['customer'],ngaygio=now+timedelta(days=3,hours=7),trangthai='confirmed')
+        apt=LichHen(makh=package_data['customer'],ngaygio=now+timedelta(days=3),trangthai='confirmed')
         db.session.add(apt);db.session.flush();notifications.sync_appointment_jobs(apt,now);db.session.flush()
         NotificationJob.query.first().scheduled_at=now;db.session.commit()
         db.metadata.create_all(target)

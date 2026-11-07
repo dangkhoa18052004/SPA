@@ -2,7 +2,7 @@
     'use strict';
     const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const stars=n=>'★'.repeat(Number(n))+'☆'.repeat(5-Number(n));
-    const date=value=>value?new Date(value.endsWith('Z')?value:value+'Z').toLocaleString('vi-VN'):'';
+    const date=value=>value?new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value)?value:value+'+07:00').toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }):'';
     let mine=[], adminPage=1, publicPage=1, myVersion=0, publicVersion=0;
     async function api(url,method='GET',body,admin=false){
         const headers=admin?window.getAuthHeaders(Boolean(body)):{'Content-Type':'application/json'};
@@ -74,7 +74,7 @@
         const services=context.services||existing?.service_items||[];
         const el=dialog(existing?'Sửa đánh giá':'Đánh giá dịch vụ',`<form><p class="review-appointment">Lịch hẹn #${context.malh||existing?.malh}</p>${!existing&&services.length>1?`<fieldset class="review-service-picker"><legend>Chọn dịch vụ đã sử dụng muốn đánh giá</legend>${services.map(s=>`<label><input type="checkbox" name="service" value="${s.madv}">${esc(s.tendv)}</label>`).join('')}</fieldset>`:`<p>${esc(services.map(s=>s.tendv).join(', '))}</p>`}<div data-rating-picker></div><label>Nhận xét <span class="review-muted">Không bắt buộc · tối đa 5.000 ký tự</span><textarea name="comment" rows="4" maxlength="5000" aria-describedby="reviewCommentCount" placeholder="Chia sẻ trải nghiệm của bạn tại spa">${esc(existing?.comment||'')}</textarea></label><output class="review-muted" id="reviewCommentCount"></output><button class="btn btn-primary" type="submit">${existing?'Lưu thay đổi':'Gửi đánh giá'}</button><p data-error class="review-error" role="alert"></p></form>`);
         const form=el.querySelector('form');
-        const counter=()=>{form.querySelector('#reviewCommentCount').textContent=`${form.elements.comment.value.length.toLocaleString('vi-VN')}/5.000 ký tự`;};
+        const counter=()=>{form.querySelector('#reviewCommentCount').textContent=`${form.elements.comment.value.length.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}/5.000 ký tự`;};
         form.elements.comment.addEventListener('input',counter);counter();
         const initialRating=Number(existing?.rating||5);
         form.querySelector('[data-rating-picker]').outerHTML=`<fieldset class="review-rating"><legend>Mức độ hài lòng</legend><div class="review-rating-options">${[1,2,3,4,5].map(n=>`<label class="review-rating-option"><input type="radio" name="rating" value="${n}" ${initialRating===n?'checked':''} required aria-label="${n} sao"><span aria-hidden="true">★</span></label>`).join('')}</div><output class="review-rating-value" aria-live="polite"></output></fieldset>`;

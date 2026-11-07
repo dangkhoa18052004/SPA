@@ -1,4 +1,5 @@
 """Percentage vouchers: migration, validation, Decimal calculation, terms, payment flow and finalization."""
+from app.time_utils import vn_now
 import json
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -165,7 +166,7 @@ def test_percent_reuses_minimum_spend_apply_to_and_expiry(app, client, customer_
     assert package_only.status_code == 400 and package_only.json['msg'] == 'Voucher này chỉ dùng cho giao dịch mua gói'
     expired = percent_voucher(validity_days=1)
     with app.app_context():
-        db.session.get(LoyaltyRewardRedemption, expired).expires_at = datetime.utcnow() - timedelta(minutes=1)
+        db.session.get(LoyaltyRewardRedemption, expired).expires_at = vn_now() - timedelta(minutes=1)
         db.session.commit()
     result = apply(client, customer_auth_headers, create_invoice(500000), expired)
     assert result.status_code == 400 and result.json['msg'] == 'Voucher đã hết hạn'

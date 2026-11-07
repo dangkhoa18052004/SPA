@@ -12,7 +12,6 @@ from decimal import Decimal
 from sqlalchemy import func, and_, or_, extract
 
 from ..extensions import db
-from ..time_utils import to_vietnam, vn_to_utc_naive
 from .package_service import local_now
 from ..models import (
     ThanhToan,
@@ -59,18 +58,17 @@ def _parse_date_range(from_date, to_date, default_days=30):
 
 
 def _service_payments(start_dt, end_dt):
-    # ThanhToan is legacy naive UTC; package paid_at is Vietnam wall time.
-    # Filter in the stored clock, then group/display in Vietnam, including 00:00.
+    # New service and package payments use the same Vietnam wall-time contract.
     rows = (
         db.session.query(ThanhToan.ngaythanhtoan, ThanhToan.sotien)
         .filter(
-            ThanhToan.ngaythanhtoan >= vn_to_utc_naive(start_dt),
-            ThanhToan.ngaythanhtoan <= vn_to_utc_naive(end_dt),
+            ThanhToan.ngaythanhtoan >= start_dt,
+            ThanhToan.ngaythanhtoan <= end_dt,
             ThanhToan.sotien > 0,
         )
         .all()
     )
-    return [(to_vietnam(paid_at).replace(tzinfo=None), amount) for paid_at, amount in rows]
+    return rows
 
 
 def _package_payments(start_dt, end_dt):

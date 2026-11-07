@@ -1,3 +1,4 @@
+from app.time_utils import vn_now
 from decimal import Decimal
 import pytest
 from sqlalchemy import func
@@ -141,7 +142,7 @@ def test_expired_voucher_release_other_target_and_reservation_snapshot(app,creat
         with pytest.raises(loyalty.LoyaltyError):loyalty.apply_reward(b,voucher.id)
         loyalty.release_reward(a)
         assert a.reward_discount==0 and voucher.status=='available'
-        voucher.expires_at=datetime.utcnow()-timedelta(seconds=1)
+        voucher.expires_at=vn_now()-timedelta(seconds=1)
         with pytest.raises(loyalty.LoyaltyError):loyalty.apply_reward(a,voucher.id)
         loyalty.reserve_points(a,100)
         loyalty.update_config(dict(point_value=2000,redeem_on_service_invoice=False))

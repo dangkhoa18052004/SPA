@@ -1,4 +1,6 @@
 """Opt-in, staff CRM and aggregated recommendation baseline."""
+from ..time_utils import vn_iso
+from ..time_utils import vn_now
 from datetime import datetime, timedelta
 from flask import Blueprint, request, jsonify, g, current_app, abort
 from sqlalchemy.exc import IntegrityError
@@ -18,7 +20,7 @@ crm_bp = Blueprint('crm', __name__)
 def prune_metrics(days, dry_run):
     """Remove aged recommendation telemetry, never appointment/payment records."""
     from ..models import RecommendationImpression, RecommendationTiming, CustomerBehavior
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = vn_now() - timedelta(days=days)
     queries = [RecommendationImpression.query.filter(RecommendationImpression.created_at < cutoff),
         RecommendationTiming.query.filter(RecommendationTiming.created_at < cutoff),
         CustomerBehavior.query.filter(CustomerBehavior.source == 'frontend', CustomerBehavior.created_at < cutoff)]
@@ -110,7 +112,7 @@ def customer_history(customer_id):
     return jsonify(customer=dict(id=customer.makh, name=customer.hoten, phone=customer.sdt, email=customer.email),
         preferences=crm.preferences(customer_id), items=[employee_appointment_data(a) for a in appointments],
         page=page, per_page=size, total=query.count(), notifications=[dict(id=j.id, type=j.type, status=j.status,
-            scheduled_at=j.scheduled_at.isoformat() + 'Z', sent_at=j.sent_at.isoformat() + 'Z' if j.sent_at else None,
+            scheduled_at=vn_iso(j.scheduled_at), sent_at=vn_iso(j.sent_at) if j.sent_at else None,
             attempts=j.attempts) for j in jobs])
 
 
@@ -142,6 +144,6 @@ def baseline():
             raise ValueError()
     except ValueError:
         raise crm.CRMError('Chọn khoảng ngày hợp lệ, tối đa 90 ngày')
-    start = datetime.combine(start_day, datetime.min.time()) - timedelta(hours=7)
-    end = datetime.combine(end_day + timedelta(days=1), datetime.min.time()) - timedelta(hours=7)
+    start = datetime.combine(start_day, datetime.min.time())
+    end = datetime.combine(end_day + timedelta(days=1), datetime.min.time())
     return jsonify(**metrics.baseline(start, end), from_date=start_day.isoformat(), to_date=end_day.isoformat())

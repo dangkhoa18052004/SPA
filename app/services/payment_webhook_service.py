@@ -1,3 +1,4 @@
+from ..time_utils import vn_now
 import hashlib
 import json
 from datetime import datetime
@@ -59,7 +60,7 @@ def begin_event(provider, external_transaction_id, payload):
 def finish_event(event, status, invoice_id=None):
     event.status = status
     event.mahd = invoice_id
-    event.processed_at = datetime.utcnow()
+    event.processed_at = vn_now()
 
 
 def duplicate_response(event):

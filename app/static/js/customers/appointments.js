@@ -371,7 +371,7 @@ function escapeText(value) {
 }
 
 function formatViDate(iso) {
-    return new Date(`${iso}T00:00:00`).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    return new Date(`${iso}T00:00:00+07:00`).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', weekday: 'short', day: '2-digit', month: '2-digit' });
 }
 
 async function loadTimeSlots() {
@@ -712,7 +712,7 @@ function updateSummary() {
             summaryDateTime.innerHTML = '<p class="empty-text">Chưa chọn thời gian</p>';
         } else {
             const dateObj = new Date(date);
-            const dateStr = dateObj.toLocaleDateString('vi-VN', {
+            const dateStr = dateObj.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
                 weekday: 'long',
                 year: 'numeric',
                 month: 'long',

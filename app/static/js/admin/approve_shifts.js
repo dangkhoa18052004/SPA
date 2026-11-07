@@ -92,7 +92,7 @@ async function handleRegistration(regId, action) {
 // ====== HELPERS (Copy từ các file JS khác) ======
 function formatDateDisplay(dateStr) {
     const date = new Date(dateStr);
-    return date.toLocaleDateString('vi-VN', {
+    return date.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',

@@ -1,4 +1,6 @@
 """Admin-only drafts from Gemini; only explicit approval replaces the persistent map."""
+from ..time_utils import vn_iso
+from ..time_utils import vn_now
 from datetime import datetime
 import json
 import re
@@ -54,7 +56,7 @@ def current():
     latest = rows[0] if rows else None
     return dict(schema_ready=schema_ready, source='database' if rows else ('env' if any(mapping.values()) else 'empty'),
                 map={t: sorted(set(mapping.get(t, []))) for t in skin.TYPE_LABELS},
-                approved_at=latest.approved_at.isoformat() + 'Z' if latest else None,
+                approved_at=vn_iso(latest.approved_at) if latest else None,
                 approved_by_name=latest.approver.hoten if latest and latest.approver else None)
 
 
@@ -143,7 +145,7 @@ def save(mapping, manv):
     existing = {s.madv for s in DichVu.query.filter(DichVu.madv.in_(requested), DichVu.active.is_(True)).all()}
     if requested != existing:
         raise ValueError('Dịch vụ không tồn tại hoặc đã ngừng hoạt động.')
-    now = datetime.utcnow()
+    now = vn_now()
     try:
         SkinServiceMap.query.delete(synchronize_session=False)
         db.session.add_all([SkinServiceMap(type_code=t, madv=sid, approved_by=manv, approved_at=now)

@@ -423,15 +423,16 @@ function formatTime(timeStr) {
     const now = new Date();
     
     if (date.toDateString() === now.toDateString()) {
-        return date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        return date.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
     }
-    return date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+    return date.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' });
 }
 
 function formatDateTime(timeStr) {
     if (!timeStr) return '';
     const date = new Date(timeStr);
     return date.toLocaleString('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh',
         hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'
     });
 }

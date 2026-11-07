@@ -1,4 +1,5 @@
 """Small operational records; no customer payloads, credentials or GPS coordinates."""
+from .time_utils import vn_now
 from datetime import datetime
 from .extensions import db
 
@@ -20,7 +21,7 @@ class ReportExportAudit(db.Model):
     branch_ids = db.Column(db.JSON, nullable=False)
     business_scope = db.Column(db.String(30), nullable=False)
     request_id = db.Column(db.String(32), nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now, index=True)
 
 
 class WorkerHeartbeat(db.Model):
@@ -34,4 +35,4 @@ class AppointmentOutcome(db.Model):
     __tablename__ = 'appointment_outcome'
     malh = db.Column(db.Integer, db.ForeignKey('lichhen.malh'), primary_key=True)
     outcome = db.Column(db.String(20), nullable=False)
-    recorded_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    recorded_at = db.Column(db.DateTime, nullable=False, default=vn_now)

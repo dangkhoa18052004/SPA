@@ -1,3 +1,4 @@
+from .time_utils import vn_now
 from .extensions import db
 from datetime import datetime
 from sqlalchemy import UniqueConstraint
@@ -21,7 +22,7 @@ class KhachHang(db.Model):
     taikhoan = db.Column(db.String(50), unique=True, nullable=False)
     matkhau = db.Column(db.String(255), nullable=False)    # lưu hash
     anhdaidien = db.Column(db.String(255))
-    ngaytao = db.Column(db.DateTime, default=datetime.utcnow)
+    ngaytao = db.Column(db.DateTime, default=vn_now)
     trangthai = db.Column(db.String(20), default='pending')
     resettoken = db.Column(db.String(255), nullable=True)
     resettokenexpire = db.Column(db.DateTime, nullable=True)
@@ -40,7 +41,7 @@ class NhanVien(db.Model):
     matkhau = db.Column(db.String(255), nullable=False)    # lưu hash   
     anhnhanvien = db.Column(db.String(255))
     macv = db.Column(db.Integer, db.ForeignKey('chucvu.macv'), nullable=False)
-    ngaytao = db.Column(db.DateTime, default=datetime.utcnow)       
+    ngaytao = db.Column(db.DateTime, default=vn_now)
     role = db.Column(db.String(50), nullable=False, default='staff')
     trangthai = db.Column(db.Boolean, default=True) 
         # Quan hệ ngược với ChucVu
@@ -89,7 +90,7 @@ class CustomerBehavior(db.Model):
     madv = db.Column(db.Integer, db.ForeignKey('dichvu.madv'), nullable=True)
     magoi = db.Column(db.Integer, db.ForeignKey('goidichvu.magoi'), nullable=True)
     action = db.Column(db.String(30), nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     source = db.Column(db.String(20), nullable=False, default='frontend')
     # A unique time bucket for browsing, or a business reference for backend events.
     dedupe_key = db.Column(db.String(160), nullable=False, unique=True)
@@ -187,7 +188,7 @@ class HoaDon(db.Model):
     __tablename__ = 'hoadon'
     __table_args__ = (db.Index('ix_hoadon_customer_date', 'makh', 'ngaylap'),)
     mahd = db.Column(db.Integer, primary_key=True)
-    ngaylap = db.Column(db.DateTime, default=datetime.utcnow)
+    ngaylap = db.Column(db.DateTime, default=vn_now)
     tongtien = db.Column(db.Numeric(12, 2), nullable=False)
     reward_discount = db.Column(db.Numeric(12, 2), nullable=False, default=0, server_default='0')
     loyalty_discount = db.Column(db.Numeric(12, 2), nullable=False, default=0, server_default='0')
@@ -217,7 +218,7 @@ class ChiTietHoaDon(db.Model):
 class Hoithoai(db.Model):
     __tablename__ = 'hoithoai'
     maht = db.Column(db.Integer, primary_key=True)
-    ngaybatdau = db.Column(db.DateTime, default=datetime.utcnow)
+    ngaybatdau = db.Column(db.DateTime, default=vn_now)
     makh = db.Column(db.Integer, db.ForeignKey('khachhang.makh'), nullable=True)
     manv = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=True)
     khachhang = db.relationship('KhachHang', backref='hoithoai', lazy=True)
@@ -235,7 +236,7 @@ class TinNhan(db.Model):
     __tablename__ = 'tinnhan'
     matn = db.Column(db.Integer, primary_key=True) 
     noidung = db.Column(db.Text, nullable=False)
-    thoigiangui = db.Column(db.DateTime, default=datetime.utcnow)
+    thoigiangui = db.Column(db.DateTime, default=vn_now)
     maht = db.Column(db.Integer, db.ForeignKey('hoithoai.maht'), nullable=False)
     nguoigui_makh = db.Column(db.Integer, db.ForeignKey('khachhang.makh'), nullable=True)
     nguoigui_manv = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=True)
@@ -266,7 +267,7 @@ class ThanhToan(db.Model):
     mahd = db.Column(db.Integer, db.ForeignKey('hoadon.mahd'), nullable=False)
     sotien = db.Column(db.Numeric(12, 2), nullable=False)
     phuongthuc = db.Column(db.String(50), default='Tiền mặt')
-    ngaythanhtoan = db.Column(db.DateTime, default=datetime.utcnow)
+    ngaythanhtoan = db.Column(db.DateTime, default=vn_now)
     ghichu = db.Column(db.Text)
     # Mối quan hệ với HoaDon
     hoadon = db.relationship('HoaDon', backref=db.backref('thanhtoan', lazy=True))
@@ -287,7 +288,7 @@ class PaymentWebhookEvent(db.Model):
     status = db.Column(db.String(32), nullable=False, default='processing')
     mahd = db.Column(db.Integer, db.ForeignKey('hoadon.mahd'), nullable=True)
     processed_at = db.Column(db.DateTime, nullable=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
 
     invoice = db.relationship('HoaDon')
 
@@ -349,7 +350,7 @@ class DangKyCaLam(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     manv = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=False)
     maca = db.Column(db.Integer, db.ForeignKey('calam.maca'), nullable=False)
-    ngaydangky = db.Column(db.DateTime, default=datetime.utcnow)
+    ngaydangky = db.Column(db.DateTime, default=vn_now)
     trangthai = db.Column(db.String(50), default='pending') # pending, approved, rejected
 
     nhanvien = db.relationship('NhanVien', backref='dangkyschicht')
@@ -364,7 +365,7 @@ class DanhGia(db.Model):
     manv = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=True, index=True)
     rating = db.Column(db.Integer, nullable=False)  # 1 đến 5 sao
     comment = db.Column(db.Text, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=vn_now, nullable=False)
 
     lichhen = db.relationship('LichHen', backref=db.backref('danhgia', uselist=False, cascade='all, delete-orphan'))
     khachhang = db.relationship('KhachHang', backref='danhgia_list')
@@ -387,7 +388,7 @@ class ReviewReply(db.Model):
     review_id = db.Column(db.Integer, db.ForeignKey('danhgia.madg'), nullable=False, unique=True)
     staff_id = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=False)
     content = db.Column(db.Text, nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     updated_at = db.Column(db.DateTime, nullable=True)
     staff = db.relationship('NhanVien')
 
@@ -406,8 +407,8 @@ class GoiDichVu(db.Model):
     # Dặn dò BỔ SUNG dành riêng cho khách đang dùng liệu trình/gói này.
     # Khác DichVu.post_care_instructions (dặn dò sau dịch vụ vừa thực hiện).
     post_care_instructions = db.Column(db.Text, nullable=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
+    updated_at = db.Column(db.DateTime, nullable=False, default=vn_now, onupdate=vn_now)
     items = db.relationship('GoiDichVuItem', cascade='all, delete-orphan', backref='package')
     __table_args__ = (db.CheckConstraint('giagoi > 0 AND (validity_months IS NULL OR validity_months > 0)', name='ck_package_values'),)
 
@@ -439,7 +440,7 @@ class GoiDichVuPurchase(db.Model):
     payment_method = db.Column(db.String(30), nullable=False)
     external_transaction_id = db.Column(db.String(150), nullable=True, unique=True)
     snapshot_json = db.Column(db.JSON, nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     paid_at = db.Column(db.DateTime)
     created_by_staff = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'))
     confirmed_by_staff = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'))
@@ -463,8 +464,8 @@ class TheLieuTrinh(db.Model):
     expires_at = db.Column(db.DateTime, nullable=True)
     status = db.Column(db.String(20), nullable=False, default='active')
     version = db.Column(db.Integer, nullable=False, default=0)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
+    updated_at = db.Column(db.DateTime, nullable=False, default=vn_now, onupdate=vn_now)
     purchase = db.relationship('GoiDichVuPurchase')
     customer = db.relationship('KhachHang')
     items = db.relationship('TheLieuTrinhItem', backref='treatment', cascade='all, delete-orphan')
@@ -485,7 +486,7 @@ class TheLieuTrinhItem(db.Model):
     gifted_by_staff = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=True)
     gift_note = db.Column(db.Text, nullable=True)
     gift_request_key = db.Column(db.String(64), nullable=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, server_default=db.func.now())
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now, server_default=db.func.now())
     gift_staff = db.relationship('NhanVien')
     service = db.relationship('DichVu')
     __table_args__ = (db.CheckConstraint('total_sessions > 0', name='ck_treatment_sessions'),
@@ -504,7 +505,7 @@ class LieuTrinhUsage(db.Model):
     reserved_at = db.Column(db.DateTime, nullable=False)
     consumed_at = db.Column(db.DateTime)
     released_at = db.Column(db.DateTime)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     item = db.relationship('TheLieuTrinhItem')
     __table_args__ = (db.UniqueConstraint('malh', 'madv', name='uq_usage_appointment_service'),
                       db.CheckConstraint("state IN ('reserved','consumed','released')", name='ck_usage_state'))
@@ -526,8 +527,8 @@ class NotificationJob(db.Model):
     unique_key = db.Column(db.String(200), nullable=False, unique=True)
     processing_at = db.Column(db.DateTime)
     first_attempt_at = db.Column(db.DateTime)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
+    updated_at = db.Column(db.DateTime, nullable=False, default=vn_now, onupdate=vn_now)
     __table_args__ = (db.CheckConstraint("status IN ('pending','processing','sent','failed','cancelled')", name='ck_job_status'),)
 
 
@@ -547,7 +548,7 @@ class CommissionEntry(db.Model):
     status = db.Column(db.String(20), nullable=False, default='active', server_default='active')
     earned_at = db.Column(db.DateTime, nullable=False, index=True)
     voided_at = db.Column(db.DateTime, nullable=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     staff = db.relationship('NhanVien')
     appointment = db.relationship('LichHen')
     __table_args__ = (
@@ -568,7 +569,7 @@ class AIBookingDraft(db.Model):
     note = db.Column(db.Text, nullable=True)
     status = db.Column(db.String(20), nullable=False, default='draft', server_default='draft')
     malh = db.Column(db.Integer, db.ForeignKey('lichhen.malh'), nullable=True, unique=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     expires_at = db.Column(db.DateTime, nullable=False)
     confirmed_at = db.Column(db.DateTime, nullable=True)
     __table_args__ = (db.CheckConstraint("status IN ('draft','confirmed','expired')", name='ck_ai_draft_status'),)

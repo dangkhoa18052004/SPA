@@ -1,4 +1,5 @@
 """Admin care rollout and chat parity, using the isolated fixture database only."""
+from app.time_utils import vn_now
 from datetime import datetime, timedelta
 import json
 import pytest
@@ -51,12 +52,12 @@ def test_chat_reads_marks_seen_sends_utc_and_keeps_assignment(app, client, conve
     messages = client.get(f'/api/chat/conversations/{conversation}/messages', headers=staff_auth_headers)
     assert messages.status_code == 200 and len(messages.json['messages']) == 1
     assert client.get('/api/chat/conversations', headers=staff_auth_headers).json['conversations'][0]['unread_count'] == 0
-    before = datetime.utcnow()
+    before = vn_now()
     sent = client.post(f'/api/chat/conversations/{conversation}/messages', headers=staff_auth_headers, json={'noidung': '  Spa xin chào  '})
     assert sent.status_code == 201
     with app.app_context():
         message = db.session.get(TinNhan, sent.json['matn'])
-        assert message.noidung == 'Spa xin chào' and before <= message.thoigiangui <= datetime.utcnow() + timedelta(seconds=1)
+        assert message.noidung == 'Spa xin chào' and before <= message.thoigiangui <= vn_now() + timedelta(seconds=1)
         assert message.nguoigui_manv == app.config['TEST_STAFF_ID']
 
 

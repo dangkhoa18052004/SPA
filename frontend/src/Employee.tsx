@@ -187,7 +187,7 @@ export function Income() {
       <h2>{vnd(line.net)}</h2><p className="muted">Trước thuế và bảo hiểm</p><Button onClick={() => setSelected(line)}>Xem phiếu lương</Button>
     </Card>)}</div><Pager data={resource.data} setPage={setPage} />
     <h2 className="section-title">Hoa hồng dịch vụ</h2><ResourceState {...commissions} empty={!commissions.data?.items.length} />
-    {commissions.data?.items.map(item => <div className="ledger-row" key={item.id}><div><b>{item.service_name}</b><p>{dateLabel(item.earned_at + '+07:00')} · {item.source_label} · {item.status === 'active' ? 'Đủ điều kiện' : 'Đã hủy hiệu lực'}</p></div><strong>{vnd(item.amount)}</strong></div>)}
+    {commissions.data?.items.map(item => <div className="ledger-row" key={item.id}><div><b>{item.service_name}</b><p>{dateLabel(item.earned_at)} · {item.source_label} · {item.status === 'active' ? 'Đủ điều kiện' : 'Đã hủy hiệu lực'}</p></div><strong>{vnd(item.amount)}</strong></div>)}
     <Pager data={commissions.data} setPage={setCommissionPage} />
     <Collapse className="section-title" items={[{ key: 'legacy', label: 'Lịch sử lương trước khi chuyển sang GPS', children: <>
       {legacy.data?.gps_payroll_enabled && legacy.data.cutover_date && <p>Từ {dateLabel(legacy.data.cutover_date + 'T00:00:00+07:00')}, lương hiện tại dùng công GPS đã duyệt. Các tháng dưới đây là lịch sử hệ thống cũ và không cộng vào lương GPS.</p>}

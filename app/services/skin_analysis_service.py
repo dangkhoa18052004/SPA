@@ -23,6 +23,8 @@ Nothing but reliable lesions is used for the highlights or for service recommend
 of its place in the AI's predictions; an invalid type, group or probability is shown as location only, never
 promoted.
 """
+from ..time_utils import vn_iso
+from ..time_utils import vn_now
 import io
 import math
 import os
@@ -240,7 +242,7 @@ def public_result(result):
 
 
 def serialize(row):
-    return dict(id=row.id, created_at=row.created_at.isoformat() + 'Z', has_image=bool(row.image_file),
+    return dict(id=row.id, created_at=vn_iso(row.created_at), has_image=bool(row.image_file),
                 image_url=f'/api/me/skin-analyses/{row.id}/image' if row.image_file else None,
                 **public_result(row.result))
 
@@ -271,7 +273,7 @@ def analyze(makh, data, consent):
                        confident_count=sum(1 for x in items if x['type'] and not x['low_confidence']),
                        type_counts=counts(items), result=result,
                        image_file=name, image_width=width, image_height=height, consent_version=CONSENT_VERSION,
-                       consent_at=datetime.utcnow())
+                       consent_at=vn_now())
     db.session.add(row)
     try:
         db.session.commit()
@@ -291,7 +293,7 @@ def owned(makh, analysis_id):
 
 def history(makh, limit=20):
     rows = SkinAnalysis.query.filter_by(makh=makh).order_by(SkinAnalysis.created_at.desc()).limit(limit).all()
-    return [dict(id=r.id, created_at=r.created_at.isoformat() + 'Z', status=r.status, lesion_count=r.lesion_count,
+    return [dict(id=r.id, created_at=vn_iso(r.created_at), status=r.status, lesion_count=r.lesion_count,
                  confident_count=r.confident_count, type_counts=r.type_counts) for r in rows]
 
 

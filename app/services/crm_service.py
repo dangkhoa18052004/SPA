@@ -1,4 +1,6 @@
 """Explicit customer preferences and operational customer groups from canonical bookings."""
+from ..time_utils import vn_iso
+from ..time_utils import vn_now
 from datetime import datetime, timedelta
 from flask import current_app
 from sqlalchemy import case, func, or_
@@ -23,7 +25,7 @@ class CRMError(ValueError):
 def preferences(customer_id):
     row = db.session.get(CustomerPreference, customer_id, populate_existing=True)
     return dict(**({k: getattr(row, k) for k in FIELDS} if row else DEFAULTS),
-                version=row.version if row else 0, updated_at=row.updated_at.isoformat() + 'Z' if row else None)
+                version=row.version if row else 0, updated_at=vn_iso(row.updated_at) if row else None)
 
 
 def personalization_allowed(customer_id):
@@ -55,7 +57,7 @@ def save_preferences(customer, data):
     before = preferences(customer.makh)
     if all(before[k] == data[k] for k in FIELDS) and row:
         return before
-    now = datetime.utcnow()
+    now = vn_now()
     if not row:
         row = CustomerPreference(makh=customer.makh, version=0)
         db.session.add(row)
@@ -87,7 +89,6 @@ def customer_rows(segment='', search='', page=1, per_page=20):
     if segment and segment not in SEGMENTS:
         raise CRMError('Nhóm khách không hợp lệ')
     now = local_now()
-    utc = datetime.utcnow()
     visits = db.session.query(LichHen.makh.label('makh'),
         func.max(case((LichHen.trangthai == 'completed', LichHen.ngaygio))).label('last_visit'),
         func.sum(case((LichHen.trangthai == 'completed', 1), else_=0)).label('visits'),
@@ -97,7 +98,7 @@ def customer_rows(segment='', search='', page=1, per_page=20):
         (visits.c.last_visit >= now - timedelta(days=30), 'returning'),
         (visits.c.last_visit >= now - timedelta(days=60), 'due'),
         (visits.c.last_visit.isnot(None), 'inactive'),
-        (KhachHang.ngaytao >= utc - timedelta(days=30), 'new'), else_='never')
+        (KhachHang.ngaytao >= now - timedelta(days=30), 'new'), else_='never')
     query = db.session.query(KhachHang, visits.c.last_visit, visits.c.visits, visits.c.next_visit, group.label('segment'))\
         .outerjoin(visits, visits.c.makh == KhachHang.makh).filter(KhachHang.trangthai == 'active')
     if search:

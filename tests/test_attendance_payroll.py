@@ -85,7 +85,9 @@ def test_server_time_ownership_and_idempotency(app, client, staff_auth_headers, 
     ops = operations
     response = punch(client, staff_auth_headers, ops, location_timestamp=(ops['clock']['now'] - timedelta(seconds=5)).isoformat())
     assert response.status_code == 200, response.json
-    assert response.json['server_at'] == ops['clock']['now'].isoformat()
+    returned = datetime.fromisoformat(response.json['server_at'])
+    assert returned == ops['clock']['now']  # Same instant, represented in VN.
+    assert returned.utcoffset() == timedelta(hours=7)
     request = payload(ops)
     request['location_timestamp'] = (ops['clock']['now'] - timedelta(seconds=5)).isoformat()
     ops['clock']['now'] += timedelta(minutes=2)

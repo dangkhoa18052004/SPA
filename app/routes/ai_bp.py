@@ -1,4 +1,5 @@
 """API trợ lý AI (giai đoạn 5). AI tùy chọn: thiếu GEMINI_API_KEY chỉ tắt các endpoint này."""
+from ..time_utils import vn_now
 from flask import Blueprint, jsonify, request, current_app, g, session, abort
 from flask_jwt_extended import verify_jwt_in_request
 
@@ -109,7 +110,7 @@ def chat_worker(interval, once):
                 if now - last_heartbeat >= 15:
                     heartbeat(name='ai_chat'); last_heartbeat = now
                 if current_app.config.get('AI_CHAT_JOBS_ENABLED') and now - last_cleanup >= 600:
-                    AIChatJob.query.filter(AIChatJob.expires_at < datetime.utcnow()).delete(synchronize_session=False)
+                    AIChatJob.query.filter(AIChatJob.expires_at < vn_now()).delete(synchronize_session=False)
                     db.session.commit(); last_cleanup = now
                 if not worked: time.sleep(interval)
             except Exception as error:
@@ -126,7 +127,7 @@ def chat_worker(interval, once):
 def prune_chat_jobs(dry_run):
     from datetime import datetime
     from ..models import AIChatJob
-    query = AIChatJob.query.filter(AIChatJob.expires_at < datetime.utcnow())
+    query = AIChatJob.query.filter(AIChatJob.expires_at < vn_now())
     count = query.count()
     if not dry_run: query.delete(synchronize_session=False); db.session.commit()
     click.echo(f'{"Dry run" if dry_run else "Removed"}: chat jobs={count}')

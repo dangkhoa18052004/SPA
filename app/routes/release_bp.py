@@ -1,4 +1,5 @@
 """BI and operations visibility. Health probes never contact mail, AI or banking providers."""
+from ..time_utils import vn_now
 import csv
 import io
 from pathlib import Path
@@ -99,7 +100,7 @@ def runtime_status():
 @click.option('--dry-run', is_flag=True)
 def prune_auth_limits(dry_run):
     from datetime import datetime, timedelta
-    query = AuthRateBucket.query.filter(AuthRateBucket.expires_at < datetime.utcnow() - timedelta(days=1))
+    query = AuthRateBucket.query.filter(AuthRateBucket.expires_at < vn_now() - timedelta(days=1))
     count = query.count()
     if not dry_run:
         query.delete(synchronize_session=False); db.session.commit()

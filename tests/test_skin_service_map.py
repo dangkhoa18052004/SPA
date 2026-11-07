@@ -262,7 +262,7 @@ def test_save_replaces_map_audits_and_empty_falls_back(app, client, catalog, adm
     response = client.put(API, json={'map': {'nodule': [b, b]}}, headers=admin_auth_headers)
     assert response.status_code == 200 and response.json['map']['papule'] == []
     assert response.json['map']['nodule'] == [b] and response.json['source'] == 'database'
-    assert response.json['approved_at'].endswith('Z') and response.json['approved_by_name'] == 'Admin Test'
+    assert response.json['approved_at'].endswith('+07:00') and response.json['approved_by_name'] == 'Admin Test'
     with app.app_context():
         assert SkinServiceMap.query.one().approved_by == app.config['TEST_ADMIN_ID']
     response = client.put(API, json={'map': {t: [] for t in TYPE_LABELS}}, headers=admin_auth_headers)

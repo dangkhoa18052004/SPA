@@ -1,3 +1,4 @@
+from ..time_utils import vn_iso, vn_now
 from flask_mail import Message
 import threading
 from flask import Blueprint, request, jsonify, current_app, g
@@ -220,7 +221,7 @@ def create_shifts():
             ngay_dt = datetime.strptime(info["ngay"], "%Y-%m-%d").date()
             start_time = datetime.strptime(info["giobatdau"], "%H:%M").time()
             end_time = datetime.strptime(info["gioketthuc"], "%H:%M").time()
-            today = date.today()
+            today = vn_now().date()
             start_datetime = datetime.combine(today, start_time)
             end_datetime = datetime.combine(today, end_time)
             if end_datetime <= start_datetime:
@@ -285,7 +286,7 @@ def update_shift(maca):
             shift.gioketthuc = datetime.strptime(end_time_str, "%H:%M").time()
         # 3. Tính toán lại số giờ
         if start_time_str or end_time_str:
-            today = date.today()
+            today = vn_now().date()
             start_dt = datetime.combine(today, shift.giobatdau)
             end_dt = datetime.combine(today, shift.gioketthuc)
             if end_dt <= start_dt:
@@ -338,7 +339,7 @@ def get_pending_registrations():
         result = []
         for reg in pending_regs:
             result.append({
-                "reg_id": reg.id, "ngaydangky": reg.ngaydangky.isoformat(),
+                "reg_id": reg.id, "ngaydangky": vn_iso(reg.ngaydangky),
                 "nhanvien": {"manv": reg.nhanvien.manv, "hoten": reg.nhanvien.hoten},
                 "calam": {"maca": reg.calam.maca, "ngay": reg.calam.ngay.isoformat(),
                           "giobatdau": reg.calam.giobatdau.strftime('%H:%M'),

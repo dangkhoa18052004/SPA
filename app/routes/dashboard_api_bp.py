@@ -1,3 +1,4 @@
+from ..time_utils import vn_iso
 from flask import Blueprint, jsonify, current_app, g
 from ..extensions import db
 from ..models import LichHen, HoaDon, NhanVien, KhachHang, CaLam, nhanvien_calam, AppointmentStatus
@@ -100,7 +101,7 @@ def get_today_appointments():
 
             result.append({
                 "malh": apt.malh,
-                "ngaygio": apt.ngaygio.isoformat(),
+                "ngaygio": vn_iso(apt.ngaygio),
                 "khachhang_hoten": apt.khachhang.hoten if apt.khachhang else "Khách vãng lai",
                 "dichvu_ten": dichvu_ten,
                 "nhanvien_hoten": apt.nhanvien.hoten if apt.nhanvien else "Chưa gán",
@@ -143,7 +144,7 @@ def get_my_schedule_today():
 
             result.append({
                 "malh": apt.malh,
-                "ngaygio": apt.ngaygio.isoformat(),
+                "ngaygio": vn_iso(apt.ngaygio),
                 "khachhang_hoten": apt.khachhang.hoten if apt.khachhang else "Khách vãng lai",
                 "dichvu_ten": dichvu_ten,
                 "trangthai": apt.trangthai,

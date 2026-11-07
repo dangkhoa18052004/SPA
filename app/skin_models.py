@@ -1,4 +1,5 @@
 """Customer skin analyses (acne): AI result per photo, stored only with the customer's explicit consent."""
+from .time_utils import vn_now
 from datetime import datetime
 from .extensions import db
 
@@ -14,7 +15,7 @@ class SkinServiceMap(db.Model):
     type_code = db.Column(db.String(30), nullable=False)
     madv = db.Column(db.Integer, db.ForeignKey('dichvu.madv', ondelete='CASCADE'), nullable=False, index=True)
     approved_by = db.Column(db.Integer, db.ForeignKey('nhanvien.manv', ondelete='SET NULL'))
-    approved_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    approved_at = db.Column(db.DateTime, nullable=False, default=vn_now)
     approver = db.relationship('NhanVien')
 
 
@@ -32,4 +33,4 @@ class SkinAnalysis(db.Model):
     image_height = db.Column(db.Integer)
     consent_version = db.Column(db.String(20), nullable=False)
     consent_at = db.Column(db.DateTime, nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)

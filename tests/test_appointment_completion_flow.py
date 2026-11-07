@@ -1,3 +1,4 @@
+from app.time_utils import vn_now
 from datetime import datetime, timedelta
 
 import pytest
@@ -153,7 +154,7 @@ def test_provider_failure_keeps_completed_and_retries_same_job(app, client, admi
     with app.app_context():
         job = NotificationJob.query.filter_by(malh=apt_id, type='post_care').one()
         assert 'Vui lòng nghỉ ngơi' in job.payload_json['body']
-        now = datetime.utcnow()
+        now = vn_now()
         assert notifications.process_jobs(now=now)['failed'] == 1
         db.session.refresh(job)
         assert job.attempts == 1 and job.status == 'pending'

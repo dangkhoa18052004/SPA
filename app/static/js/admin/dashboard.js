@@ -27,7 +27,7 @@ function formatCurrency(amount) {
 
 function formatTime(dateString) {
     const date = new Date(dateString);
-    return date.toLocaleTimeString('vi-VN', {
+    return date.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
         hour: '2-digit',
         minute: '2-digit'
     });
@@ -91,7 +91,7 @@ function getAuthHeaders(includeJson = true) {
 // ===================================
 
 document.addEventListener('DOMContentLoaded', function() {
-    document.getElementById('current-date').textContent = new Date().toLocaleDateString('vi-VN', {
+    document.getElementById('current-date').textContent = new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh',
         weekday: 'long',
         year: 'numeric',
         month: 'long',

@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 from threading import RLock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.time_utils import vn_now
 import conftest
 from flask import g, jsonify, request, session, redirect
 from flask_jwt_extended import create_access_token
@@ -52,7 +53,7 @@ def main():
     email_service.resend.api_key = None
     outbox = []
     def capture_email(to_email, subject, body, *a, **k):
-        outbox.append(dict(to=to_email, subject=subject, body=body, at=datetime.utcnow().isoformat()))
+        outbox.append(dict(to=to_email, subject=subject, body=body, at=vn_now().isoformat()))
         return True
     original_send = email_service.send_email
     for module in list(sys.modules.values()):
@@ -93,13 +94,13 @@ def main():
         for hour,makh,manv,madv in [(9,customer_id,staff_id,first.madv),(15,walk_in.makh,app.config['TEST_STAFF2_ID'],first.madv+1)]:
             visit=LichHen(ngaygio=datetime.combine(today,time(hour)),trangthai='confirmed',makh=makh,manv=manv,booking_source='admin')
             db.session.add(visit);db.session.flush();db.session.add(ChiTietLichHen(malh=visit.malh,madv=madv))
-        conv = Hoithoai(makh=customer_id, manv=staff_id, tin_nhan_cuoi_noi_dung='Xin tư vấn dịch vụ', tin_nhan_cuoi_thoi_gian=datetime.utcnow())
+        conv = Hoithoai(makh=customer_id, manv=staff_id, tin_nhan_cuoi_noi_dung='Xin tư vấn dịch vụ', tin_nhan_cuoi_thoi_gian=vn_now())
         db.session.add(conv); db.session.flush()
         db.session.add(TinNhan(maht=conv.maht, nguoigui_makh=customer_id, noidung='Xin tư vấn dịch vụ', da_doc=False))
         for index in range(2,18):
             customer=KhachHang(hoten=f'Khách chat {index:02d}',taikhoan=f'qa-chat-{index}',matkhau='unused-test-hash',trangthai='active')
             db.session.add(customer);db.session.flush()
-            thread=Hoithoai(makh=customer.makh,manv=staff_id if index<17 else app.config['TEST_STAFF2_ID'],tin_nhan_cuoi_noi_dung=f'Tin nhắn {index}',tin_nhan_cuoi_thoi_gian=datetime.utcnow()-timedelta(minutes=index))
+            thread=Hoithoai(makh=customer.makh,manv=staff_id if index<17 else app.config['TEST_STAFF2_ID'],tin_nhan_cuoi_noi_dung=f'Tin nhắn {index}',tin_nhan_cuoi_thoi_gian=vn_now()-timedelta(minutes=index))
             db.session.add(thread);db.session.flush()
             for n in range(100 if index==17 else 1):
                 db.session.add(TinNhan(maht=thread.maht,nguoigui_makh=customer.makh,noidung=f'Tin nhắn {index}-{n}',da_doc=False))
@@ -171,7 +172,7 @@ def main():
         if 'expire_codes' in d:
             # Expire a customer's pending OTP and password-reset codes (by email).
             for customer in KhachHang.query.filter_by(email=d['expire_codes']):
-                customer.otp_expire = customer.resettokenexpire = datetime.utcnow() - timedelta(minutes=1)
+                customer.otp_expire = customer.resettokenexpire = vn_now() - timedelta(minutes=1)
         if 'vietqr_paid' in d:
             purchase = db.session.get(GoiDichVuPurchase, d['vietqr_paid'])
             package_service.confirm_purchase(purchase.id, loyalty_service.payable(purchase),

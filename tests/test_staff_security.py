@@ -1,4 +1,5 @@
 """MFA is a prerequisite, never a substitute for current DB permissions."""
+from app.time_utils import vn_now, unix_seconds, vn_from_timestamp, vn_naive
 import base64
 from datetime import datetime, timedelta
 import json
@@ -22,7 +23,7 @@ def secured(app, monkeypatch):
 
 def otp(secret, clock):
     import calendar
-    return security.otp_at(secret, calendar.timegm(clock.utctimetuple()) // 30)
+    return security.otp_at(secret, int(unix_seconds(clock)) // 30)
 
 
 def enroll(client, headers, clock):
@@ -134,7 +135,7 @@ def test_logout_revokes_elevation_for_that_token(secured, client, admin_auth_hea
 @pytest.mark.parametrize('seconds,valid',[(3599,True),(3600,False),(3601,False)])
 def test_one_hour_elevation_boundaries(secured,client,admin_auth_headers,seconds,valid):
     enroll(client,admin_auth_headers,secured)
-    until=datetime.fromisoformat(client.get('/api/me/security',headers=admin_auth_headers).json['verified_until'].replace('Z',''))
+    until=vn_naive(datetime.fromisoformat(client.get('/api/me/security',headers=admin_auth_headers).json['verified_until'].replace('Z','')))
     assert (until-secured[0]).total_seconds()==3600
     secured[0]+=timedelta(seconds=seconds)
     status=client.get('/api/me/security',headers=admin_auth_headers).json
@@ -146,13 +147,13 @@ def test_one_hour_elevation_boundaries(secured,client,admin_auth_headers,seconds
 
 
 def test_elevation_never_outlives_a_short_jwt(secured,app,client):
-    secured[0]=datetime.utcnow().replace(microsecond=0)
+    secured[0]=vn_now().replace(microsecond=0)
     with app.app_context():
         token=create_access_token(identity=f'staff:{app.config["TEST_ADMIN_ID"]}',expires_delta=timedelta(minutes=20))
-        expires=datetime.utcfromtimestamp(decode_token(token)['exp'])
+        expires=vn_from_timestamp(decode_token(token)['exp'])
     headers={'Authorization':'Bearer '+token}
     enroll(client,headers,secured)
-    assert datetime.fromisoformat(client.get('/api/me/security',headers=headers).json['verified_until'].replace('Z',''))==expires
+    assert vn_naive(datetime.fromisoformat(client.get('/api/me/security',headers=headers).json['verified_until'].replace('Z','')))==expires
     secured[0]=expires-timedelta(seconds=1)
     assert client.get('/api/me/security',headers=headers).json['verified_until']
     secured[0]=expires

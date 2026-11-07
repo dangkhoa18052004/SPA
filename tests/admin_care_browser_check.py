@@ -8,6 +8,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from app.time_utils import vn_now
 sys.path.insert(0, str(ROOT / 'tests'))
 from flask_jwt_extended import create_access_token
 from app import create_app
@@ -47,7 +48,7 @@ with app.app_context():
     db.session.add(apt); db.session.flush(); db.session.add(ChiTietLichHen(malh=apt.malh, madv=service.madv))
     review = DanhGia(makh=customer.makh, manv=actors['staff'].manv, malh=apt.malh, rating=5, comment='Dịch vụ chu đáo <script>window.bad=1</script>')
     db.session.add(review); db.session.flush(); db.session.add(DanhGiaDichVu(madg=review.madg, madv=service.madv))
-    conv = Hoithoai(makh=customer.makh, manv=actors['staff'].manv, tin_nhan_cuoi_noi_dung='Xin tư vấn', tin_nhan_cuoi_thoi_gian=datetime.utcnow())
+    conv = Hoithoai(makh=customer.makh, manv=actors['staff'].manv, tin_nhan_cuoi_noi_dung='Xin tư vấn', tin_nhan_cuoi_thoi_gian=vn_now())
     db.session.add(conv); db.session.flush(); db.session.add(TinNhan(maht=conv.maht, nguoigui_makh=customer.makh, noidung='Xin tư vấn', da_doc=False))
     image = io.BytesIO(); Image.new('RGB', (8, 8), 'green').save(image, format='PNG')
     photo = 'data:image/png;base64,' + base64.b64encode(image.getvalue()).decode()

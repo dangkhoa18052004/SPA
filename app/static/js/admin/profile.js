@@ -265,8 +265,8 @@ async function loadMySchedule() {
 
             tbody.innerHTML = result.appointments.map(apt => {
                 const date = new Date(apt.ngaygio);
-                const timeStr = date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-                const dateStr = date.toLocaleDateString('vi-VN');
+                const timeStr = date.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
+                const dateStr = date.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
                 
                 return `
                     <tr>

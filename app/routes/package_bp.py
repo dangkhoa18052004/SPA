@@ -1,3 +1,4 @@
+from ..time_utils import vn_iso
 from flask import current_app, Blueprint, request, jsonify, g, render_template, abort
 
 from ..extensions import db
@@ -185,10 +186,10 @@ def serialize_purchase(purchase, context=None):
     result = dict(id=purchase.id, magoi=purchase.magoi, tengoi=purchase.snapshot_json['tengoi'],
         makh=purchase.makh, **loyalty.payment_summary(purchase, context['loyalty'] if context else None),
         amount=str(purchase.amount), status=purchase.status, payment_method=purchase.payment_method,
-        created_at=purchase.created_at.isoformat(), mathe=record_id)
+        created_at=vn_iso(purchase.created_at), mathe=record_id)
     result.update(payment_reference=f'PKG{purchase.id}', receipt_code=f'PG{purchase.id:06d}',
         customer_name=purchase.customer.hoten, phone=purchase.customer.sdt,
-        paid_at=purchase.paid_at.isoformat() if purchase.paid_at else None,
+        paid_at=vn_iso(purchase.paid_at) if purchase.paid_at else None,
         created_by_staff=purchase.created_by_staff, confirmed_by_staff=purchase.confirmed_by_staff,
         staff_name=(purchase.confirmer or purchase.creator).hoten if (purchase.confirmer or purchase.creator) else None,
         cash_received=str(purchase.cash_received) if purchase.cash_received is not None else None,

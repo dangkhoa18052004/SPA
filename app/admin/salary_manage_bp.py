@@ -1,3 +1,4 @@
+from ..time_utils import vn_now
 from ..services.staff_security_service import step_up_required
 from flask import Blueprint, request, jsonify, current_app, render_template, make_response
 from ..extensions import db
@@ -130,7 +131,7 @@ def get_all_salaries():
             # Lọc theo tháng (Giữ nguyên logic)
             month_year_str = request.args.get('month_year') 
             if not month_year_str:
-                now = datetime.now()
+                now = vn_now()
                 thang, nam = now.month, now.year
             else:
                 selected_month = datetime.strptime(month_year_str, '%Y-%m')
@@ -282,7 +283,7 @@ def export_salaries_pdf():
         else:
             # Lọc theo tháng (Giữ nguyên)
             if not month_year_str:
-                now = datetime.now()
+                now = vn_now()
                 thang, nam = now.month, now.year
             else:
                 selected_month = datetime.strptime(month_year_str, '%Y-%m')

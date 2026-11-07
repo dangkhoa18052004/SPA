@@ -108,7 +108,7 @@
     }
 
     function formatDate(iso) {
-        return new Date(iso).toLocaleString('vi-VN', { dateStyle: 'medium', timeStyle: 'short' });
+        return new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' });
     }
 
     function setBlob(url) {

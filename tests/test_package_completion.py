@@ -1,3 +1,4 @@
+from app.time_utils import vn_iso
 from io import BytesIO
 from datetime import datetime, timedelta, time
 from decimal import Decimal
@@ -101,7 +102,7 @@ def test_validity_snapshot_and_booking(app,client,catalog,customer_auth_headers,
         _,record,_=ps.confirm_purchase(purchase.id,1200000,method='cash');db.session.commit()
         record_id=record.mathe
         assert record.expires_at==(ps.add_months(record.activated_at,8) if months else None)
-        assert ps.serialize_treatment(record)['expires_at']==(record.expires_at.isoformat() if months else None)
+        assert ps.serialize_treatment(record)['expires_at']==(vn_iso(record.expires_at) if months else None)
     r=client.post('/api/appointments/create',headers=customer_auth_headers,json={'madv_list':[catalog['service']],'ngaygio':catalog['slot'].isoformat(),'package_usages':[{'mathe':record_id,'madv':catalog['service'],'quantity':1}]})
     assert r.status_code==201,r.json
     with app.app_context():assert LieuTrinhUsage.query.filter_by(mathe=record_id,state='reserved').count()==1

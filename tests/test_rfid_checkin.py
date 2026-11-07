@@ -1,4 +1,5 @@
 """RFID check-in (ESP32 + RC522): device auth, UID normalization, check-in rules, idempotency, card management."""
+from app.time_utils import vn_now
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from threading import Barrier
@@ -414,7 +415,7 @@ def test_expired_or_cancelled_enrollment_does_not_assign(rfid_app, client, letan
 
     client.post(f'/api/admin/customers/{makh}/rfid-cards/enroll', json={}, headers=letan_headers)
     with rfid_app.app_context():
-        RFIDEnrollment.query.filter_by(status='pending').update({RFIDEnrollment.expires_at: datetime.utcnow() - timedelta(seconds=1)})
+        RFIDEnrollment.query.filter_by(status='pending').update({RFIDEnrollment.expires_at: rfid_service.vn_now() - timedelta(seconds=1)})
         db.session.commit()
     assert scan(client).get_json()['status'] == 'card_not_registered'
 

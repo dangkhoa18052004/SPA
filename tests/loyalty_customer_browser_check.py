@@ -17,6 +17,7 @@ from flask_jwt_extended import create_access_token
 from werkzeug.serving import make_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.time_utils import vn_now
 import conftest
 from billing_browser_check import Browser, free_port
 from app.extensions import db
@@ -36,7 +37,7 @@ def main():
         gift = loyalty.save_reward(dict(name='Khăn tắm Bin Spa', reward_type='physical_gift', points_cost=100, reward_value=0, stock=2))
         loyalty.save_reward(dict(name='Liệu trình VIP', reward_type='voucher_amount', points_cost=5000, reward_value=900000))
         old = loyalty.redeem_reward(customer, voucher.id, 'old-voucher')
-        old.expires_at = datetime.utcnow() - timedelta(days=1)
+        old.expires_at = vn_now() - timedelta(days=1)
         invoice = HoaDon(makh=customer, manv=staff, tongtien=500000); db.session.add(invoice); db.session.flush()
         # 100 points held by a pending invoice: customers must see 700 available, never 800 or "đang giữ".
         loyalty.reserve_points(invoice, 100)

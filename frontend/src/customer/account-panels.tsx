@@ -84,7 +84,7 @@ function useMobile() {
   return mobile;
 }
 const appointmentLabels: Record<string,string>={pending:'Chờ xác nhận',confirmed:'Đã xác nhận',in_progress:'Đang thực hiện',completed:'Đã hoàn thành',cancelled:'Đã hủy'};
-const date=(value:string)=>new Date(value).toLocaleString('vi-VN');
+const date=(value:string)=>new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 function Appointments({rows}:{rows:Appointment[]}) {
   const [filter,setFilter]=useState('all');
   const [error,setError]=useState('');

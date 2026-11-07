@@ -9,7 +9,7 @@
     const fold = text => String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
     const image = s => s.image_url || (s.anhdichvu ? `data:image/jpeg;base64,${s.anhdichvu}` : '/static/images/default-service.jpg');
     const minutes = s => Number(s.thoiluong) > 0 ? Number(s.thoiluong) : 60;
-    const clock = date => date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const clock = date => date.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false });
 
     function open({ title, subtitle = '', services, current, packageOptions = () => [], startAt, submit }) {
         document.getElementById('csDialog')?.remove();

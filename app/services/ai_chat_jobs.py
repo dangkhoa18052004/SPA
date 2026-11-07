@@ -1,4 +1,6 @@
 """A database queue, independent of the browser connection and notification mail worker."""
+from ..time_utils import vn_iso
+from ..time_utils import vn_now
 from datetime import datetime, timedelta
 import hashlib
 import hmac
@@ -34,7 +36,7 @@ def get_job(request_id, owner):
     job = db.session.get(AIChatJob, request_id)
     if not job or not hmac.compare_digest(job.owner_key, owner):
         raise ai_service.AIError('Không tìm thấy yêu cầu này.', 404)
-    if job.expires_at <= datetime.utcnow():
+    if job.expires_at <= vn_now():
         raise ai_service.AIError('Yêu cầu đã hết hạn. Vui lòng gửi lại câu hỏi.', 410)
     return job
 
@@ -43,7 +45,7 @@ def serialize(job):
     return dict(success=True, request_id=job.id, status=job.status,
         result=job.result_json if job.status == 'SUCCEEDED' else None,
         message=job.error_message if job.status == 'FAILED' else None,
-        error_status=job.error_status, expires_at=job.expires_at.isoformat() + 'Z')
+        error_status=job.error_status, expires_at=vn_iso(job.expires_at))
 
 
 def submit(data, actor, owner):
@@ -66,14 +68,14 @@ def submit(data, actor, owner):
         return job
     if db.session.get(AIChatJob, request_id): return existing()
     if not ai_service.is_configured(): raise ai_service.AINotConfigured('Trợ lý AI chưa được cấu hình.')
-    if AIChatJob.query.filter(AIChatJob.owner_key == owner, AIChatJob.status.in_(['PENDING', 'PROCESSING']), AIChatJob.expires_at > datetime.utcnow()).count() >= 3:
+    if AIChatJob.query.filter(AIChatJob.owner_key == owner, AIChatJob.status.in_(['PENDING', 'PROCESSING']), AIChatJob.expires_at > vn_now()).count() >= 3:
         raise ai_service.AIError('Bạn đang có câu hỏi chờ trả lời. Vui lòng chờ một chút.', 429)
     # Keep only a bounded, scrubbed payload in the short-lived queue. Full history
     # remains in sessionStorage; never store access tokens or request headers.
     payload = ai_service._scrub_value(payload, [actor.get('name')] if actor.get('name') else [])
     job = AIChatJob(id=request_id, owner_key=owner, actor_kind=actor['kind'],
         actor_id=actor.get('makh') if actor['kind'] == 'customer' else actor.get('manv'),
-        payload_hash=digest, payload_json=payload, expires_at=datetime.utcnow() + TTL)
+        payload_hash=digest, payload_json=payload, expires_at=vn_now() + TTL)
     db.session.add(job)
     try: db.session.commit()
     except IntegrityError:
@@ -95,7 +97,7 @@ def actor_for(job):
 
 
 def expire_stale():
-    now = datetime.utcnow()
+    now = vn_now()
     AIChatJob.query.filter(AIChatJob.status.in_(['PENDING', 'PROCESSING']), or_(AIChatJob.expires_at <= now,
         and_(AIChatJob.status == 'PROCESSING', AIChatJob.started_at < now - timedelta(minutes=5)))).update(
             dict(status='FAILED', error_message='Yêu cầu bị gián đoạn. Vui lòng gửi lại câu hỏi.', error_status=503, completed_at=now), synchronize_session=False)
@@ -105,11 +107,11 @@ def expire_stale():
 def process_next():
     if not current_app.config.get('AI_CHAT_JOBS_ENABLED'): return None
     expire_stale()
-    candidate = select(AIChatJob.id).where(AIChatJob.status == 'PENDING', AIChatJob.expires_at > datetime.utcnow()).order_by(
+    candidate = select(AIChatJob.id).where(AIChatJob.status == 'PENDING', AIChatJob.expires_at > vn_now()).order_by(
         AIChatJob.created_at, AIChatJob.id).limit(1).correlate(None)
     if db.engine.dialect.name == 'postgresql': candidate = candidate.with_for_update(skip_locked=True)
     statement = update(AIChatJob).where(AIChatJob.id == candidate.scalar_subquery(), AIChatJob.status == 'PENDING').values(
-        status='PROCESSING', started_at=datetime.utcnow()).returning(AIChatJob.id)
+        status='PROCESSING', started_at=vn_now()).returning(AIChatJob.id)
     request_id = db.session.execute(statement, execution_options={'synchronize_session': False}).scalar_one_or_none()
     db.session.commit()
     if not request_id: return None
@@ -122,13 +124,13 @@ def process_next():
         g.ai_deadline = time.monotonic() + 22
         result = ai_service.chat(job.payload_json['message'], history=job.payload_json['history'], actor=actor)
         db.session.execute(update(AIChatJob).where(AIChatJob.id == request_id, AIChatJob.status == 'PROCESSING', AIChatJob.started_at == lease).values(
-            status='SUCCEEDED', result_json=result, completed_at=datetime.utcnow()), execution_options={'synchronize_session': False})
+            status='SUCCEEDED', result_json=result, completed_at=vn_now()), execution_options={'synchronize_session': False})
         db.session.commit()
     except Exception as error:
         db.session.rollback()
         db.session.execute(update(AIChatJob).where(AIChatJob.id == request_id, AIChatJob.status == 'PROCESSING', AIChatJob.started_at == lease).values(status='FAILED',
             error_message=error.message if isinstance(error, ai_service.AIError) else 'Trợ lý chưa xử lý được câu hỏi. Vui lòng thử lại.',
-            error_status=error.status_code if isinstance(error, ai_service.AIError) else 500, completed_at=datetime.utcnow()), execution_options={'synchronize_session': False})
+            error_status=error.status_code if isinstance(error, ai_service.AIError) else 500, completed_at=vn_now()), execution_options={'synchronize_session': False})
         db.session.commit()
         current_app.logger.warning('[ai-chat-job] failed id=%s error_type=%s', request_id, type(error).__name__)
     finally:

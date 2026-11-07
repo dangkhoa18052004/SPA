@@ -1,4 +1,5 @@
 """Observed top-six card impressions and bounded, descriptive booking attribution."""
+from ..time_utils import vn_now
 from datetime import datetime, timedelta
 from functools import wraps
 import math
@@ -46,7 +47,7 @@ def measure(placement):
 
 
 def record_impressions(customer, data, now=None):
-    now = now or datetime.utcnow()
+    now = now or vn_now()
     if not isinstance(data, dict) or set(data) != {'placement', 'items'} or not isinstance(data['placement'], str) or data['placement'] not in PLACEMENTS:
         raise CRMError('Vị trí hiển thị không hợp lệ')
     items = data['items']
@@ -91,12 +92,12 @@ def click_impression(customer, impression_id, now=None):
     if not row:
         raise CRMError('Không tìm thấy lượt hiển thị', 404)
     if tracking_allowed(customer.makh):
-        row.clicked_at = row.clicked_at or now or datetime.utcnow()
+        row.clicked_at = row.clicked_at or now or vn_now()
     return row.clicked_at is not None
 
 
 def baseline(start, end, now=None):
-    now = now or datetime.utcnow()
+    now = now or vn_now()
     query = Impression.query.filter(Impression.created_at >= start, Impression.created_at < end)
     count = query.count()
     clicked = query.filter(Impression.clicked_at.isnot(None)).count()
