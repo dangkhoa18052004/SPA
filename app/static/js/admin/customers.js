@@ -292,7 +292,7 @@ function renderCustomersTable() {
         if (customer.anhdaidien) {
             const imageSrc = `/api/profile/avatar/${customer.anhdaidien}`;
             
-            avatarHtml = `<img src="${imageSrc}" alt="Avatar" class="table-avatar" onerror="this.onerror=null;this.src='/static/img/user-default.png';">`;
+            avatarHtml = `<img src="${imageSrc}" alt="Avatar" class="table-avatar" onerror="this.onerror=null;this.src='/static/images/default-avatar.svg';">`;
         } else {
             avatarHtml = `<div class="table-avatar-icon"><i class="fas fa-user"></i></div>`;
         }
@@ -461,7 +461,7 @@ async function viewCustomerDetail(makh, openGift = false) {
         let avatarHtml = '';
         if (customer.anhdaidien) {
             const imageSrc = `/api/profile/avatar/${customer.anhdaidien}`;
-            avatarHtml = `<img src="${imageSrc}" alt="Avatar" class="detail-avatar" onerror="this.onerror=null;this.src='/static/img/user-default.png';">`;
+            avatarHtml = `<img src="${imageSrc}" alt="Avatar" class="detail-avatar" onerror="this.onerror=null;this.src='/static/images/default-avatar.svg';">`;
         } else {
             avatarHtml = `<div class="detail-avatar-icon"><i class="fas fa-user"></i></div>`;
         }
