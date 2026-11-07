@@ -123,6 +123,7 @@
         document.getElementById('packageSearch').addEventListener('input', renderPackages);
         document.getElementById('packageStatusFilter').addEventListener('change', renderPackages);
         document.getElementById('treatmentStatusFilter').addEventListener('change', loadTreatments);
+        document.getElementById('loadMoreTreatments').addEventListener('click', () => loadTreatments(treatmentPage.rows.length > 0));
         let searchTimer;
         document.getElementById('treatmentSearch').addEventListener('input', () => {
             clearTimeout(searchTimer);
@@ -189,23 +190,53 @@
         </article>`).join('');
     }
 
-    async function loadTreatments() {
+    let treatmentPage = { rows: [], next: null, generation: 0, loading: false };
+    async function loadTreatments(append = false) {
+        append = append === true;
+        if (append && (!treatmentPage.next || treatmentPage.loading)) return;
+        if (!append) treatmentPage = { rows: [], next: null, generation: treatmentPage.generation + 1, loading: false };
+        const generation = treatmentPage.generation;
+        treatmentPage.loading = true;
+        const more = document.getElementById('loadMoreTreatments');
+        const errorMessage = document.getElementById('treatmentPageError');
+        errorMessage.textContent = '';
+        more.disabled = true;
         const rows = document.getElementById('adminTreatmentRows');
         const cards = document.getElementById('adminTreatmentCards');
         rows.dataset.loaded = 'true';
+        if (!append) {
         rows.innerHTML = '<tr><td colspan="8" class="package-loading"><i class="fas fa-spinner fa-spin"></i> Đang tải liệu trình...</td></tr>';
         cards.innerHTML = '<div class="package-loading">Đang tải liệu trình...</div>';
+        more.hidden = true;
+        }
         const params = new URLSearchParams();
         const search = document.getElementById('treatmentSearch').value.trim();
         const status = document.getElementById('treatmentStatusFilter').value;
         if (search) params.set('search', search);
         if (status) params.set('status', status);
+        if (append) params.set('before_id', treatmentPage.next);
         try {
             const result = await api(`/api/admin/packages/treatments?${params}`);
-            renderTreatments(result.treatments || []);
+            if (generation !== treatmentPage.generation) return;
+            treatmentPage.rows.push(...(result.treatments || []));
+            treatmentPage.next = result.next_before_id || null;
+            renderTreatments(treatmentPage.rows);
+            more.hidden = !treatmentPage.next;
         } catch (error) {
+            if (generation !== treatmentPage.generation) return;
+            errorMessage.textContent = error.message;
+            if (!append) {
             rows.innerHTML = `<tr><td colspan="8" class="package-empty">${escapeHtml(error.message)}</td></tr>`;
             cards.innerHTML = `<div class="package-empty">${escapeHtml(error.message)}</div>`;
+            more.hidden = false;
+            more.textContent = 'Thử lại';
+            }
+        } finally {
+            if (generation === treatmentPage.generation) {
+                treatmentPage.loading = false;
+                more.disabled = false;
+                if (treatmentPage.rows.length) more.textContent = 'Xem thêm liệu trình';
+            }
         }
     }
 

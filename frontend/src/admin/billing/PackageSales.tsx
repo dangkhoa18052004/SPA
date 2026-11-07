@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Empty, Form, Input, Pagination, Radio, Result, Select, Space, Table, Tag } from 'antd';
 import { api, ApiError, post } from '../../api';
 import { ResourceState, useResource } from '../../components';
+import { useCursorResource } from '../../useCursorResource';
 import { useQuery } from '../../router';
 import type { Me } from '../../types';
 import { QuickCustomer } from '../booking/BookingDrawer';
@@ -15,7 +16,6 @@ import type { Purchase } from './PackagePayment';
 import { TreatmentDrawer } from '../catalog/Packages';
 import '../booking/booking.css';
 
-type HistoryPage = { purchases: Purchase[]; has_more?: boolean; next_before_id?: number | null };
 
 type SaleCustomer = { makh: number; hoten: string; sdt: string | null };
 const when = (v: string | null) => v ? new Date(v).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' }) : '—';
@@ -46,18 +46,7 @@ function Sales({ me }: { me: Me }) {
   const packages = useResource<{ packages: SalePackage[] }>('/api/admin/package-sales/packages');
   const options = useResource<{ vietqr_available: boolean }>('/api/packages/payment-options');
   const historyQuery = new URLSearchParams({ search: historySearch, status: historyStatus }).toString();
-  const history = useResource<HistoryPage>(`/api/admin/package-sales?${historyQuery}`);
-  // The API returns 200 receipts per page; older pages are appended on demand and dropped on any reload.
-  const [older, setOlder] = useState<{ purchases: Purchase[]; next: number | null; loading: boolean; error: string }>({ purchases: [], next: null, loading: false, error: '' });
-  useEffect(() => setOlder({ purchases: [], next: history.data?.next_before_id ?? null, loading: false, error: '' }), [history.data]);
-  async function loadOlder() {
-    if (!older.next || older.loading) return;
-    setOlder(o => ({ ...o, loading: true, error: '' }));
-    try {
-      const page = await api<HistoryPage>(`/api/admin/package-sales?${historyQuery}&before_id=${older.next}`);
-      setOlder(o => ({ purchases: [...o.purchases, ...page.purchases], next: page.next_before_id ?? null, loading: false, error: '' }));
-    } catch (e) { setOlder(o => ({ ...o, loading: false, error: (e as Error).message })); }
-  }
+  const history = useCursorResource<Purchase, 'purchases'>(`/api/admin/package-sales?${historyQuery}`, 'purchases');
   const [customers, setCustomers] = useState<SaleCustomer[]>([]);
   const [customer, setCustomer] = useState<number>();
   const [magoi, setMagoi] = useState<number>();
@@ -122,7 +111,7 @@ function Sales({ me }: { me: Me }) {
       setError(err.message);
     } finally { setBusy(false); }
   }
-  const rows = [...(history.data?.purchases || []), ...older.purchases];
+  const rows = history.rows;
   const currentPage = Math.min(historyPage, Math.max(1, Math.ceil(rows.length / 10)));
   const pageRows = rows.slice((currentPage - 1) * 10, currentPage * 10);
   const actions = (p: Purchase) => <Space wrap size={6}>
@@ -189,8 +178,8 @@ function Sales({ me }: { me: Me }) {
           <h2>{p.customer_name}</h2><p>{p.tengoi} · <strong>{vnd(p.payable_amount ?? p.amount)}</strong> · {purchaseMethod[p.payment_method] || p.payment_method}</p>
           <p className="muted">{when(p.created_at)}</p>{actions(p)}</Card>)}</div>
         <Pagination className="section-title" current={currentPage} pageSize={10} total={rows.length} onChange={setHistoryPage} showSizeChanger={false} hideOnSinglePage />
-        {older.error && <Alert className="section-title" type="error" showIcon message={older.error} />}
-        {older.next !== null && <Button className="section-title" loading={older.loading} onClick={loadOlder}>Tải thêm phiếu cũ hơn ({rows.length} phiếu đang hiển thị)</Button>}
+        {history.moreError && <Alert className="section-title" type="error" showIcon message={history.moreError} />}
+        {history.hasMore && <Button aria-label="Tải thêm phiếu cũ hơn" aria-busy={history.moreLoading} className="section-title" loading={history.moreLoading} onClick={history.loadMore}>Tải thêm phiếu cũ hơn ({rows.length} phiếu đang hiển thị)</Button>}
       </>)}
     </Card>
     <QuickCustomer open={quick} onClose={() => setQuick(false)} onCreated={async makh => {

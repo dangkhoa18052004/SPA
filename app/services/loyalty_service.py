@@ -7,7 +7,7 @@ Money is Decimal, points are integers, earning rounds down by complete amount un
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from uuid import uuid4
-from sqlalchemy import func
+from sqlalchemy import func, and_, or_
 from ..extensions import db
 from ..models import (KhachHang, HoaDon, GoiDichVuPurchase, LoyaltyWallet,
     LoyaltyConfig, LoyaltyPointTransaction, LoyaltyRedemptionReservation,
@@ -570,12 +570,38 @@ def fulfill_reward(redemption_id, staff_id):
     return redemption, True
 
 
-def payment_summary(target):
+def payment_summary_context(targets):
+    """Read loyalty state for a bounded receipt page in three queries."""
+    groups = {}
+    for target in targets:
+        groups.setdefault(target_kind(target), []).append(target_id(target))
+    if not groups:
+        return {}
+    def predicates(model, kind_column, id_column):
+        return or_(*(and_(getattr(model, kind_column) == kind, getattr(model, id_column).in_(ids))
+                     for kind, ids in groups.items()))
+    result = {(kind, id): [[], None, None] for kind, ids in groups.items() for id in ids}
+    for row in LoyaltyPointTransaction.query.filter(predicates(LoyaltyPointTransaction, 'source_type', 'source_id')).all():
+        result[(row.source_type, row.source_id)][0].append(row)
+    for row in LoyaltyRedemptionReservation.query.filter(
+            predicates(LoyaltyRedemptionReservation, 'target_type', 'target_id'),
+            LoyaltyRedemptionReservation.status == 'reserved').order_by(LoyaltyRedemptionReservation.id).all():
+        result[(row.target_type, row.target_id)][1] = row
+    for row in LoyaltyRewardRedemption.query.filter(predicates(LoyaltyRewardRedemption, 'target_type', 'target_id'),
+            LoyaltyRewardRedemption.status.in_(['reserved', 'used'])).order_by(LoyaltyRewardRedemption.id).all():
+        result[(row.target_type, row.target_id)][2] = row
+    return result
+
+
+def payment_summary(target, context=None):
     kind, record_id = target_kind(target), target_id(target)
-    rows = LoyaltyPointTransaction.query.filter_by(source_type=kind, source_id=record_id).all()
-    reservation = active_reservation(target)
-    voucher = LoyaltyRewardRedemption.query.filter_by(target_type=kind, target_id=record_id).filter(
-        LoyaltyRewardRedemption.status.in_(['reserved', 'used'])).first()
+    if context is not None:
+        rows, reservation, voucher = context[(kind, record_id)]
+    else:
+        rows = LoyaltyPointTransaction.query.filter_by(source_type=kind, source_id=record_id).all()
+        reservation = active_reservation(target)
+        voucher = LoyaltyRewardRedemption.query.filter_by(target_type=kind, target_id=record_id).filter(
+            LoyaltyRewardRedemption.status.in_(['reserved', 'used'])).first()
     return dict(original_total=str(original_total(target)), reward_discount=str(money(target.reward_discount or 0)),
         loyalty_discount=str(money(target.loyalty_discount or 0)), payable_amount=str(payable(target)),
         points_used=reservation.points_reserved if reservation else -sum(r.points_delta for r in rows if r.type == 'redeem'),

@@ -241,9 +241,10 @@ def test_counter_history_pages_past_200_without_changing_first_page(app, client,
         query_string={'before_id': first['next_before_id']}).json
     assert [p['id'] for p in second['purchases']] == sorted(ids, reverse=True)[200:]
     assert second['has_more'] is False and second['next_before_id'] is None
-    # Filters keep applying on later pages; a bad cursor is ignored rather than failing.
+    # Filters keep applying on later pages; malformed cursors now return an explicit 400.
     filtered = client.get('/api/admin/package-sales', headers=catalog['headers'],
         query_string={'status': 'paid', 'before_id': first['next_before_id']}).json
     assert filtered['purchases'] == [] and filtered['has_more'] is False
-    assert len(client.get('/api/admin/package-sales', headers=catalog['headers'],
-        query_string={'before_id': 'abc'}).json['purchases']) == 200
+    invalid = client.get('/api/admin/package-sales', headers=catalog['headers'],
+        query_string={'before_id': 'abc'})
+    assert invalid.status_code == 400 and invalid.json['success'] is False

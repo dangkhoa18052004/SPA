@@ -10,6 +10,7 @@ from ..services.vietqr_service import generate_vietqr_payment_info, vietqr_avail
 from ..services import sepay_sync_service
 from ..services.upload_service import read_validated_image, InvalidUploadError
 from sqlalchemy import or_
+from sqlalchemy.orm import joinedload
 import json
 from functools import wraps
 from flask_jwt_extended.exceptions import NoAuthorizationError
@@ -54,10 +55,27 @@ def visible_treatments():
     return query
 
 
-
 def staff_treatment_data(record):
     return dict(service.serialize_treatment(record, True), customer_name=record.customer.hoten,
                 phone=record.customer.sdt if g.current_user.role != 'staff' else None)
+
+
+def page_cursor():
+    raw = request.args.get('before_id')
+    if raw is None:
+        return None
+    if not raw.isascii() or not raw.isdecimal() or not 0 < int(raw) <= 2147483647:
+        raise AppointmentValidationError('Mã phân trang không hợp lệ')
+    return int(raw)
+
+
+def json_object():
+    data = request.get_json(silent=True)
+    if data is None:
+        return {}  # Preserve optional empty-body defaults for existing callers.
+    if not isinstance(data, dict):
+        raise AppointmentValidationError('Dữ liệu yêu cầu không hợp lệ')
+    return data
 
 
 @package_bp.errorhandler(InvalidUploadError)
@@ -106,7 +124,6 @@ def package_image_upload(package_id):
 def validation(error):
     db.session.rollback()
     return jsonify(success=False, message=error.message), 400
-
 
 
 @package_bp.errorhandler(AppointmentServiceError)
@@ -162,12 +179,13 @@ def package_detail(package_id):
     return jsonify(success=True, package=service.serialize_package(package))
 
 
-def serialize_purchase(purchase):
-    record = TheLieuTrinh.query.filter_by(purchase_id=purchase.id).first()
+def serialize_purchase(purchase, context=None):
+    record_id = context['treatments'].get(purchase.id) if context is not None else db.session.query(
+        TheLieuTrinh.mathe).filter_by(purchase_id=purchase.id).scalar()
     result = dict(id=purchase.id, magoi=purchase.magoi, tengoi=purchase.snapshot_json['tengoi'],
-        makh=purchase.makh, **loyalty.payment_summary(purchase),
+        makh=purchase.makh, **loyalty.payment_summary(purchase, context['loyalty'] if context else None),
         amount=str(purchase.amount), status=purchase.status, payment_method=purchase.payment_method,
-        created_at=purchase.created_at.isoformat(), mathe=record.mathe if record else None)
+        created_at=purchase.created_at.isoformat(), mathe=record_id)
     result.update(payment_reference=f'PKG{purchase.id}', receipt_code=f'PG{purchase.id:06d}',
         customer_name=purchase.customer.hoten, phone=purchase.customer.sdt,
         paid_at=purchase.paid_at.isoformat() if purchase.paid_at else None,
@@ -182,10 +200,22 @@ def serialize_purchase(purchase):
     return result
 
 
+def serialize_purchases(records):
+    if not records:
+        return []
+    ids = [p.id for p in records]
+    loaded = {p.id: p for p in GoiDichVuPurchase.query.options(
+        joinedload(GoiDichVuPurchase.customer), joinedload(GoiDichVuPurchase.creator),
+        joinedload(GoiDichVuPurchase.confirmer)).filter(GoiDichVuPurchase.id.in_(ids)).all()}
+    context = dict(treatments=dict(db.session.query(TheLieuTrinh.purchase_id, TheLieuTrinh.mathe).filter(
+        TheLieuTrinh.purchase_id.in_(ids)).all()), loyalty=loyalty.payment_summary_context(records))
+    return [serialize_purchase(loaded[p.id], context) for p in records]
+
+
 @package_bp.route('/api/packages/<int:package_id>/purchase', methods=['POST'])
 @customer_required
 def purchase_package(package_id):
-    data = request.get_json(silent=True) or {}
+    data = json_object()
     # Khách mua online chỉ thanh toán VietQR; bán tại quầy do nhân viên tạo ở trang Bán gói.
     if data.get('payment_method', 'vietqr') != 'vietqr' and not current_app.config.get('PACKAGE_CUSTOMER_CASH_ENABLED'):
         return jsonify(success=False, message='Mua gói online chỉ hỗ trợ thanh toán VietQR. Muốn trả tiền mặt, vui lòng mua tại quầy.'), 400
@@ -312,17 +342,21 @@ def admin_treatments():
             condition = condition | (TheLieuTrinh.mathe == int(term))
         query = query.filter(condition)
     requested_status = request.args.get('status', '').strip()
-    filter_status = requested_status in ('active', 'used_up', 'expired', 'cancelled')
-    query = query.order_by(TheLieuTrinh.mathe.desc())
-    records = query.yield_per(100) if filter_status else query.limit(200).all()
-    treatments = []
-    for record in records:
-        treatment = staff_treatment_data(record)
-        if not filter_status or treatment['status'] == requested_status:
-            treatments.append(treatment)
-            if len(treatments) == 200:
-                break
-    return jsonify(success=True, treatments=treatments)
+    if requested_status:
+        if requested_status not in ('active', 'used_up', 'expired', 'cancelled'):
+            raise AppointmentValidationError('Trạng thái liệu trình không hợp lệ')
+        query = query.filter(service.treatment_status_filter(requested_status))
+    before_id = page_cursor()
+    if before_id is not None:
+        query = query.filter(TheLieuTrinh.mathe < before_id)
+    records = query.options(*service.treatment_list_options()).order_by(TheLieuTrinh.mathe.desc()).limit(201).all()
+    has_more, records = len(records) > 200, records[:200]
+    treatments = service.serialize_treatments(records)
+    for record, treatment in zip(records, treatments):
+        treatment.update(customer_name=record.customer.hoten,
+                         phone=record.customer.sdt if g.current_user.role != 'staff' else None)
+    return jsonify(success=True, treatments=treatments, has_more=has_more,
+                   next_before_id=records[-1].mathe if has_more else None)
 
 
 @package_bp.route('/api/admin/packages/treatments/<int:record_id>')
@@ -356,14 +390,20 @@ def grant_treatment_gift(record_id):
 @package_bp.route('/api/admin/packages/purchases')
 @package_manager_required
 def admin_purchases():
-    return jsonify(success=True, purchases=[dict(serialize_purchase(p), customer_name=p.customer.hoten)
-        for p in GoiDichVuPurchase.query.order_by(GoiDichVuPurchase.id.desc()).limit(200).all()])
+    query = GoiDichVuPurchase.query
+    before_id = page_cursor()
+    if before_id is not None:
+        query = query.filter(GoiDichVuPurchase.id < before_id)
+    records = query.order_by(GoiDichVuPurchase.id.desc()).limit(201).all()
+    has_more, records = len(records) > 200, records[:200]
+    return jsonify(success=True, purchases=serialize_purchases(records),
+                   has_more=has_more, next_before_id=records[-1].id if has_more else None)
 
 
 @package_bp.route('/api/admin/packages/purchases/<int:purchase_id>/confirm-payment', methods=['POST'])
 @package_sales_required
 def confirm_cash(purchase_id):
-    data = request.get_json(silent=True) or {}
+    data = json_object()
     current = db.session.get(GoiDichVuPurchase, purchase_id)
     if not current or current.payment_method != 'cash':
         raise AppointmentValidationError('Chỉ xác nhận tiền mặt cho giao dịch tiền mặt')
@@ -404,7 +444,7 @@ def counter_sale_packages():
 @package_sales_required
 def counter_sales():
     if request.method == 'POST':
-        data = request.get_json(silent=True) or {}
+        data = json_object()
         if data.get('payment_method') == 'vietqr' and not vietqr_available():
             return jsonify(success=False, message='VietQR tạm thời chưa khả dụng'), 503
         customer = db.session.get(KhachHang, data.get('makh'))
@@ -432,18 +472,20 @@ def counter_sales():
         if code.isdigit():
             condition = or_(condition, GoiDichVuPurchase.id == int(code))
         query = query.filter(condition)
-    status = request.args.get('status')
-    if status in ('pending', 'paid', 'failed', 'cancelled'):
+    status = request.args.get('status', '').strip()
+    if status:
+        if status not in ('pending', 'paid', 'failed', 'cancelled'):
+            raise AppointmentValidationError('Trạng thái phiếu không hợp lệ')
         query = query.filter(GoiDichVuPurchase.status == status)
     # Pages of 200, newest first. Without before_id the response is the same first page as before;
     # before_id (the last id of the previous page) continues with older receipts.
-    before_id = request.args.get('before_id', type=int)
-    if before_id:
+    before_id = page_cursor()
+    if before_id is not None:
         query = query.filter(GoiDichVuPurchase.id < before_id)
     records = query.order_by(GoiDichVuPurchase.id.desc()).limit(201).all()
     has_more = len(records) > 200
     records = records[:200]
-    return jsonify(success=True, purchases=[serialize_purchase(p) for p in records],
+    return jsonify(success=True, purchases=serialize_purchases(records),
                    has_more=has_more, next_before_id=records[-1].id if has_more else None)
 
 
