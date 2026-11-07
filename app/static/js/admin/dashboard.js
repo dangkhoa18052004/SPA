@@ -384,7 +384,7 @@ async function confirmAppointment(malh) {
     if (!confirm('Xác nhận lịch hẹn này?')) return;
     
     try {
-        const response = await fetch(`/api/appointments/${malh}/confirm`, {
+        const response = await fetch(`/api/admin/appointments/${malh}/confirm`, {
             method: 'POST',
             headers: getAuthHeaders()
         });
@@ -431,7 +431,7 @@ async function completeAppointment(malh) {
     if (!confirm('Đánh dấu lịch hẹn đã hoàn thành?')) return;
     
     try {
-        const response = await fetch(`/api/appointments/${malh}/complete`, {
+        const response = await fetch(`/api/admin/appointments/${malh}/complete`, {
             method: 'POST',
             headers: getAuthHeaders()
         });
