@@ -6,14 +6,31 @@ import shutil
 import socket
 import subprocess
 import sys
+import re
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def remove_successful_cluster_data(directory):
+    """Remove only this runner's stopped disposable data; keep its QA logs."""
+    workspace = ROOT.resolve()
+    base = workspace / '.test-tmp'
+    directory = Path(directory)
+    data = directory / 'data'
+    if (base.resolve() != base or directory.is_symlink() or directory.is_junction()
+            or directory.resolve().parent != base
+            or not re.fullmatch(r'postgres-[0-9a-f]{32}', directory.name)
+            or data.is_symlink() or data.is_junction() or data.resolve().parent != directory.resolve()
+            or not (data / 'PG_VERSION').is_file() or (data / 'postmaster.pid').exists()):
+        raise ValueError('Refusing to remove data outside an owned disposable PostgreSQL directory')
+    shutil.rmtree(data)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--postgres-bin', default=r'C:\Program Files\PostgreSQL\17\bin')
+    parser.add_argument('--keep-cluster', action='store_true', help='Keep stopped cluster data even after passing tests')
     parser.add_argument('pytest_args', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     directory = ROOT / '.test-tmp' / ('postgres-' + uuid4().hex)
@@ -37,6 +54,7 @@ def main():
         if result.returncode:
             raise RuntimeError(log.read_text(encoding='utf-8'))
     started = False
+    passed = False
     try:
         command([initdb, '-D', data, '-A', 'trust', '-U', 'binspa_test', '--no-locale', '--encoding=UTF8'])
         command([ctl, '-D', data, '-l', directory / 'server.log', '-o', f'-h 127.0.0.1 -p {port} -c fsync=off', '-w', 'start'])
@@ -50,10 +68,14 @@ def main():
             result = subprocess.run([sys.executable, '-m', 'pytest', *test_args], cwd=ROOT,
                 env=environment, stdout=output, stderr=subprocess.STDOUT, **options)
         print(output_path.read_text(encoding='utf-8'))
+        passed = result.returncode == 0
         return result.returncode
     finally:
         if started:
             command([ctl, '-D', data, '-m', 'fast', '-w', 'stop'])
+            if passed and not args.keep_cluster:
+                remove_successful_cluster_data(directory)
+                print('Passed tests: disposable cluster data removed; logs retained.')
         print(f'Isolated PostgreSQL artifacts: {directory}')
 
 

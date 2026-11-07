@@ -208,12 +208,19 @@ python run.py
 Lệnh này chạy Flask web, notification-worker và worker AI chat thành ba process riêng. Ctrl+C dừng các process con.
 `python run.py` tự khởi động tiến trình gửi email cùng website. Sau khi hoàn thành
 lịch hẹn, email dặn dò được xử lý tự động trong chu kỳ kế tiếp (khoảng 15 giây).
-`python run_dev.py` vẫn dùng được nếu cần tùy chỉnh chu kỳ hoặc giới hạn lịch thử.
+Đường chạy dev chính là `python run.py` (`--https` khi thử GPS qua LAN).
+`run_dev.py` và `dev_https.py` là các module hỗ trợ supervisor/TLS, vẫn giữ tương thích với các lệnh nâng cao hiện có.
+Production trên Render tiếp tục dùng `gunicorn wsgi:app --bind 0.0.0.0:$PORT` và worker riêng theo `render.yaml`.
 Xem [hướng dẫn notification worker](docs/NOTIFICATION_WORKER.md) để cấu hình Render,
 kiểm tra job và thử email thật mà không xử lý các lịch hẹn khác.
 
 Đặt lịch theo URL, tặng dịch vụ trong liệu trình và quản lý đánh giá:
 xem [báo cáo triển khai và kiểm thử](docs/BOOKING_GIFTS_REVIEWS.md).
+
+Kiểm thử browser tập trung: `python scripts/check_ui.py --list` để xem các suite,
+`--suite ci` chạy tám bộ của CI, `--suite admin` chạy sáu bộ quản trị,
+và `--suite cleanup` chạy Playwright CLI trên fixture SQLite tự quản lý.
+Xem [danh mục harness và cách chạy](docs/cleanup-v1/browser-harnesses.md).
 
 Dashboard theo vai trò và giao diện đặt lịch React:
 xem [giai đoạn 4 UI](docs/UI_PHASE4.md) để build, bật giao diện và kiểm thử.

@@ -128,7 +128,10 @@ try:
     b.wait("document.body.textContent.includes('Hiệu quả kinh doanh')")
     app.config['BROWSER_AI_FAIL'] = True
     b.button('Tạo tóm tắt cho khoảng đang xem')
-    b.wait("document.body.textContent.includes('AI kiểm thử tạm thời')")
+    # Business-summary errors intentionally show the stable, sanitized message,
+    # not the provider's internal error text. Keep the error + explicit retry check.
+    b.wait("document.body.textContent.includes('Chưa tạo được tóm tắt kinh doanh do dịch vụ AI tạm thời gặp lỗi')")
+    assert not b.js("document.body.textContent.includes('AI kiểm thử tạm thời')")
     assert len(ai_calls) == 1
     app.config['BROWSER_AI_FAIL'] = False
     b.button('Tạo tóm tắt cho khoảng đang xem')
