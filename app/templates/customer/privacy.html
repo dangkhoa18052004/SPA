@@ -1,0 +1,90 @@
+{% extends "customer/layout.html" %}
+{% block body_class %}is-subpage{% endblock %}
+{% block title %}Chính sách bảo mật - Bin Spa{% endblock %}
+{% block description %}Cách Bin Spa thu thập, sử dụng, lưu trữ và bảo vệ dữ liệu cá nhân của khách hàng.{% endblock %}
+{% block extra_css %}{% include "customer/_legal_style.html" %}{% endblock %}
+
+{% block content %}
+<section class="services-header">
+    <div class="container">
+        <h1>Chính sách bảo mật</h1>
+        <p>Cách Bin Spa thu thập, sử dụng và bảo vệ dữ liệu cá nhân của bạn</p>
+    </div>
+</section>
+
+<article class="legal-page">
+    <p class="legal-meta">Có hiệu lực từ ngày 07/11/2026. Chính sách được xây dựng theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân. Xem thêm <a href="/terms">Điều khoản dịch vụ</a>.</p>
+
+    <nav class="legal-toc" aria-label="Mục lục">
+        <ol>
+            <li><a href="#thu-thap">Dữ liệu chúng tôi thu thập</a></li>
+            <li><a href="#muc-dich">Mục đích sử dụng</a></li>
+            <li><a href="#chia-se">Chia sẻ dữ liệu</a></li>
+            <li><a href="#luu-tru">Lưu trữ và bảo mật</a></li>
+            <li><a href="#quyen">Quyền của bạn</a></li>
+            <li><a href="#cookie">Phiên đăng nhập và lưu trữ trình duyệt</a></li>
+            <li><a href="#lien-he">Thay đổi chính sách và liên hệ</a></li>
+        </ol>
+    </nav>
+
+    <h2 id="thu-thap">1. Dữ liệu chúng tôi thu thập</h2>
+    <ul>
+        <li><strong>Thông tin tài khoản:</strong> họ tên, tên đăng nhập, số điện thoại, email, địa chỉ (nếu bạn cung cấp), ảnh đại diện. Mật khẩu chỉ được lưu dưới dạng mã hóa một chiều; nhân viên spa không xem được mật khẩu của bạn.</li>
+        <li><strong>Lịch hẹn và dịch vụ:</strong> dịch vụ, kỹ thuật viên, thời gian đặt, check-in, ghi chú, liệu trình, buổi đã dùng, đánh giá.</li>
+        <li><strong>Giao dịch:</strong> hóa đơn, số tiền, phương thức và thời điểm thanh toán, mã giao dịch do ngân hàng/ví điện tử trả về. Spa <strong>không lưu</strong> số thẻ ngân hàng hay mật khẩu ví của bạn.</li>
+        <li><strong>Điểm thưởng và ưu đãi:</strong> điểm, hạng thành viên, voucher, quà tặng đã nhận và đã dùng.</li>
+        <li><strong>Thẻ thành viên (RFID):</strong> nếu được cấp thẻ, spa lưu mã định danh của thẻ, trạng thái thẻ và thời điểm quẹt gần nhất để check-in. Thẻ không chứa tên, số điện thoại hay dữ liệu cá nhân khác.</li>
+        <li><strong>Ảnh soi da:</strong> chỉ khi bạn chủ động sử dụng tính năng soi da và đồng ý lưu. Ảnh khuôn mặt là dữ liệu cá nhân nhạy cảm, được xử lý theo mục 4.</li>
+        <li><strong>Tin nhắn:</strong> nội dung trò chuyện với nhân viên và trợ lý AI để trả lời và hỗ trợ đặt lịch.</li>
+        <li><strong>Lựa chọn nhận thông báo:</strong> đồng ý/không đồng ý nhận email nhắc lịch, ưu đãi và gợi ý cá nhân hóa.</li>
+        <li><strong>Dữ liệu kỹ thuật:</strong> địa chỉ IP, thời điểm đăng nhập và nhật ký lỗi phục vụ bảo mật và khắc phục sự cố.</li>
+    </ul>
+
+    <h2 id="muc-dich">2. Mục đích sử dụng</h2>
+    <ul>
+        <li>Tạo và xác minh tài khoản (gửi mã OTP), đăng nhập, khôi phục mật khẩu.</li>
+        <li>Đặt, nhắc, check-in, đổi và hủy lịch hẹn; quản lý gói liệu trình; lập hóa đơn và đối soát thanh toán.</li>
+        <li>Tích điểm, xếp hạng thành viên, phát hành và áp dụng voucher, quà tặng.</li>
+        <li>Phân tích ảnh soi da và gợi ý dịch vụ phù hợp (chỉ khi bạn đồng ý).</li>
+        <li>Gửi thông báo về lịch hẹn, giao dịch; gửi ưu đãi và gợi ý cá nhân hóa khi bạn cho phép.</li>
+        <li>Thống kê nội bộ, cải thiện chất lượng dịch vụ, phát hiện gian lận và bảo đảm an toàn hệ thống.</li>
+    </ul>
+    <p>Kỹ thuật viên chỉ được xem thông tin cần thiết của khách có lịch hẹn với mình (họ tên và dịch vụ). Thông tin liên hệ và lịch sử giao dịch chỉ dành cho lễ tân và quản lý.</p>
+
+    <h2 id="chia-se">3. Chia sẻ dữ liệu</h2>
+    <p>Bin Spa <strong>không bán</strong> dữ liệu cá nhân của bạn. Dữ liệu chỉ được chia sẻ trong phạm vi cần thiết với:</p>
+    <ul>
+        <li>Ngân hàng, đơn vị trung gian thanh toán và ví điện tử để xử lý và xác nhận giao dịch.</li>
+        <li>Nhà cung cấp dịch vụ gửi email để gửi OTP và thông báo.</li>
+        <li>Dịch vụ AI dùng cho trợ lý chat và gợi ý dịch vụ; spa chỉ gửi nội dung cần cho câu trả lời, không gửi mật khẩu hay dữ liệu thanh toán. Ảnh soi da được phân tích bởi máy chủ AI do spa vận hành.</li>
+        <li>Cơ quan nhà nước có thẩm quyền khi có yêu cầu theo quy định pháp luật.</li>
+    </ul>
+
+    <h2 id="luu-tru">4. Lưu trữ và bảo mật</h2>
+    <ul>
+        <li>Dữ liệu được lưu trên máy chủ của spa, truyền qua kết nối mã hóa HTTPS. Quyền truy cập của nhân viên được phân theo vai trò; tài khoản quản trị có thể yêu cầu xác thực hai lớp.</li>
+        <li>Thông tin tài khoản, lịch hẹn và giao dịch được lưu trong thời gian bạn sử dụng dịch vụ và thời hạn lưu chứng từ kế toán theo quy định pháp luật.</li>
+        <li>Ảnh soi da chỉ được lưu khi bạn đồng ý; ảnh bị yêu cầu chụp lại không được lưu. Bạn có thể xóa từng kết quả soi da và ảnh kèm theo bất kỳ lúc nào trong trang tài khoản.</li>
+        <li>Dữ liệu được sao lưu định kỳ để phòng sự cố. Khi phát hiện sự cố lộ lọt dữ liệu, spa sẽ khắc phục và thông báo cho khách hàng bị ảnh hưởng theo quy định.</li>
+    </ul>
+
+    <h2 id="quyen">5. Quyền của bạn</h2>
+    <ul>
+        <li>Xem và chỉnh sửa thông tin cá nhân, ảnh đại diện, mật khẩu trong trang tài khoản.</li>
+        <li>Bật/tắt nhận email ưu đãi và gợi ý cá nhân hóa; rút lại sự đồng ý lưu ảnh soi da bằng cách xóa kết quả.</li>
+        <li>Yêu cầu cung cấp bản sao, hạn chế xử lý hoặc xóa tài khoản và dữ liệu cá nhân bằng cách liên hệ spa. Một số dữ liệu giao dịch có thể phải được giữ lại theo nghĩa vụ kế toán, thuế.</li>
+        <li>Khiếu nại về việc xử lý dữ liệu cá nhân qua thông tin liên hệ bên dưới.</li>
+    </ul>
+
+    <h2 id="cookie">6. Phiên đăng nhập và lưu trữ trình duyệt</h2>
+    <p>Website dùng cookie và bộ nhớ trình duyệt để duy trì phiên đăng nhập, ghi nhớ ngôn ngữ và tùy chọn hiển thị. Nếu chặn các dữ liệu này, bạn có thể phải đăng nhập lại thường xuyên hoặc một số tính năng không hoạt động. Hãy đăng xuất khi dùng máy tính công cộng.</p>
+
+    <h2 id="lien-he">7. Thay đổi chính sách và liên hệ</h2>
+    <p>Chính sách có thể được cập nhật khi thay đổi tính năng hoặc quy định pháp luật; ngày hiệu lực được ghi ở đầu trang. Mọi yêu cầu liên quan đến dữ liệu cá nhân xin gửi tới:</p>
+    <ul>
+        <li>Bin SPA CS1: Nhơn Đức, Nhà Bè, TP. Hồ Chí Minh — <a href="tel:0387829152">038 782 9152</a></li>
+        <li>Bin SPA CS2: 236 Lê Văn Sỹ, Phường 1, Tân Bình, TP. Hồ Chí Minh — <a href="tel:02835210670">028 352 10670</a></li>
+        <li>Hoặc nhắn tin qua mục Trò chuyện trên website.</li>
+    </ul>
+</article>
+{% endblock %}
