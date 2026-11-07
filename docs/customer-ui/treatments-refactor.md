@@ -1,6 +1,6 @@
 # E06 — Hoàn thiện giao diện Liệu trình của tôi
 
-Ngày 19/10/2026; tiếp nối sửa dialog đổi dịch vụ và thanh toán. Đây là phần hoàn thiện giao diện E06 trong `refactorUI_Customer.md`, không phải rollout production.
+Ngày 19/10/2026; tiếp nối sửa dialog đổi dịch vụ và thanh toán. Đây là phần hoàn thiện giao diện E06 trong `docs/customer-ui/refactor-plan.md`, không phải rollout production.
 
 ## Kết quả
 

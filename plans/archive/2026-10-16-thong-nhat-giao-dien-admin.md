@@ -1,6 +1,6 @@
 # Kế hoạch thống nhất giao diện quản trị Bin Spa
 
-Ngày lập 16/10/2026, cập nhật 17/10/2026. Trạng thái: Đợt 1–5 đã triển khai ngày 16/10/2026; Đợt 6 đã triển khai ngày 17/10/2026 (xem [bảng đối chiếu URL](2026-10-16-bang-doi-chieu-admin.md) và [kết quả Đợt 6](../docs/ADMIN_CARE_PHASE6.md)). Đợt 2 bật bằng `ADMIN_BOOKING_REACT_ENABLED`, Đợt 3 bằng `ADMIN_BILLING_REACT_ENABLED`, Đợt 4 bằng `ADMIN_CATALOG_REACT_ENABLED`, Đợt 5 bằng `ADMIN_PEOPLE_REACT_ENABLED`, Đợt 6 bằng `ADMIN_CARE_REACT_ENABLED`. Đợt 7 chưa thực hiện nghiệm thu toàn bộ.
+Ngày lập 16/10/2026, cập nhật 17/10/2026. Trạng thái: Đợt 1–5 đã triển khai ngày 16/10/2026; Đợt 6 đã triển khai ngày 17/10/2026 (xem [bảng đối chiếu URL](2026-10-16-bang-doi-chieu-admin.md) và [kết quả Đợt 6](../../docs/ADMIN_CARE_PHASE6.md)). Đợt 2 bật bằng `ADMIN_BOOKING_REACT_ENABLED`, Đợt 3 bằng `ADMIN_BILLING_REACT_ENABLED`, Đợt 4 bằng `ADMIN_CATALOG_REACT_ENABLED`, Đợt 5 bằng `ADMIN_PEOPLE_REACT_ENABLED`, Đợt 6 bằng `ADMIN_CARE_REACT_ENABLED`. Đợt 7 chưa thực hiện nghiệm thu toàn bộ.
 
 ## Mục tiêu
 

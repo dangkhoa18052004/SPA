@@ -6,11 +6,11 @@ Người dùng xác nhận lại nghiệp vụ: tự tạo voucher theo ý muố
 
 Đã bổ sung nút **Tặng voucher** ngay danh sách khách và giữ trong hồ sơ trên cả React/legacy; đổi version script legacy tránh cache cũ. Form tạo/sửa mẫu lưu boolean `for_new_customers` và cấu hình welcome cùng transaction. Một mẫu welcome tại một thời điểm, lifetime once-key giữ nguyên. Mức giảm/đơn tối thiểu/phạm vi/hạn dùng do người dùng tự nhập; không cần chờ chốt một giá trị cố định và không tự đổi chương trình đang chạy.
 
-V02–V06 đã có triển khai; V07 kiểm tra mới **154 passed, không skip** trên SQLite/PostgreSQL riêng, frontend **71 passed/build đạt**, browser hồi quy + luồng inactive/nút danh sách React/legacy/mobile đạt. V08 cập nhật vận hành và log `voucher_event` chỉ báo thành công sau commit, có replay/skip/hết kho/lỗi/used/cancelled; test rollback và riêng tư đạt. Chi tiết, bằng chứng và quy tắc hiện hành: [docs/VOUCHER_ISSUANCE.md](../docs/VOUCHER_ISSUANCE.md), `output/voucher-completion-2026-10-24/`.
+V02–V06 đã có triển khai; V07 kiểm tra mới **154 passed, không skip** trên SQLite/PostgreSQL riêng, frontend **71 passed/build đạt**, browser hồi quy + luồng inactive/nút danh sách React/legacy/mobile đạt. V08 cập nhật vận hành và log `voucher_event` chỉ báo thành công sau commit, có replay/skip/hết kho/lỗi/used/cancelled; test rollback và riêng tư đạt. Chi tiết, bằng chứng và quy tắc hiện hành: [docs/VOUCHER_ISSUANCE.md](../../docs/VOUCHER_ISSUANCE.md), `output/voucher-completion-2026-10-24/`.
 
 Kiểm tra chỉ đọc môi trường đang chạy: welcome đã bật, hai mẫu voucher còn tồn, trang khách/API trả 200 và bundle phục vụ có nút tặng. Không chạy migration mới, không đổi giá trị mẫu hoặc cấu hình thật, không deploy. Phần còn lại của tài liệu giữ nội dung bàn giao ban đầu để truy vết; ưu tiên quy tắc ngày 24/10 nêu trên.
 
-Ngày lập: 23/10/2026. Cập nhật: đã triển khai mã nguồn và, sau phê duyệt bổ sung của người dùng, đã backup/migrate PostgreSQL đang phục vụ `192.168.1.160:5000` lên `20261023_0025`. Dữ liệu cũ giữ nguyên; welcome vẫn tắt; không deploy. Xem kết quả và hướng dẫn vận hành tại [docs/VOUCHER_ISSUANCE.md](../docs/VOUCHER_ISSUANCE.md). Các mục dưới đây giữ lại nội dung thiết kế/bàn giao ban đầu.
+Ngày lập: 23/10/2026. Cập nhật: đã triển khai mã nguồn và, sau phê duyệt bổ sung của người dùng, đã backup/migrate PostgreSQL đang phục vụ `192.168.1.160:5000` lên `20261023_0025`. Dữ liệu cũ giữ nguyên; welcome vẫn tắt; không deploy. Xem kết quả và hướng dẫn vận hành tại [docs/VOUCHER_ISSUANCE.md](../../docs/VOUCHER_ISSUANCE.md). Các mục dưới đây giữ lại nội dung thiết kế/bàn giao ban đầu.
 
 ## 1. Mục tiêu và phạm vi
 

@@ -1,6 +1,6 @@
 # Đợt 6 Chăm sóc khách hàng và hoàn thiện tổng quan
 
-Triển khai ngày 17/10/2026 theo [kế hoạch thống nhất quản trị](../plans/2026-10-16-thong-nhat-giao-dien-admin.md). Điểm thưởng, đánh giá và tin nhắn dùng chung `AdminShell` với các màn Đợt 1–5. Tổng quan mới có thêm số liệu và tóm tắt AI ngay trên trang. Bản Jinja được giữ để đối chiếu trong Đợt 7.
+Triển khai ngày 17/10/2026 theo [kế hoạch thống nhất quản trị](../plans/archive/2026-10-16-thong-nhat-giao-dien-admin.md). Điểm thưởng, đánh giá và tin nhắn dùng chung `AdminShell` với các màn Đợt 1–5. Tổng quan mới có thêm số liệu và tóm tắt AI ngay trên trang. Bản Jinja được giữ để đối chiếu trong Đợt 7.
 
 ## Các màn đã chuyển
 
