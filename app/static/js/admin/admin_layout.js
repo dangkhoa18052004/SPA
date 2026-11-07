@@ -168,6 +168,7 @@ const MENU_CONFIG = {
     letan: [
         menuItem('attendance'),
         menuItem('dashboard'), menuItem('appointments'), menuItem('invoices'), menuItem('package_sales'), menuItem('customers'),
+        menuItem('packages', { title: 'Liệu trình khách hàng', href: '/admin/packages#treatments' }),
         menuItem('loyalty', { title: 'Đổi quà / Tra mã', href: '/admin/loyalty?tab=redemptions' }),
         menuItem('chat'),
         menuGroup('Của tôi'), menuItem('my_appointments'), menuItem('my_schedule'), menuItem('register_shift'), menuItem('my_salary'), menuItem('profile'),
@@ -417,7 +418,7 @@ function checkPageAccess() {
     const restrictions = {
         // letan sees only the gift desk tab there; every other loyalty API stays admin/manager.
         '/admin/loyalty': ['admin', 'manager', 'letan'],
-        '/admin/packages': ['admin', 'manager', 'staff'],
+        '/admin/packages': ['admin', 'manager', 'letan', 'staff'],
         '/admin/reviews': ['admin', 'manager', 'staff'],
         '/admin/package-sales': ['admin', 'manager', 'letan'],
         // Same gates as the React screens and role menus.

@@ -109,8 +109,8 @@ def test_booking_read_only_exact_customer_and_existing_filters(app, client, admi
     assert client.post('/api/admin/appointments', headers=staff_auth_headers, json=payload(package_data, entitlements)).status_code == 403
     receptionist = entitlements['actors']['letan']['headers']
     for endpoint in ('/api/admin/packages/treatments', f"/api/admin/packages/treatments/{entitlements['record']}"):
-        assert client.get(endpoint, headers=receptionist).status_code == 403
-    assert client.post(f"/api/admin/packages/treatments/{entitlements['record']}/gifts", headers=receptionist, json={}).status_code == 403
+        assert client.get(endpoint, headers=receptionist).status_code == 200
+    assert client.post(f"/api/admin/packages/treatments/{entitlements['record']}/gifts", headers=receptionist, json={}).status_code == 400
     assert client.put(f"/api/admin/packages/{package_data['id']}", headers=receptionist, json={}).status_code == 403
     assert client.get('/api/admin/appointments/customers/99999/treatments', headers=receptionist).status_code == 404
     result = client.get(f"/api/admin/packages/treatments?makh={entitlements['other_customer']}&search=Other&status=active", headers=admin_auth_headers)

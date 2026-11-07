@@ -147,7 +147,7 @@ function PackageList({ canManage }: { canManage: boolean }) {
   </>;
 }
 
-function TreatmentList() {
+function TreatmentList({ canGift }: { canGift: boolean }) {
   const [query, setQuery] = useQuery();
   const search = query.get('tq') || ''; const status = query.get('tstatus') || '';
   const [draft, setDraft] = useState(search);
@@ -156,7 +156,7 @@ function TreatmentList() {
   const viewing = Number(query.get('mathe')) || null;
   const actions = (t: CustomerTreatment) => <Space wrap>
     <Button size="small" onClick={() => setQuery({ mathe: t.mathe, gift: null })}>Chi tiết</Button>
-    {t.status !== 'cancelled' && <Button size="small" onClick={() => setQuery({ mathe: t.mathe, gift: '1' })}>Tặng thêm dịch vụ</Button>}
+    {canGift && t.status !== 'cancelled' && <Button size="small" onClick={() => setQuery({ mathe: t.mathe, gift: '1' })}>Tặng thêm dịch vụ</Button>}
   </Space>;
   const rows = resource.data?.treatments || [];
   const bar = (t: CustomerTreatment) => { const p = progress(t); return <div className="treatment-progress">{p.used}/{p.total} buổi<Progress percent={p.percent} showInfo={false} size="small" /></div>; };
@@ -164,7 +164,7 @@ function TreatmentList() {
     <div className="booking-filters customers">
       <Select aria-label="Trạng thái liệu trình" value={status} onChange={v => setQuery({ tstatus: v || null })}
         options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.entries(treatmentLabels).map(([value, s]) => ({ value, label: s.label }))]} />
-      <Input.Search aria-label="Tìm liệu trình" placeholder="Tên khách, SĐT hoặc mã liệu trình" allowClear value={draft}
+      <Input.Search aria-label="Tìm liệu trình" placeholder={canGift ? 'Tên khách, SĐT hoặc mã liệu trình' : 'Tên khách hoặc mã liệu trình'} allowClear value={draft}
         onChange={e => { setDraft(e.target.value); if (!e.target.value) setQuery({ tq: null }, true); }} onSearch={v => setQuery({ tq: v.trim() || null })} />
       <Button disabled={!search && !status} onClick={() => setQuery({ tq: null, tstatus: null })}>Xóa bộ lọc</Button>
     </div>
@@ -186,13 +186,14 @@ function TreatmentList() {
 }
 
 /**
- * Packages for sale and customers' treatments. Admin/manager manage packages; technicians only
- * see treatments (as the API allows). The legacy #treatments link still opens that tab.
+ * Admin/manager manage packages; the front desk gifts services. Technicians read assigned
+ * customers' treatments. The legacy #treatments link still opens that tab.
  */
 export default function Packages({ me }: { me: Me }) {
   const [query, setQuery] = useQuery();
   const canManage = ['admin', 'manager'].includes(me.user.role);
-  const canTreat = canManage || me.user.role === 'staff';
+  const canGift = canManage || me.user.role === 'letan';
+  const canTreat = canGift || me.user.role === 'staff';
   useEffect(() => { if (window.location.hash === '#treatments') { window.history.replaceState(null, '', window.location.pathname); setQuery({ tab: 'treatments' }, true); } }, []);
   if (!canTreat) return <Result status="403" title="Không có quyền xem gói và liệu trình" subTitle="Bán gói cho khách ở mục Bán gói." extra={<Button href="/admin/package-sales">Bán gói</Button>} />;
   const tab = !canManage || query.get('tab') === 'treatments' ? 'treatments' : 'packages';
@@ -204,6 +205,6 @@ export default function Packages({ me }: { me: Me }) {
     </div>
     {canManage ? <Tabs activeKey={tab} onChange={key => setQuery({ tab: key === 'packages' ? null : key }, true)} items={[
       { key: 'packages', label: 'Gói dịch vụ', children: <PackageList canManage /> },
-      { key: 'treatments', label: 'Liệu trình khách hàng', children: <TreatmentList /> }]} /> : <TreatmentList />}
+      { key: 'treatments', label: 'Liệu trình khách hàng', children: <TreatmentList canGift={canGift} /> }]} /> : <TreatmentList canGift={canGift} />}
   </>;
 }

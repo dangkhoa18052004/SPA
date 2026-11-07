@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 from flask_jwt_extended import create_access_token
 from app import create_app
 from app.extensions import db
-from app.models import ChucVu, NhanVien, KhachHang, DichVu, DanhMucDichVu, GoiDichVu, TheLieuTrinh
+from app.models import ChucVu, NhanVien, KhachHang, DichVu, DanhMucDichVu, GoiDichVu, TheLieuTrinh, LichHen
 from app.services import email_service, package_service as ps
 from admin_browser import Harness
 
@@ -44,6 +44,9 @@ with app.app_context():
     package = ps.save_package(dict(tengoi='Combo thư giãn 5 buổi', giagoi=1200000, validity_months=6, items=[dict(madv=massage.madv, total_sessions=5)]))
     purchase = ps.create_purchase(package.magoi, customer.makh, 'cash')
     _, treatment, _ = ps.confirm_purchase(purchase.id, 1200000, method='cash')
+    # Technicians can read only customers with an appointment assigned to them.
+    db.session.add(LichHen(makh=customer.makh, manv=actors['staff'].manv,
+                          ngaygio=ps.local_now(), trangthai='completed'))
     db.session.commit()
     ids = dict(massage=massage.madv, facial=facial.madv, package=package.magoi, treatment=treatment.mathe, category=skin.id)
     tokens = {role: create_access_token(identity=f'staff:{person.manv}') for role, person in actors.items()}
@@ -141,15 +144,20 @@ try:
     assert gift == [(ids['facial'], 2, 'gift', True)], gift
     browser.close_modals()
 
-    # 6. Roles: technicians see treatments only; front desk has no access or menu link.
+    # 6. Owner-approved roles: technicians read assigned treatments without
+    # contact/gifting; reception reads/gifts but cannot manage the package catalog.
     app.config['BROWSER_ROLE'] = 'staff'
     browser.navigate('/admin/packages', ready="document.body.textContent.includes('Phạm Ngọc Lan')")
     assert not browser.js("[...document.querySelectorAll('a,button')].some(e=>e.textContent.includes('Tạo gói mới'))")
+    assert not browser.js("[...document.querySelectorAll('button')].some(e=>e.textContent.includes('Tặng thêm dịch vụ'))")
+    assert not browser.js("document.body.textContent.includes('0904444555')")
     browser.navigate('/admin/services', ready="document.body.textContent.includes('Không có quyền')")
     app.config['BROWSER_ROLE'] = 'letan'
-    browser.navigate('/admin/packages', ready="document.body.textContent.includes('Không có quyền')")
+    browser.navigate('/admin/packages', ready="document.body.textContent.includes('Phạm Ngọc Lan')")
+    assert not browser.js("[...document.querySelectorAll('a,button')].some(e=>e.textContent.includes('Tạo gói mới'))")
+    assert browser.js("[...document.querySelectorAll('button')].some(e=>e.textContent.includes('Tặng thêm dịch vụ'))")
     browser.js("document.querySelectorAll('.admin-sidebar .ant-menu-submenu-title').forEach(e=>e.click())")
-    assert not browser.js("!!document.querySelector(\".admin-sidebar a[href='/admin/packages']\")"), 'front desk must not get a packages link'
+    assert browser.js("!!document.querySelector(\".admin-sidebar a[href='/admin/packages']\")"), 'front desk can open customer treatments'
 
     # 7. Responsive.
     app.config['BROWSER_ROLE'] = 'manager'

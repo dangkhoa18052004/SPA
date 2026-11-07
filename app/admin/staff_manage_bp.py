@@ -1,5 +1,5 @@
 from ..services.staff_security_service import step_up_required, revoke_elevations
-from flask import Blueprint, request, jsonify, current_app
+from flask import Blueprint, request, jsonify, current_app, g
 from ..extensions import db
 from ..models import KhachHang, NhanVien, ChucVu
 from ..decorators import roles_required
@@ -200,6 +200,21 @@ def get_public_staff_list():
 def get_all_customers():
     """API: Lấy danh sách tất cả khách hàng."""
     try:
+        if g.current_user.role == 'staff':
+            from ..models import LichHen, ChiTietLichHen, DichVu
+            customers = (KhachHang.query.join(LichHen, LichHen.makh == KhachHang.makh)
+                         .filter(LichHen.manv == g.current_user.manv).distinct()
+                         .order_by(KhachHang.makh).all())
+            services = {}
+            rows = (db.session.query(LichHen.makh, DichVu.madv, DichVu.tendv)
+                    .join(ChiTietLichHen, ChiTietLichHen.malh == LichHen.malh)
+                    .join(DichVu, DichVu.madv == ChiTietLichHen.madv)
+                    .filter(LichHen.manv == g.current_user.manv).distinct()
+                    .order_by(DichVu.madv).all())
+            for makh, madv, tendv in rows:
+                services.setdefault(makh, []).append(dict(madv=madv, tendv=tendv))
+            return jsonify([dict(makh=c.makh, hoten=c.hoten, services=services.get(c.makh, []))
+                            for c in customers]), 200
         customers = KhachHang.query.all()
         from ..services.rfid_service import held_cards_by_customer
         cards = held_cards_by_customer()

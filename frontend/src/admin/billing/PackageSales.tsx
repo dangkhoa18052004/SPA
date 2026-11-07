@@ -69,7 +69,7 @@ function Sales({ me }: { me: Me }) {
   const [paying, setPaying] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<ReceiptTarget | null>(null);
   const [giftTreatment, setGiftTreatment] = useState<number | null>(null);
-  const canGift = ['admin', 'manager'].includes(me.user.role);
+  const canGift = ['admin', 'manager', 'letan'].includes(me.user.role);
   const searchVersion = useRef(0);
   const searchTimer = useRef(0);
   async function searchCustomers(term: string, select?: number) {

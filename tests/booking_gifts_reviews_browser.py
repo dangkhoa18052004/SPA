@@ -125,11 +125,11 @@ def main():
         b.wait('document.getElementById("bookingContext").textContent.includes("không thuộc liệu trình")')
         assert b.evaluate('PackageCare.getUsages().length')==0
 
-        # Staff treatment UI -> real gift form; centered across all requested widths.
-        b.evaluate('localStorage.setItem("admin_token",'+json.dumps(staff_token)+');localStorage.setItem("admin_role","staff");localStorage.setItem("admin_user",JSON.stringify({role:"staff",hoten:"Staff Test"}))')
+        # Authorized admin -> real gift form; centered across all requested widths.
+        b.evaluate('localStorage.setItem("admin_token",'+json.dumps(admin_token)+');localStorage.setItem("admin_role","admin");localStorage.setItem("admin_user",JSON.stringify({role:"admin",hoten:"Admin Test"}))')
         navigate('/admin/packages#treatments')
         b.wait(q(f'[data-treatment-id="{single_id}"]'))
-        assert b.evaluate('document.querySelector("[data-package-tab=packages]").hidden')
+        assert not b.evaluate('document.querySelector("[data-package-tab=packages]").hidden')
         b.evaluate(q(f'[data-treatment-id="{single_id}"]')+'.click()')
         b.wait('!!document.getElementById("giftServiceButton")')
         for width in (1920,1440,1024,768,390):
@@ -146,8 +146,8 @@ def main():
         wait_selected(data['service']);b.wait(f'PackageCare.getUsages()[0]?.the_item_id==={original}')
         assert b.evaluate('PackageCare.getUsages().length')==1
         with app.app_context():
-            staff=db.session.get(NhanVien,app.config['TEST_STAFF_ID'])
-            _,expiring=ps.gift_service(single_id,dict(madv=data['service'],quantity=2,validity_days=7),staff)
+            admin=db.session.get(NhanVien,app.config['TEST_ADMIN_ID'])
+            _,expiring=ps.gift_service(single_id,dict(madv=data['service'],quantity=2,validity_days=7),admin)
             expiring_id=expiring.id
             db.session.get(TheLieuTrinh,single_id).expires_at=ps.local_now()-timedelta(days=1)
             db.session.commit()
@@ -203,6 +203,7 @@ def main():
         b.evaluate('document.querySelector("[data-edit-review]").click()');b.wait('document.getElementById("spaReviewDialog")?.open')
         assert b.evaluate('document.querySelector("#spaReviewDialog [name=rating]:checked").value')=='4'
         b.evaluate('document.querySelector(".review-close-button").click()');b.wait('!document.getElementById("spaReviewDialog")')
+        b.evaluate('localStorage.setItem("admin_token",'+json.dumps(staff_token)+');localStorage.setItem("admin_role","staff");localStorage.setItem("admin_user",JSON.stringify({role:"staff",hoten:"Staff Test"}))')
         navigate('/admin/reviews');b.wait('!!document.querySelector("[data-reply-review]")')
         assert b.evaluate('document.querySelectorAll("#adminReviews .review-card").length')==1
         b.evaluate('document.querySelector("[data-reply-review]").click()');b.wait('document.getElementById("spaReviewDialog")?.open')

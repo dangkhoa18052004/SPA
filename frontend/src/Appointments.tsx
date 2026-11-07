@@ -48,7 +48,7 @@ export default function Appointments() {
       <Form.Item name="from_date" label="Từ ngày"><Input type="date" /></Form.Item>
       <Form.Item name="to_date" label="Đến ngày"><Input type="date" /></Form.Item>
       <Form.Item name="status" label="Trạng thái"><Select allowClear placeholder="Tất cả trạng thái" options={statuses} /></Form.Item>
-      <Form.Item name="q" label="Khách hàng"><Input placeholder="Tên hoặc số điện thoại" maxLength={100} allowClear /></Form.Item>
+      <Form.Item name="q" label="Khách hàng"><Input placeholder="Tên khách hàng" maxLength={100} allowClear /></Form.Item>
       <Space wrap className="appointment-filter-actions"><Button type="primary" htmlType="submit">Lọc lịch hẹn</Button>
         <Button disabled={!resource.data} onClick={() => { const values = { from_date: resource.data!.today, to_date: resource.data!.today };
           form.resetFields(); form.setFieldsValue(values); apply(values); }}>Hôm nay</Button>
@@ -65,12 +65,12 @@ export default function Appointments() {
         <div className="card-head"><b>{dateLabel(item.scheduled_at)} · {time(item.scheduled_at)}</b><AppointmentStatus item={item} /></div>
         <h2>{item.customer_name}</h2><p>{services(item)}</p>
         <p>{time(item.scheduled_at)}–{time(item.ends_at)} · {item.duration_minutes} phút</p>
-        <p>{item.customer_phone || 'Chưa có số điện thoại'}</p>
+        {item.customer_phone && <p>{item.customer_phone}</p>}
         <Button onClick={() => setSelected(item)}>Xem chi tiết</Button>
       </Card>)}</div>
       <Table<EmployeeAppointment> className="desktop-table" rowKey="id" dataSource={resource.data?.items} pagination={false} scroll={{ x: 780 }} columns={[
         { title: 'Ngày / giờ', render: (_, item) => <><b>{dateLabel(item.scheduled_at)}</b><div>{time(item.scheduled_at)}–{time(item.ends_at)}</div></> },
-        { title: 'Khách hàng', render: (_, item) => <><b>{item.customer_name}</b><div>{item.customer_phone || 'Chưa có số điện thoại'}</div></> },
+        { title: 'Khách hàng', render: (_, item) => <><b>{item.customer_name}</b>{item.customer_phone && <div>{item.customer_phone}</div>}</> },
         { title: 'Dịch vụ', render: (_, item) => services(item) },
         { title: 'Trạng thái', render: (_, item) => <AppointmentStatus item={item} /> },
         { title: '', render: (_, item) => <Button onClick={() => setSelected(item)}>Xem chi tiết</Button> },
@@ -83,7 +83,7 @@ export default function Appointments() {
           { key: 'id', label: 'Mã lịch hẹn', children: `#${selected.id}` },
           { key: 'date', label: 'Ngày hẹn', children: dateLabel(selected.scheduled_at) },
           { key: 'time', label: 'Khung giờ', children: `${time(selected.scheduled_at)}–${time(selected.ends_at)}` },
-          { key: 'phone', label: 'Số điện thoại', children: selected.customer_phone || 'Chưa có' },
+          ...(selected.customer_phone ? [{ key: 'phone', label: 'Số điện thoại', children: selected.customer_phone }] : []),
           { key: 'services', label: 'Dịch vụ', children: selected.services.map(service => <div key={service.id}>{service.name} · {service.duration_minutes} phút</div>) },
           { key: 'note', label: 'Ghi chú', children: <span className="appointment-note">{selected.note || 'Không có ghi chú'}</span> },
         ]} />

@@ -32,7 +32,7 @@ describe('shared admin menu', () => {
     expect(desk).toEqual(expect.arrayContaining(['/admin/appointments', '/admin/package-sales', '/admin/crm']));
     expect(desk.some(h => h.startsWith('/admin/operations'))).toBe(false);
     expect(desk).not.toContain('/admin/reviews');
-    expect(desk).not.toContain('/admin/packages');
+    expect(desk).toContain('/admin/packages');
     expect(staff).toContain('/admin/packages');
     expect(staff).toEqual(expect.arrayContaining(['/employee/appointments', '/employee/income']));
     expect(staff).not.toContain('/admin/appointments');

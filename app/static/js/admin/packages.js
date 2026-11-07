@@ -90,11 +90,12 @@
     }
 
     async function initList() {
-        const treatmentOnly = localStorage.getItem('admin_role') === 'staff';
+        const treatmentOnly = ['staff','letan'].includes(localStorage.getItem('admin_role'));
+        if(localStorage.getItem('admin_role')==='staff')document.getElementById('treatmentSearch').placeholder='Tên khách hoặc mã liệu trình';
         if(treatmentOnly) {
             document.querySelector('[data-package-tab="packages"]').hidden=true;
             document.querySelector('.package-primary-action').hidden=true;
-            document.querySelector('a[href="/admin/package-sales"]').hidden=true;
+            if(localStorage.getItem('admin_role')==='staff')document.querySelector('a[href="/admin/package-sales"]').hidden=true;
         }
         const notice = sessionStorage.getItem('admin_package_notice');
         if (notice) {
