@@ -23,6 +23,7 @@ jobs:
       APP_ENV: testing
       TEST_LOYALTY_POSTGRES_URL: postgresql://binspa_test:isolated-test-password@127.0.0.1:5432/binspa_test
       PYTHONDONTWRITEBYTECODE: '1'
+      TZ: Asia/Ho_Chi_Minh
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
