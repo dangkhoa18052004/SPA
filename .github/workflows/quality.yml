@@ -41,19 +41,13 @@ jobs:
       - run: npm --prefix frontend test
       - run: node --test tests/*.test.cjs
       - run: python -m pytest -q --disable-warnings
-      - run: python tests/operations_browser_check.py
-      - run: python tests/phase4_browser_check.py
-      - run: python tests/phase5_browser_check.py
-      - run: python tests/booking_catalog_browser_check.py
-      - run: python tests/phase6_browser_check.py
-      - run: python tests/ai_chat_navigation_browser_check.py
-      - run: python tests/staff_security_browser_check.py
-      - run: python tests/admin_care_browser_check.py
+      - run: python scripts/check_ui.py --suite ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ui-browser-screenshots
           path: |
+            .test-tmp/ui-check-*/*.log
             .test-tmp/operations-browser-*/*.png
             .test-tmp/phase4-browser-*/*.png
             .test-tmp/phase5-browser-*/*.png
