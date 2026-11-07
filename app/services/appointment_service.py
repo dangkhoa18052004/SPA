@@ -11,6 +11,7 @@ from flask import current_app
 from sqlalchemy import func, and_, or_
 
 from ..extensions import db
+from ..time_utils import vn_now
 from ..models import (
     LichHen,
     ChiTietLichHen,
@@ -420,7 +421,7 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
                 except ValueError:
                     raise AppointmentValidationError("Định dạng ngày giờ không hợp lệ (cần YYYY-MM-DDTHH:MM)")
 
-    if start_dt < datetime.now():
+    if start_dt < vn_now():
         raise AppointmentValidationError("Không thể đặt lịch trong quá khứ")
 
     # 2. Validate customer
@@ -575,11 +576,6 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
 CUSTOMER_EDITABLE_STATUSES = (AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED)
 NO_SHOW_GRACE_MINUTES = 30
 NO_SHOW_EMAIL_MAX_AGE_HOURS = 24
-
-
-def vn_now():
-    """Giờ Việt Nam dạng naive, cùng quy ước với LichHen.ngaygio (không phụ thuộc múi giờ máy chủ)."""
-    return datetime.utcnow() + timedelta(hours=7)
 
 
 def customer_can_modify(apt, now=None):

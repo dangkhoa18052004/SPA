@@ -10,6 +10,7 @@ from app.models import (KhachHang, NhanVien, DichVu, LichHen, HoaDon, ThanhToan,
     Branch, BranchMembership, BranchGeoPolicy, AttendanceSession, AttendancePeriod, PayrollPeriod, PayrollLine,
     CommissionEntry, ReportExportAudit, AppointmentOutcome, AuthRateBucket, WorkerHeartbeat, NotificationJob)
 from app.services import bi_service, runtime_service, package_service as ps, appointment_service
+from app.time_utils import vn_to_utc_naive
 
 RANGE = 'from=2026-10-01&to=2026-10-15'
 
@@ -37,7 +38,9 @@ def bi_records(app):
         invoice = HoaDon(makh=customer, manv=sid, tongtien=900000, trangthai='Chưa thanh toán')
         db.session.add(invoice); db.session.flush()
         for stamp, amount in [('2026-10-01T00:00', 100000), ('2026-10-15T23:59:59', 200000), ('2026-10-16T00:00', 300000)]:
-            db.session.add(ThanhToan(mahd=invoice.mahd, sotien=amount, ngaythanhtoan=datetime.fromisoformat(stamp)))
+            # These are Vietnam business dates; ThanhToan stores legacy naive UTC.
+            db.session.add(ThanhToan(mahd=invoice.mahd, sotien=amount,
+                                    ngaythanhtoan=vn_to_utc_naive(datetime.fromisoformat(stamp))))
         db.session.add(CommissionEntry(malh=apts[2].malh, madv=svc.madv, manv=sid, service_name=svc.tendv,
             source_type='regular', base_amount=100000, amount=30000, rate_percent=30, status='active', earned_at=datetime(2026, 10, 10)))
         for branch in (b1, b2):

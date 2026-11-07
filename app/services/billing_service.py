@@ -1,21 +1,19 @@
 """Read-only view of service invoices and package sale receipts."""
 import json
-from datetime import timezone, timedelta
+from datetime import timezone
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy.orm import joinedload, selectinload
 from ..models import HoaDon, GoiDichVuPurchase, ChiTietHoaDon
+from ..time_utils import VIETNAM_TZ, to_vietnam
 from . import loyalty_service as loyalty
 
-LOCAL_TZ = timezone(timedelta(hours=7))
+LOCAL_TZ = VIETNAM_TZ
 
 
 def timestamp(value, local=False):
-    if value is None:
-        return None
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=LOCAL_TZ if local else timezone.utc)
-    return value.astimezone(LOCAL_TZ).isoformat()
+    converted = to_vietnam(value, source=LOCAL_TZ if local else timezone.utc)
+    return converted.isoformat() if converted else None
 
 
 def service_query():
