@@ -157,7 +157,8 @@ class AppointmentStatus:
 # bảng lịch hẹn
 class LichHen(db.Model):
     __tablename__ = 'lichhen'
-    __table_args__ = (db.Index('ix_lichhen_customer_date', 'makh', 'ngaygio'),)
+    __table_args__ = (db.Index('ix_lichhen_customer_date', 'makh', 'ngaygio'),
+                      db.Index('ix_lichhen_manv_ngaygio', 'manv', 'ngaygio'))
     malh = db.Column(db.Integer, primary_key=True)
     ngaygio = db.Column(db.DateTime, nullable=False, index=True)
     trangthai = db.Column(db.String(50), default=AppointmentStatus.PENDING, index=True)
@@ -359,8 +360,10 @@ class DangKyCaLam(db.Model):
 # bảng đánh giá dịch vụ sau khi hoàn thành lịch hẹn
 class DanhGia(db.Model):
     __tablename__ = 'danhgia'
+    # Preserve the existing migration contract (0003), including SQL deletes.
+    __table_args__ = (db.UniqueConstraint('malh'),)
     madg = db.Column(db.Integer, primary_key=True)
-    malh = db.Column(db.Integer, db.ForeignKey('lichhen.malh'), nullable=False, unique=True, index=True)
+    malh = db.Column(db.Integer, db.ForeignKey('lichhen.malh', ondelete='CASCADE'), nullable=False, unique=True, index=True)
     makh = db.Column(db.Integer, db.ForeignKey('khachhang.makh'), nullable=False, index=True)
     manv = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=True, index=True)
     rating = db.Column(db.Integer, nullable=False)  # 1 đến 5 sao
