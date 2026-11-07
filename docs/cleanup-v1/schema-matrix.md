@@ -1,21 +1,17 @@
 # Schema matrix - read-only checkpoint 07/11/2026
 
-Configured database: revision 20261104_0027. Source head: 20261107_0028. 69 business tables plus alembic_version. No missing or extra business tables. No customer rows were queried. Server defaults and historical clock semantics require separate review.
+Configured database: revision 20261104_0027. Source head: 20261107_0029. 69 business tables plus alembic_version. No missing or extra business tables. No customer rows were queried. Server defaults and historical clock semantics require separate review.
 
 Reproduce: `python scripts/audit_schema.py --output output/cleanup-v1-2026-11-07/configured-schema-audit.json` (read-only; exit 1 means differences, not an instruction to apply DDL).
 
-## Differences
+## Differences (latest read-only checkpoint)
 
-- `('remove_constraint', UniqueConstraint(Column('malh', NullType(), table=<danhgia>)))`
-- `('remove_fk', ForeignKeyConstraint(<sqlalchemy.sql.base.ReadOnlyColumnCollection object>, None, name='danhgia_malh_fkey', ondelete='CASCADE', table=Table('danhgia', MetaData(), Column('malh', NullType(), ForeignKey('lichhen.malh'), table=<danhgia>), schema=None)))`
-- `('add_fk', ForeignKeyConstraint(<sqlalchemy.sql.base.ReadOnlyColumnCollection object>, None, table=Table('danhgia', MetaData(), Column('malh', NullType(), ForeignKey('lichhen.malh'), table=<danhgia>), schema=None)))`
-- `('remove_index', Index('ix_lichhen_manv_ngaygio', Column('manv', INTEGER(), table=<lichhen>), Column('ngaygio', TIMESTAMP(), table=<lichhen>, nullable=False)))`
 - `('add_index', Index('ix_lichhen_manv', Column('manv', Integer(), table=<lichhen>)))`
 - `('add_index', Index('ix_lichhen_ngaygio', Column('ngaygio', DateTime(), table=<lichhen>, nullable=False)))`
 - `('add_column', None, 'thelieutrinhitem', Column('gift_request_key', String(length=64), table=<thelieutrinhitem>))`
 - `('add_index', Index('uq_thelieutrinhitem_gift_request_key', Column('gift_request_key', String(length=64), table=<thelieutrinhitem>), unique=True))`
 
-Do not apply autogenerate remove operations blindly. The review unique constraint/CASCADE and composite appointment index may be intentional legacy objects. Two missing single-column appointment indexes need an explicit migration proposal. The gift column/index are covered by approved 0028. No additional DDL has been applied.
+Model now preserves the historical review unique/CASCADE and composite appointment index. Four remaining deltas are covered by prepared migrations 0028 (gift column/index) and 0029 (two missing baseline appointment indexes). No operational DDL has been applied. 0029 validates existing names, repairs only missing indexes, and preserves baseline indexes on downgrade. Isolated SQLite/PostgreSQL migration/schema/404 checks: 30 passed.
 
 ## Tables
 

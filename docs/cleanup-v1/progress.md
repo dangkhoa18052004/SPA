@@ -4,6 +4,17 @@ Kế hoạch: [plans/2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2
 
 Trạng thái: Chưa bắt đầu → Đang làm → Chờ quyết định cụ thể / Đã triển khai → Đã kiểm thử → Đã nghiệm thu.
 
+## Checkpoint mới nhất — admin retirement và schema
+
+- `311452e`: model khớp FK/CASCADE/unique và composite index lịch sử; migration 0029 sửa hai index baseline thiếu, không đổi dòng dữ liệu/giờ. **30 ca SQLite/PostgreSQL/schema/404 đạt**. Đọc DB cấu hình trong READ ONLY còn **4 delta**, đúng gói 0028 + 0029; DB vẫn 0027, chưa áp dụng DDL. Chưa phát hiện bảng/cột đủ căn cứ drop.
+- `6ad7f65`: admin dùng React cố định, bỏ 6 flag rollout và query legacy; build thiếu trả 503, unknown route vẫn 404 có liên kết về tổng quan. Giữ Jinja tính lương khi GPS payroll tắt và trang lương cá nhân. Xóa **62 file** UI/Node/harness cũ; transport dùng chung ở `tests/browser_cdp.py`.
+- Bằng chứng mới sau retirement: **8/8 CI browser local**, **6/6 admin**, **skin-map Playwright**, **hai script cleanup** và **customer loyalty browser** đạt. Billing thêm ca giữ điểm/tiếp tục sau đóng, đóng QR đang chờ không hồi sinh UI, trả 0 đồng không tạo QR. Logs `output/cleanup-v1-2026-11-07/admin-retirement-*.log`. Vitest **73**, Node còn **39** sau nghỉ hưu test implementation cũ, build đạt; 87 tham chiếu static template và CSS import không thiếu file. API/nghiệp vụ giữ nguyên assertions; 95 ca contract delta đạt.
+- Full đầu retirement: 1.118 đạt / 6 assertion HTML cũ thất bại. Đã sửa/retire các assertion đó theo renderer hiện hành và giữ test API; bổ sung fallback liên kết ở HTML 404. Đang chạy full lại trên tree gồm model/migration mới (`admin-retirement-full-final.log`), chưa ghi kết quả xanh khi chưa xong.
+- FIX-03a đã triển khai và kiểm chứng (full trước retirement **1.118 đạt, 0 fail/skip**, frontend/Node/browser đạt). FIX-03b vẫn **chờ xác định nguồn dữ liệu**; không migration cộng/trừ 7h, không sửa DB đang chạy. Nội dung FIX-06 đã duyệt, không còn chờ chủ spa duyệt.
+- Tiếp tục UI khách và quyết định renderer/helper còn dùng, cập nhật ma trận/tài liệu, chốt QA trên source cuối. Hosted QA-02 chưa chạy do yêu cầu **chưa push/merge**. Không deploy.
+
+Các checkpoint sau đây được giữ để truy vết, không ghi đè checkpoint mới nhất trên.
+
 Checkpoint mới nhất 07/11: các thay đổi tồn đọng đã chia thành **12 commit local** trước khi làm tiếp: FIX-01 `b81ad02`, FIX-02 `e8296ca`, FIX-05/DB-01 `6bcec46`, FIX-04 `66f7200`, API-03 `3a96d1b`, nền tảng giờ VN `5c4a623`, API-01/02 `3458047`, UI asset `87a0fa5`, harness `15fc4d6`, archive `6eb4f40`, INV `c1bd08c`, nội dung đã duyệt/tài liệu `ab7a45b`. Sau đó FIX-03a code mới ở `e89cbab`. **Chưa push, chưa merge main.** Các chữ “Working tree” trong checkpoint cũ bên dưới là lịch sử, không còn nghĩa chưa commit.
 
 FIX-03a: full PostgreSQL tạm/SQLite **1.118 đạt**, 0 fail/skip; Vitest **73**, Node **59**, build đạt. Log `output/cleanup-v1-2026-11-07/fix03a-full-final.log`, `fix03a-vitest.log`, `fix03a-node.log`, `fix03a-build.log`. Browser CI sáu nhóm đầu đạt; script bảo mật lỗi import đã sửa và chạy riêng đạt (`fix03a-browser-security.log`); admin đang kiểm tiếp. FIX-03b **chờ xác định nguồn dữ liệu**; không migration cộng/trừ 7h, không sửa DB đang chạy. INV/API/UI/CLEAN tiếp tục độc lập.

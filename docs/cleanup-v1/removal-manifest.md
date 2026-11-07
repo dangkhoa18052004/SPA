@@ -2,6 +2,22 @@
 
 Mỗi dòng: đối tượng, bằng chứng trước khi xóa, bên thay thế, kết quả sau xóa. Điều kiện xóa theo mục 7 của kế hoạch.
 
+## UI-01 / CLEAN-01 — admin renderer (checkpoint mới)
+
+Các màn admin đã chốt React dùng `frontend/src/admin/` và `operations/portal.html`. Route không còn gọi template cũ; `?ui=legacy` được bỏ qua, flag rollout không còn quyết định renderer. Thiếu entry/CSS/chunk trả 503 trước khi nạp giao diện hỏng. Giữ nguyên route sâu và quyền API. `PAYROLL_V2_ENABLED=false` vẫn mở Jinja tính/điều chỉnh lương; `/admin/my-salary` giữ Jinja hoặc chuyển cổng nhân viên theo feature nghiệp vụ.
+
+| Nhóm xóa | File | Thay thế / bằng chứng |
+|---|---|---|
+| 23 template | `app/templates/admin/{login,dashboard,profile,profile_info,change_password,appointments,customers,invoices,package_sales,services,packages,package_form,package_detail,staff,roles,shifts,approve_shifts,my_schedule,register_shift,loyalty,reviews,chat,skin_service_map}.html` | Sáu nhóm admin browser và skin-map React; 23 route kiểm renderer, query cũ và build thiếu; không còn render/include runtime |
+| 21 JS | `app/static/js/admin/{admin_login,appointments,approve_shifts,chat,customers,dashboard,invoice-payment,invoice-receipt,invoices,loyalty,my_schedule,package-sales,packages,profile,register_shifts,roles,services,shifts,skin-service-map,staff,voucher-gifts}.js` | React booking/billing/catalog/people/care; bỏ include receipt khỏi layout lương; auth/customer/shared helper còn caller được giữ |
+| 6 CSS | `css/admin/{appointment-treatments,invoice-receipt,login,packages,profile}.css`, `css/chat.css` dưới `app/static/` | CSS React tương ứng; giữ CSS main/modals/dashboard vì layout lương vẫn import |
+| 4 Node test của implementation cũ | `appointment-actions-ui`, `admin-package-booking-ui`, `invoice-payment-ui`, `invoice-receipt-ui` `.test.cjs` | Vitest booking/billing, browser booking/billing: quyền, exact item, expiry, tiền thừa, phiếu dịch vụ/gói, response mất, đã trả tiền; bổ sung QR response chậm/đóng, đặt điểm/tiếp tục và trả 0 đồng. Bỏ ba case cũ đầu `loyalty-ui.test.cjs`; các case helper khách còn dùng giữ nguyên |
+| 8 harness cũ | `billing_browser_check.py`, `admin_package_booking_browser.py`, `loyalty_browser_check.py`, `loyalty_gift_desk_browser_check.py`, `loyalty_reward_form_browser_check.py`, `ui_improvements_browser_check.py`, `skin-service-map.playwright.js`, `ui-review-admin-login.playwright.js` | Sáu suite admin, skin-map, customer loyalty và cleanup qua `scripts/check_ui.py`. Phần transport CDP được giữ ở `tests/browser_cdp.py`, các import đã chuyển; không xóa helper đang dùng |
+
+Tổng **62 file cũ đã xóa**, thêm một module helper dùng chung. Danh sách 54 file UI/Node tường minh ở `output/cleanup-v1-2026-11-07/admin-retired-files.json`; tám harness liệt kê riêng trên. Các Python test chỉ so khớp HTML/JS đã xóa được nghỉ hưu; giữ toàn bộ test API/nghiệp vụ trong cùng file. Số Node còn hoạt động là **39**, Vitest **73**; không so tổng số với baseline như thể không có retirement.
+
+Không xóa upload, backup, dữ liệu lương, bảng hay migration lịch sử. Shared customer auth/payment/package/chat là implementation đang có caller, không phải file thừa.
+
 ## Gói bổ sung schema — FIX-05 / DB-02 (07/11/2026)
 
 Theo phương án A đã duyệt trong mục 6.1 kế hoạch: **không tạo/xóa bảng nghiệp vụ**, chỉ thêm cột nullable và unique index:

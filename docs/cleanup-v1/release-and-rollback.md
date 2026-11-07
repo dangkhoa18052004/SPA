@@ -9,7 +9,9 @@ Nguồn trạng thái: [progress.md](progress.md). Các mục chưa hoàn tất 
 - [Danh sách xóa/giữ](removal-manifest.md), [107 cột thời gian](time-columns.md), [phần FIX-03 còn mở](time-cutover.md).
 - Migration mới duy nhất đã chuẩn bị: `migrations/versions/20261107_0028_gift_request_key.py`. Một cột nullable + unique index; không backfill key cho quà cũ, không tạo/xóa bảng nghiệp vụ.
 
-Các thay đổi đang ở working tree nhánh `cleanup-v1`. Chưa tạo commit mới, push, merge, thay cấu hình hosted hoặc deploy. Hosted CI trên commit cuối chưa thể được xem là đạt khi chưa có commit được review/phát hành.
+Các thay đổi đã commit local theo từng nhóm trên `cleanup-v1`, gồm FIX-03a `e89cbab`, schema/index `311452e`, admin renderer/harness `6ad7f65`; xem progress.md cho các commit trước đó. Chủ dự án đã yêu cầu commit, đồng thời **chưa push, chưa merge main**. Không thay cấu hình hosted hoặc deploy. Hosted CI trên commit cuối còn chờ, không suy từ local thành hosted xanh.
+
+Checkpoint mới: source head **0029**. Model giữ FK/CASCADE/unique và composite index đã có trong migration lịch sử. Đọc schema ở transaction READ ONLY sau khi khớp model: còn đúng **4 delta** (gift column/index của 0028 và hai index lịch hẹn baseline của 0029). Migration `20261107_0029_restore_appointment_indexes.py` chỉ sửa index thiếu, kiểm tên/cột trước DDL, không xóa index khi downgrade vì chúng thuộc baseline cũ. Chưa áp dụng lên DB vận hành; gói 0029 cần review cùng release/backup. Không có migration giờ cũ.
 
 ## Gate local trên tree cuối
 
@@ -17,7 +19,7 @@ Các thay đổi đang ở working tree nhánh `cleanup-v1`. Chưa tạo commit 
 2. `npm --prefix frontend test -- --run`; `npm --prefix frontend run build`; `node --test tests/*.test.cjs`. Build phải sinh manifest và toàn bộ CSS/chunk. Không sửa trực tiếp `app/static/portal/`.
 3. Browser fixture mới, code/assets cùng tree: `python scripts/check_ui.py --suite cleanup` quản lý preview + hai script Playwright CLI; `--suite ci` chạy tám check trong workflow, hoặc `--suite phase4_browser` chạy riêng dashboard/booking. Kiểm role/privacy/gift/retry và phân trang/race/error, console/request lỗi, ảnh 390/1440, booking 360/390/768/1440, package/gift, QR giả và guest link. Danh mục đầy đủ tại browser-harnesses.md; log mới ở `.test-tmp/ui-check-*`.
 4. `git diff --check`; kiểm file được archive vẫn tới đúng tài liệu. Không cộng số test ở các lần chạy chồng nhau thành số ca duy nhất.
-5. Review diff; tạo commit theo nhóm sau khi chủ dự án duyệt. CI `.github/workflows/quality.yml` phải xanh trên commit phát hành, không dùng CI cũ hoặc chỉ full suite local làm chứng cứ hosted.
+5. Review diff và các commit local đã được chủ dự án yêu cầu. CI `.github/workflows/quality.yml` phải xanh trên commit phát hành sau khi được phép push; không dùng CI cũ hoặc chỉ full suite local làm chứng cứ hosted.
 
 ## DB và triển khai — chưa thực hiện
 
