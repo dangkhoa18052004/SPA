@@ -13,7 +13,7 @@ import re
 from datetime import datetime, time, timedelta
 
 from flask import current_app
-from sqlalchemy import or_
+from sqlalchemy import inspect, or_
 from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
@@ -138,6 +138,10 @@ def _held_card(uid):
 
 
 def held_cards_by_customer(makh_list=None):
+    # The desk/customer list remains usable before the optional RFID migration.
+    if not inspect(db.session.connection()).has_table(CustomerRFIDCard.__tablename__):
+        current_app.logger.warning('RFID schema not ready; customer list omits card information')
+        return {}
     query = CustomerRFIDCard.query.filter(CustomerRFIDCard.status.in_(CustomerRFIDCard.HELD_STATUSES))
     if makh_list is not None:
         query = query.filter(CustomerRFIDCard.makh.in_(makh_list))
