@@ -79,7 +79,7 @@ def create_invoice_from_appointment(appointment_id):
         db.session.rollback(); current_app.logger.error(f"Lỗi khi tạo hóa đơn: {e}"); return jsonify({"msg": "Tạo hóa đơn thất bại"}), 500
 
 @invoice_manage_bp.route("/invoices/<int:invoice_id>/record-payment", methods=["POST"])
-@roles_required('letan','staff', 'manager', 'admin')
+@roles_required('letan', 'manager', 'admin')
 def record_payment(invoice_id):
     data = request.get_json(silent=True) or {}
     try: sotien_nhan_duoc = Decimal(str(data.get("sotien")))

@@ -2,7 +2,7 @@ from flask import current_app, Blueprint, request, jsonify, g, render_template, 
 
 from ..extensions import db
 from ..decorators import customer_required, roles_required
-from ..models import GoiDichVu, GoiDichVuPurchase, TheLieuTrinh, KhachHang, DichVu
+from ..models import GoiDichVu, GoiDichVuPurchase, TheLieuTrinh, KhachHang, DichVu, LichHen
 from ..services import package_service as service
 from ..services import loyalty_service as loyalty
 from ..services.appointment_service import AppointmentValidationError, AppointmentServiceError
@@ -42,7 +42,22 @@ def active_staff_roles(*roles):
 
 package_manager_required = active_staff_roles('admin', 'manager')
 package_sales_required = active_staff_roles('admin', 'manager', 'letan')
-treatment_staff_required = active_staff_roles('admin', 'manager', 'staff')
+treatment_staff_required = active_staff_roles('admin', 'manager', 'letan', 'staff')
+
+
+def visible_treatments():
+    query = TheLieuTrinh.query
+    if g.current_user.role == 'staff':
+        assigned_customer = db.session.query(LichHen.malh).filter(
+            LichHen.makh == TheLieuTrinh.makh, LichHen.manv == g.current_user.manv).exists()
+        query = query.filter(assigned_customer)
+    return query
+
+
+
+def staff_treatment_data(record):
+    return dict(service.serialize_treatment(record, True), customer_name=record.customer.hoten,
+                phone=record.customer.sdt if g.current_user.role != 'staff' else None)
 
 
 @package_bp.errorhandler(InvalidUploadError)
@@ -282,7 +297,7 @@ def update_package(package_id):
 @package_bp.route('/api/admin/packages/treatments')
 @treatment_staff_required
 def admin_treatments():
-    query = TheLieuTrinh.query.join(KhachHang)
+    query = visible_treatments().join(KhachHang)
     if 'makh' in request.args:
         raw_makh = request.args['makh']
         if not raw_makh.isdecimal() or int(raw_makh) <= 0:
@@ -290,7 +305,9 @@ def admin_treatments():
         query = query.filter(TheLieuTrinh.makh == int(raw_makh))
     term = request.args.get('search', '').strip()
     if term:
-        condition = KhachHang.hoten.ilike(f'%{term}%') | KhachHang.sdt.ilike(f'%{term}%')
+        condition = KhachHang.hoten.icontains(term, autoescape=True)
+        if g.current_user.role != 'staff':
+            condition = condition | KhachHang.sdt.icontains(term, autoescape=True)
         if term.isdigit():
             condition = condition | (TheLieuTrinh.mathe == int(term))
         query = query.filter(condition)
@@ -300,8 +317,7 @@ def admin_treatments():
     records = query.yield_per(100) if filter_status else query.limit(200).all()
     treatments = []
     for record in records:
-        treatment = dict(service.serialize_treatment(record, True),
-            customer_name=record.customer.hoten, phone=record.customer.sdt)
+        treatment = staff_treatment_data(record)
         if not filter_status or treatment['status'] == requested_status:
             treatments.append(treatment)
             if len(treatments) == 200:
@@ -312,15 +328,12 @@ def admin_treatments():
 @package_bp.route('/api/admin/packages/treatments/<int:record_id>')
 @treatment_staff_required
 def admin_treatment_detail(record_id):
-    record = db.session.get(TheLieuTrinh, record_id)
+    record = visible_treatments().filter(TheLieuTrinh.mathe == record_id).first()
     if not record:
         return jsonify(success=False, message='Không tìm thấy liệu trình'), 404
-    return jsonify(success=True, treatment=dict(
-        service.serialize_treatment(record, True),
-        customer_name=record.customer.hoten,
-        phone=record.customer.sdt
-    ), can_gift=g.current_user.role in ('admin', 'manager', 'staff'),
-        services=[dict(madv=s.madv, tendv=s.tendv) for s in DichVu.query.filter_by(active=True).order_by(DichVu.tendv).all()])
+    can_gift = g.current_user.role in ('admin', 'manager', 'letan')
+    return jsonify(success=True, treatment=staff_treatment_data(record), can_gift=can_gift,
+        services=[dict(madv=s.madv, tendv=s.tendv) for s in DichVu.query.filter_by(active=True).order_by(DichVu.tendv).all()] if can_gift else [])
 
 
 @package_bp.route('/api/admin/packages/treatments/<int:record_id>/gifts', methods=['POST'])

@@ -84,16 +84,19 @@ async (page, ctx) => {
     await modal.waitFor();
     await pickByMouse(modal.getByRole('combobox',{name:'Dịch vụ tặng',exact:true}),paidItem.tendv.slice(0,10),paidItem.tendv);
     const giftRoute='**/api/admin/packages/treatments/*/gifts';
+    let loseGiftResponse=true;
     await page.route(giftRoute,async route=>{
+      if(!loseGiftResponse){await route.continue();return;}
+      loseGiftResponse=false;
       const result=await route.fetch();
       await route.fulfill({status:502,json:{message:result.status()===201?'Simulated lost response':'Unexpected '+result.status()}});
     });
     try {
       await modal.getByRole('button',{name:'Xác nhận tặng',exact:true}).click();
-      await modal.getByRole('button',{name:'Kiểm tra liệu trình',exact:true}).click();
+      await modal.getByRole('button',{name:'Thử lại cùng yêu cầu',exact:true}).click();
       await modal.waitFor({state:'hidden'});
     } finally { await page.unroute(giftRoute); }
-    assert(posts===2,'G10 no automatic repost after lost response');
+    assert(posts===3,'G10 explicit retry uses the same key after lost response');
     assert(!new URL(page.url()).searchParams.has('gift'),'G11 gift=1 cleared so reload cannot reopen the form');
     await page.reload();
     await page.getByRole('dialog').filter({hasText:`Liệu trình #${treatment}`}).waitFor();
@@ -102,37 +105,31 @@ async (page, ctx) => {
     const samePaid=detail.items.find(i=>i.id===paidItem.id);
     assert(detail.items.filter(i=>i.source_type==='gift').length===2,'G04 both gifts kept');
     assert(samePaid.total_sessions===paidItem.total_sessions&&samePaid.source_type!=='gift','G03 paid item not increased by same-service gift');
-    checks.push('G03/G04/G10/G11 same-service gift is separate, lost response not reposted, reload safe');
-    // G08 permissions: server rejects letan and customer even without UI.
+    checks.push('G03/G04/G10/G11 same-service gift is separate, lost response replayed once, reload safe');
+    // G08: the front desk gifts, technicians only read assigned customers' treatments.
     const giftBody={makh:detail.makh,madv:gift.madv,quantity:1,gift_note:'permission probe'};
     await login('letan');
     const letan=await call(`/api/admin/packages/treatments/${treatment}/gifts`,'POST',giftBody);
     await page.goto(base+'/admin/package-sales');
     await page.getByRole('heading',{name:'Bán gói tại quầy'}).waitFor();
-    assert(await page.getByRole('button',{name:'Tặng thêm dịch vụ',exact:true}).count()===0,'Reception sees no gift button');
+    assert(await page.getByRole('button',{name:'Tặng thêm dịch vụ',exact:true}).count()>0,'Reception sees gift entry');
     await login('customer');
     const customerProbe=await call(`/api/admin/packages/treatments/${treatment}/gifts`,'POST',giftBody);
-    assert([401,403].includes(letan.status)&&[401,403].includes(customerProbe.status),`G08 server rejects letan(${letan.status})/customer(${customerProbe.status})`);
-    // Staff entry point creates a real gift in the fixture.
+    assert(letan.status===201&&[401,403].includes(customerProbe.status),`G08 reception gifts(${letan.status}), customer rejected(${customerProbe.status})`);
+    // Staff entry point is read-only.
     await login('staff');
     await page.setViewportSize({width:390,height:900});
     await page.goto(base+'/employee/account');
-    await page.getByRole('link',{name:'Liệu trình / tặng dịch vụ',exact:true}).click();
+    await page.getByRole('link',{name:'Liệu trình khách hàng',exact:true}).click();
     const card=page.locator('.mobile-cards .ant-card').filter({hasText:`#${treatment} ·`});
-    await card.getByRole('button',{name:'Tặng thêm dịch vụ',exact:true}).click();
-    await modal.waitFor();
-    await modal.getByRole('button',{name:'Hủy',exact:true}).click();
-    await modal.waitFor({state:'hidden'});
-    assert(posts===4,'Staff cancel does not gift (2 UI gifts + 2 rejected permission probes)');
-    await page.getByRole('button',{name:'Tặng dịch vụ',exact:true}).click();
-    await pickByMouse(modal.getByRole('combobox',{name:'Dịch vụ tặng',exact:true}),'Dịch vụ 04','Dịch vụ 04 massage trong tên');
-    await modal.getByRole('button',{name:'Xác nhận tặng',exact:true}).click();
-    await modal.waitFor({state:'hidden'});
+    await card.getByRole('button',{name:'Chi tiết',exact:true}).click();
+    await page.getByRole('dialog').filter({hasText:`Liệu trình #${treatment}`}).waitFor();
+    assert(await page.getByRole('button',{name:'Tặng dịch vụ',exact:true}).count()===0,'Staff has no gift action');
+    assert((await call(`/api/admin/packages/treatments/${treatment}/gifts`,'POST',giftBody)).status===403,'Staff cannot gift through API');
     await page.screenshot({path:`${out}/gift-staff-mobile.png`,fullPage:true});
     detail=(await get('/api/admin/packages/treatments/'+treatment)).treatment;
-    const staffGift=detail.items.find(i=>i.source_type==='gift'&&i.tendv.startsWith('Dịch vụ 04'));
-    assert(posts===5&&staffGift&&staffGift.total_sessions===1,'Staff created one gift');
-    checks.push('G08 staff gifts via account entry; letan/customer rejected by API and UI');
+    assert(detail.phone===null,'Staff treatment hides phone');
+    checks.push('G08 reception gifts; technician reads assigned treatments without contact or gift action; customer rejected');
     // G12/G13 customer sees and books the exact gift item.
     await login('customer');
     await page.goto(base+'/profile#treatments');

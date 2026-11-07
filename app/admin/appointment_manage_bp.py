@@ -513,6 +513,9 @@ def get_appointment_detail(malh):
             'created_by_staff_name': apt.booking_creator.hoten if apt.booking_creator else None,
         }
 
+        if staff.role == 'staff' and result['khachhang']:
+            result['khachhang'] = {key: result['khachhang'][key] for key in ('makh', 'hoten')}
+
         return jsonify({"success": True, "appointment": result}), 200
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy chi tiết lịch hẹn: {e}", exc_info=True)

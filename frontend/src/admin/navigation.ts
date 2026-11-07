@@ -52,7 +52,7 @@ export function adminMenu(me: Me): NavGroup[] {
       ...(admin ? [{ href: '/admin/salary', label: 'Lịch sử lương cũ' }] : [])] },
     { key: 'catalog', label: 'Danh mục', icon: 'D', items: [
       ...(admin ? [{ href: '/admin/services', label: 'Dịch vụ' }] : []),
-      ...(!frontDesk ? [{ href: '/admin/packages', label: role === 'staff' ? 'Liệu trình khách hàng' : 'Gói dịch vụ' }] : [])] },
+      { href: '/admin/packages', label: finance ? 'Gói dịch vụ' : 'Liệu trình khách hàng' }] },
     { key: 'care', label: 'Chăm sóc', icon: 'K', items: [
       ...(internal && f.crm ? [{ href: '/admin/crm', label: 'Chăm sóc khách hàng' }] : []),
       ...(finance ? [{ href: '/admin/skin-service-map', label: 'Dịch vụ theo loại mụn' }] : []),

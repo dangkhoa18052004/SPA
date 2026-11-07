@@ -119,7 +119,7 @@ def employee_appointment_data(item):
     return dict(id=item.malh, scheduled_at=start.isoformat(),
         ends_at=(start + timedelta(minutes=duration)).isoformat(), duration_minutes=duration,
         customer_name=item.khachhang.hoten if item.khachhang else 'Khách hàng',
-        customer_phone=item.khachhang.sdt if item.khachhang else None,
+        customer_phone=item.khachhang.sdt if item.khachhang and g.current_user.role != 'staff' else None,
         services=services, status=status, status_label=AppointmentStatus.to_vietnamese(status),
         note=split_notes(item.ghichu)[0] or '')
 
@@ -158,9 +158,11 @@ def employee_appointments():
     if len(search) > 100:
         raise att.OperationsError('Từ khóa tìm kiếm tối đa 100 ký tự')
     if search:
-        query = query.join(LichHen.khachhang).filter(or_(
-            KhachHang.hoten.icontains(search, autoescape=True),
-            KhachHang.sdt.icontains(search, autoescape=True)))
+        query = query.join(LichHen.khachhang)
+        match = KhachHang.hoten.icontains(search, autoescape=True)
+        if g.current_user.role != 'staff':
+            match = or_(match, KhachHang.sdt.icontains(search, autoescape=True))
+        query = query.filter(match)
     query = query.options(joinedload(LichHen.khachhang),
         joinedload(LichHen.chitiet).joinedload(ChiTietLichHen.dichvu)).order_by(
             case((LichHen.ngaygio >= now, 0), else_=1),

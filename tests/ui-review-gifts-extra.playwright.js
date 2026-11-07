@@ -196,7 +196,7 @@ async (page, ctx) => {
     assert(g15Book.status<300,'G15 gift booking still allowed '+g15Book.status);
     await page.screenshot({path:`${out}/g15-customer-expired-package-gift-ok.png`,fullPage:true});
     checks.push('G15 gift keeps its own expiry after package expiry; package sessions blocked');
-    // G16: two tabs submit independently -> two gifts (UI guard is per form, not backend idempotency).
+    // G16: opening two forms creates two distinct intentional actions (different durable keys).
     await login('admin');
     await page.setViewportSize({width:1440,height:900});
     const tab2=await page.context().newPage();
@@ -212,7 +212,8 @@ async (page, ctx) => {
       await Promise.all([modal.getByRole('button',{name:'Xác nhận tặng',exact:true}).click(),modal2.getByRole('button',{name:'Xác nhận tặng',exact:true}).click()]);
       await modal.waitFor({state:'hidden'});await modal2.waitFor({state:'hidden'});
       const after16=(await treatmentOf(A.mathe)).items.filter(i=>i.source_type==='gift').length;
-      notes.push(`G16 two tabs, same gift submitted once each -> ${after16-before16} gift rows (no backend idempotency key)`);
+      assert(after16-before16===2,'G16 distinct form actions each create their intended gift');
+      notes.push(`G16 two independently opened forms -> ${after16-before16} intentional gifts; same-key replay is covered separately`);
     } finally { await tab2.close(); }
     // G17: VietQR sale confirmed by mocked bank -> gift button with same paid rule.
     await page.route('**/img.vietqr.io/**',r=>r.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')}));

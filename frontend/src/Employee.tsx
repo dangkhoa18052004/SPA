@@ -226,6 +226,6 @@ export function Account({ me }: { me: Me }) {
     <p>Cơ sở: {me.branches.map(b => b.name).join(', ') || 'Chưa được phân cơ sở'}</p>
     <p>GPS chỉ được lấy khi nhấn chấm vào/ra. Khi từ chối quyền vị trí, bật lại trong cài đặt trình duyệt hoặc gửi yêu cầu chỉnh công cho quản lý.</p>
     <Space wrap><Button href="/admin/profile">Hồ sơ và mật khẩu</Button>
-      {me.features.admin_catalog && ['admin', 'manager', 'staff'].includes(me.user.role) && <Button href="/admin/packages?tab=treatments">Liệu trình / tặng dịch vụ</Button>}
+      {me.features.admin_catalog && ['admin', 'manager', 'letan', 'staff'].includes(me.user.role) && <Button href="/admin/packages?tab=treatments">{me.user.role === 'staff' ? 'Liệu trình khách hàng' : 'Liệu trình / tặng dịch vụ'}</Button>}
       {me.features.staff_security && <Button href="/admin/security">Bảo mật tài khoản</Button>}<Button onClick={() => { void logout(); }}>Đăng xuất</Button></Space></Card></>;
 }

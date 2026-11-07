@@ -39,7 +39,7 @@ def test_all_history_and_details_are_scoped_to_current_employee(client, staff_au
     first = data['items'][0]
     assert first['scheduled_at'] == '2026-10-15T14:00:00+07:00'
     assert first['ends_at'] == '2026-10-15T15:00:00+07:00'
-    assert first['customer_name'] == 'Khách hàng Test' and first['customer_phone'] == '0900000002'
+    assert first['customer_name'] == 'Khách hàng Test' and first['customer_phone'] is None
     assert first['services'][0]['name'] == 'Massage thử'
     assert first['status_label'] == 'Chờ xác nhận'
     assert 'PRIVATE' not in result.get_data(as_text=True)
@@ -76,10 +76,11 @@ def test_id_deep_link_is_limited_to_own_appointments(client, staff_auth_headers,
 
 
 def test_customer_search_is_case_insensitive_and_escapes_wildcards(client, staff_auth_headers, bookings):
-    for value in ['khách', '0900000002']:
+    for value in ['khách']:
         result = client.get('/api/me/appointments', query_string=dict(q=value), headers=staff_auth_headers)
         assert result.status_code == 200 and result.json['total'] == 5
     assert client.get('/api/me/appointments', query_string=dict(q='%'), headers=staff_auth_headers).json['total'] == 0
+    assert client.get('/api/me/appointments', query_string=dict(q='0900000002'), headers=staff_auth_headers).json['total'] == 0
 
 
 @pytest.mark.parametrize('query', ['from_date=wrong', 'to_date=wrong', 'from_date=2026-10-16&to_date=2026-10-15',

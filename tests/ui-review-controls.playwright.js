@@ -112,24 +112,23 @@ async (page, ctx) => {
     await page.locator('#giftServiceButton').click();
     await page.locator('#giftServiceDialog select[name="madv"]').selectOption({index:4});
     const giftRoute='**/api/admin/packages/treatments/*/gifts';
-    await page.route(giftRoute,async route=>{await route.fetch();await route.fulfill({status:502,json:{message:'Simulated lost response'}});});
+    let loseGiftResponse=true;
+    await page.route(giftRoute,async route=>{if(!loseGiftResponse){await route.continue();return;}loseGiftResponse=false;await route.fetch();await route.fulfill({status:502,json:{message:'Simulated lost response'}});});
     try{
       await page.locator('#giftServiceDialog [type="submit"]').click();
-      await page.locator('#giftServiceDialog button',{hasText:'Kiểm tra liệu trình'}).waitFor();
-      await page.locator('#giftServiceDialog form').evaluate(f=>f.requestSubmit?.());
-      await page.locator('#giftServiceDialog button',{hasText:'Kiểm tra liệu trình'}).click();
+      await page.locator('#giftServiceDialog button',{hasText:'Thử lại cùng yêu cầu'}).click();
       await page.locator('#giftServiceDialog').waitFor({state:'hidden'});
     }finally{await page.unroute(giftRoute);}
     const afterGifts=(await get(`/api/admin/packages/treatments/${seeded.paid.mathe}`)).treatment.items.filter(i=>i.source_type==='gift').length;
-    assert(giftPosts===1&&afterGifts===before+1,`Legacy lost response: one POST (${giftPosts}), one new gift (${before}->${afterGifts})`);
+    assert(giftPosts===2&&afterGifts===before+1,`Legacy lost response: explicit replay (${giftPosts}), one new gift (${before}->${afterGifts})`);
     await page.goto(base+'/admin/packages?tab=treatments&mathe=999999&gift=1&ui=legacy');
     await page.locator('#treatmentDetailContent',{hasText:'Không tìm thấy liệu trình'}).waitFor();
     assert(await page.locator('#giftServiceDialog[open]').count()===0,'Unknown treatment does not open gift form');
     await login('letan');
-    // The legacy page itself answers letan with a blocking alert (observed manually); assert the server rule here.
+    // Reception can now read treatments and gift; package configuration stays restricted.
     notes.letanTreatmentApi=await page.evaluate(async id=>(await fetch('/api/admin/packages/treatments/'+id,{headers:{Authorization:'Bearer '+localStorage.getItem('admin_token')}})).status,seeded.paid.mathe);
-    assert(notes.letanTreatmentApi===403,'Reception cannot load treatment detail or gift form');
-    checks.push('P0-01 legacy gift form: stays legacy, gift=1 cleared, 360px fits, cancel safe, lost response not reposted, unknown id and letan blocked');
+    assert(notes.letanTreatmentApi===200,'Reception can load treatment detail');
+    checks.push('P0-01 legacy gift form: legacy retained, gift=1 cleared, 360px fits, cancel safe, same-key retry, unknown id blocked and reception allowed');
 
     // P1-02 dashboard row opens the exact appointment; reload and close behave.
     await login('admin');await page.setViewportSize({width:1440,height:900});
