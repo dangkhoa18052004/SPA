@@ -109,10 +109,13 @@ def main():
             renderer = ('Jinja salary when GPS payroll off; React history when on' if path == '/admin/salary' else
                 'Jinja personal salary or employee redirect' if path == '/admin/my-salary' else
                 'React main; incomplete build 503; rollout flags and legacy query retired') if path.startswith('/admin/') else (
-                'React main' if path.startswith('/employee') else 'Jinja/helper; inspect enhancement flag')
+                'React main' if path.startswith('/employee') else
+                'React booking; complete build required; legacy query retired' if path == '/appointments/create' else
+                'Jinja account shell + React panels; complete build required' if path == '/profile' else
+                'Primary Jinja/helper + progressive enhancement; no UI rollout flag')
             ui_rows.append((f'`{methods} {path}`', f'`{location}`', renderer,
                             '<br>'.join(f'`{t}`' for t in templates) or 'Helper/redirect/technical resource',
-                            'Keep; replacement/fallback must be verified per screen'))
+                            'Keep canonical renderer/technical resource; see architecture-and-retirement.md'))
     folder = ROOT / 'docs/cleanup-v1'
     write_table(folder / 'api-consumers.md',
         '# API consumers — generated source checkpoint\n\nRun `python scripts/cleanup_inventory.py`. '
