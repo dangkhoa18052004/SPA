@@ -1,6 +1,6 @@
 # Working tree files - review index
 
-Includes earlier cleanup checkpoints and this continuation. No commit/push/deploy. Do not attribute every pre-existing change to this continuation. Ignored build/output/test-cluster artifacts are not release source.
+Historical review index of the earlier working tree, not the current Git status. Those changes were committed locally in logical groups; see progress.md for the current commits and QA. No push/merge/deploy. Do not attribute every pre-existing change to the latest continuation. Ignored build/output/test-cluster artifacts are not release source.
 
 | Status | Workspace path |
 | --- | --- |
