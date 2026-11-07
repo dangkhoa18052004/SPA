@@ -47,7 +47,7 @@ async page => {
   await page.screenshot({path:'.test-tmp/customer-ui/text-resize-200.png'});
   checks.push('200% root text resize (not native browser zoom)');
   await page.route('**/chunks/account-panels-*.js', route => route.fulfill({ status: 503, body: 'temporary fixture failure' }));
-  await page.goto(base+'/__preview/session?customer=1');
+  await page.request.get(base+'/__preview/session?customer=1');
   await page.goto(base+'/profile#invoices');
   await page.locator('#account-entry-error').waitFor();
   await page.unroute('**/chunks/account-panels-*.js');

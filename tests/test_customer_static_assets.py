@@ -18,7 +18,11 @@ def test_customer_pages_static_assets(app, client):
         response = client.get(page)
         assert response.status_code == 200, page
         html = response.get_data(as_text=True)
-        for expected in ["/static/css/customers/style.css", "/static/css/customers/responsive.css", "/static/images/logo.jpg"]:
+        # Booking owns its Vite CSS; public/account pages share the Jinja layout.
+        expected_assets = ["/static/images/logo.jpg"]
+        expected_assets += ["/static/portal/"] if page == "/appointments/create" else [
+            "/static/css/customers/style.css", "/static/css/customers/responsive.css"]
+        for expected in expected_assets:
             assert expected in html, (page, expected)
         urls = set(re.findall(r'(?:href|src)=[\"\'](/static/[^\"\']+)', html))
         for url in urls:

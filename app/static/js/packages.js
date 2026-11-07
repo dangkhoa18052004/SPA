@@ -4,11 +4,10 @@
     const price = value => new Intl.NumberFormat('vi-VN', {style:'currency',currency:'VND'}).format(Number(value));
     const date = value => value ? new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '';
     const status = value => ({active:'Đang hoạt động', used_up:'Đã dùng hết', expired:'Hết hạn',cancelled:'Đã hủy',pending:'Chờ thanh toán',paid:'Đã thanh toán',failed:'Thất bại',reserved:'Đang giữ',consumed:'Đã sử dụng',released:'Đã trả lại'}[value] || value);
-    const isAdmin = () => document.querySelector('[data-package-page="admin"], [data-package-page="sales"]');
     async function api(url, method='GET', data) {
         const form = typeof FormData !== 'undefined' && data instanceof FormData;
-        const headers = isAdmin() ? window.getAuthHeaders(!form) : (form ? {} : {'Content-Type':'application/json'});
-        const fetcher = !isAdmin() && window.CustomerAuth ? window.CustomerAuth.fetch.bind(window.CustomerAuth) : fetch;
+        const headers = form ? {} : {'Content-Type':'application/json'};
+        const fetcher = window.CustomerAuth ? window.CustomerAuth.fetch.bind(window.CustomerAuth) : fetch;
         const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
         try{
         const response = await fetcher(url,{method,headers,signal:controller.signal, ...(data ? {body:form ? data : JSON.stringify(data)} : {})});

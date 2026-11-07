@@ -48,7 +48,9 @@ const response={ok:false,status:500,headers:{get:()=>process.argv[1]==='html'?'t
 const context={console:{error:()=>{}},Intl,Date,Map,AbortController,setTimeout,clearTimeout,window:{CustomerAuth:{fetch:async()=>{calls++;return response;}}},
  document:{querySelector:()=>null,getElementById:id=>id==='myTreatments'?list:null,addEventListener:()=>{}}};
 vm.runInNewContext(fs.readFileSync('app/static/js/packages.js','utf8'),context);
-context.window.PackageCare.loadTreatments().then(()=>{
+context.window.PackageCare.api('/api/packages/my-treatments').then(
+ ()=>assert.fail('An invalid response must reject'), error=>{
+ list.textContent=error.message;
  assert.equal(calls,1);
  assert(list.textContent.length>0);
  assert(!list.textContent.includes('Unexpected token'));
