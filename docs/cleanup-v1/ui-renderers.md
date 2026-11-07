@@ -14,16 +14,16 @@ Run `python scripts/cleanup_inventory.py`. This is a route/template map, not a p
 | `GET /admin/dashboard` | `app/admin/admin_bp.py:39` | React main + Jinja fallback | `admin/dashboard.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /admin/invoices` | `app/admin/admin_bp.py:112` | React main + Jinja fallback | `admin/invoices.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /admin/login` | `app/admin/admin_bp.py:34` | React main + Jinja fallback | `admin/login.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/loyalty` | `app/admin/loyalty_manage_bp.py:31` | React main + Jinja fallback | `admin/loyalty.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/loyalty` | `app/admin/loyalty_manage_bp.py:32` | React main + Jinja fallback | `admin/loyalty.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /admin/my-salary` | `app/admin/admin_bp.py:95` | React main + Jinja fallback | `admin/my_salary.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /admin/my-schedule` | `app/admin/admin_bp.py:90` | React main + Jinja fallback | `admin/my_schedule.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /admin/operations` | `app/routes/operations_bp.py:544` | React main + Jinja fallback | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /admin/operations/<path:screen>` | `app/routes/operations_bp.py:544` | React main + Jinja fallback | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/package-sales` | `app/routes/package_bp.py:103` | React main + Jinja fallback | `admin/package_sales.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/packages` | `app/routes/package_bp.py:148` | React main + Jinja fallback | `admin/packages.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/packages/<int:package_id>` | `app/routes/package_bp.py:158` | React main + Jinja fallback | `admin/package_detail.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/packages/<int:package_id>/edit` | `app/routes/package_bp.py:163` | React main + Jinja fallback | `admin/package_form.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/packages/new` | `app/routes/package_bp.py:153` | React main + Jinja fallback | `admin/package_form.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/package-sales` | `app/routes/package_bp.py:104` | React main + Jinja fallback | `admin/package_sales.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/packages` | `app/routes/package_bp.py:149` | React main + Jinja fallback | `admin/packages.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/packages/<int:package_id>` | `app/routes/package_bp.py:159` | React main + Jinja fallback | `admin/package_detail.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/packages/<int:package_id>/edit` | `app/routes/package_bp.py:164` | React main + Jinja fallback | `admin/package_form.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/packages/new` | `app/routes/package_bp.py:154` | React main + Jinja fallback | `admin/package_form.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /admin/profile` | `app/admin/admin_bp.py:117` | React main + Jinja fallback | `admin/profile.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /admin/register-shift` | `app/admin/admin_bp.py:102` | React main + Jinja fallback | `admin/register_shift.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /admin/reports` | `app/admin/admin_bp.py:7` | React main + Jinja fallback | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
@@ -44,10 +44,10 @@ Run `python scripts/cleanup_inventory.py`. This is a route/template map, not a p
 | `GET /employee` | `app/routes/operations_bp.py:544` | React main | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /employee/<path:screen>` | `app/routes/operations_bp.py:544` | React main | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /google0835245852bdc722.html` | `app/routes/customer_bp.py:30` | Jinja/helper; inspect enhancement flag | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
-| `GET /health/live` | `app/routes/release_bp.py:30` | Jinja/helper; inspect enhancement flag | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
-| `GET /health/ready` | `app/routes/release_bp.py:35` | Jinja/helper; inspect enhancement flag | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
-| `GET /packages` | `app/routes/package_bp.py:135` | Jinja/helper; inspect enhancement flag | `customer/packages.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /packages/<int:package_id>` | `app/routes/package_bp.py:135` | Jinja/helper; inspect enhancement flag | `customer/packages.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /health/live` | `app/routes/release_bp.py:31` | Jinja/helper; inspect enhancement flag | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /health/ready` | `app/routes/release_bp.py:36` | Jinja/helper; inspect enhancement flag | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /packages` | `app/routes/package_bp.py:136` | Jinja/helper; inspect enhancement flag | `customer/packages.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /packages/<int:package_id>` | `app/routes/package_bp.py:136` | Jinja/helper; inspect enhancement flag | `customer/packages.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /privacy` | `app/routes/customer_bp.py:43` | Jinja/helper; inspect enhancement flag | `customer/privacy.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /profile` | `app/routes/customer_bp.py:104` | Jinja/helper; inspect enhancement flag | `customer/profile.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /services` | `app/routes/customer_bp.py:100` | Jinja/helper; inspect enhancement flag | `customer/services.html` | Keep; replacement/fallback must be verified per screen |

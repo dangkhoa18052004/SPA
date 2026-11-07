@@ -132,8 +132,6 @@ def main():
         'lieutrinhusage': {'reserved_at', 'consumed_at', 'released_at'},
         'commission_entry': {'earned_at', 'voided_at'},
     }
-    mixed = {'goidichvupurchase.created_at': 'Explicit VN create_purchase / UTC model default; confirm historical origin',
-             'thelieutrinhitem.created_at': 'Gift explicit VN / package UTC model default; origin-specific backfill required'}
     times = []
     for table in sorted(db.metadata.tables.values(), key=lambda t: t.name):
         for column in table.columns:
@@ -144,16 +142,16 @@ def main():
             label = getattr(default, '__name__', str(default) if default is not None else '-')
             if column.type.timezone:
                 origin = 'Aware absolute instant; format +07, preserve epoch/instant (no +7 data shift)'
-            elif key in mixed:
-                origin = mixed[key]
+            elif label == 'vn_now':
+                origin = 'New application writes: VN wall time; historical origin unknown (FIX-03b paused)'
             elif column.name in local_columns.get(table.name, set()):
-                origin = 'VN business wall time in current service; preserve, verify imported history'
+                origin = 'New service writes: VN wall time; preserve imported history pending FIX-03b'
             elif label == 'utcnow':
                 origin = 'UTC model default; confirm explicit writers/import history before conversion'
             else:
                 origin = 'Explicit writer; inspect security/job/business clock and historical origin'
             times.append((f'`{key}`', 'aware' if column.type.timezone else 'naive', label, origin,
-                          'No operational backfill applied'))
+                          'FIX-03a new-code contract; no historical backfill applied'))
     write_table(folder / 'time-columns.md',
         '# Timestamp columns — source checkpoint\n\nGenerated from model metadata plus explicitly reviewed business fields. '
         'This is not an executable backfill manifest. Defaults do not prove the clock of imported or explicitly assigned rows. '
