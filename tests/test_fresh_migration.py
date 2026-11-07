@@ -80,13 +80,10 @@ def test_empty_database_upgrades_to_head_matching_models(db_url, make_app):
         with db.engine.connect() as conn:
             assert conn.execute(text('SELECT version_num FROM alembic_version')).scalar() == _head()
             diffs = compare_metadata(MigrationContext.configure(conn), db.metadata)
-    structural = [d for d in diffs if not isinstance(d, list)
-                  and d[0] in ('add_table', 'remove_table', 'add_column', 'remove_column')]
-    assert structural == []
-    for diff in diffs:
-        if isinstance(diff, list):  # modify_* trên cột: chỉ chấp nhận khác biệt nullable/type nhỏ
-            continue
-        assert diff[0] in ('add_index', 'remove_index', 'add_constraint', 'remove_constraint', 'add_fk', 'remove_fk'), diff
+    # PostgreSQL may omit descriptive OTP comments from the historical baseline.
+    # Every structural delta, including indexes/FKs/unique constraints, must match.
+    structural = [d for d in diffs if not (isinstance(d, list) and all(x[0] == 'modify_comment' for x in d))]
+    assert structural == [], diffs
 
 
 def test_current_unmanaged_schema_is_detected_stamped_and_upgraded(db_url, make_app):
@@ -97,8 +94,10 @@ def test_current_unmanaged_schema_is_detected_stamped_and_upgraded(db_url, make_
         with engine.begin() as connection:
             connection.execute(text('DROP TABLE alembic_version'))
         detector = _load_detector()
-        assert detector.detect(engine) == ('legacy', _head())
-        _cli(application, 'stamp', _head())
+        # 0029 only repairs baseline indexes, so it has no unique schema marker.
+        # Conservatively stamp 0028 and replay the idempotent repair.
+        assert detector.detect(engine) == ('legacy', '20261107_0028')
+        _cli(application, 'stamp', '20261107_0028')
         _cli(application, 'upgrade')
         assert detector.detect(engine) == ('managed', _head())
     finally:
