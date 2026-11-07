@@ -30,6 +30,11 @@ ADMIN_CHECKS = ('admin_shell_browser', 'admin_booking_browser', 'admin_billing_b
                 'admin_catalog_browser', 'admin_people_browser', 'admin_care_browser')
 CLEANUP_SCRIPTS = ('cleanup-v1.playwright.js', 'cleanup-pagination.playwright.js')
 SKIN_SCRIPTS = ('skin-service-map-react.playwright.js',)
+CUSTOMER_SCRIPTS = ('customer-ui-foundation.playwright.js', 'customer-ui-public.playwright.js',
+    'customer-ui-account.playwright.js', 'customer-ui-transactions.playwright.js',
+    'customer-ui-hardening.playwright.js', 'customer-ui-treatments.playwright.js',
+    'customer-ui-rewards.playwright.js', 'customer-ui-reviews.playwright.js',
+    'customer-ui-final-hardening.playwright.js')
 PREVIEW_URL = 'http://127.0.0.1:5097'
 
 
@@ -107,7 +112,7 @@ def run_logged(command, label, output, env):
     return result.returncode or (1 if failed else 0)
 
 
-def cleanup_check(output, env, reuse_preview, *, skin_map=False):
+def cleanup_check(output, env, reuse_preview, *, skin_map=False, customer=False, selected_scripts=None):
     cli = shutil.which('playwright-cli') or shutil.which('playwright-cli.cmd')
     if not cli:
         raise RuntimeError('playwright-cli is required for --suite cleanup; see .agents/skills/playwright-cli/SKILL.md')
@@ -123,6 +128,8 @@ def cleanup_check(output, env, reuse_preview, *, skin_map=False):
                 options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
                 fixture = ['tests/skin_service_map_preview.py', '--port', '5097', '--react'] if skin_map else [
                     'tests/master_ui_preview.py', '--port', '5097', '--all-ui']
+                if customer:
+                    fixture = ['tests/customer_ui_preview.py', '--port', '5097', '--new-ui', '--preferences']
                 preview = subprocess.Popen([sys.executable, *fixture],
                     cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, **options)
                 deadline = time.monotonic() + 30
@@ -136,7 +143,8 @@ def cleanup_check(output, env, reuse_preview, *, skin_map=False):
                               'browser-open', output, env)
             if code:
                 return code
-            for script in SKIN_SCRIPTS if skin_map else CLEANUP_SCRIPTS:
+            scripts = selected_scripts or (CUSTOMER_SCRIPTS if customer else SKIN_SCRIPTS if skin_map else CLEANUP_SCRIPTS)
+            for script in scripts:
                 code = run_logged([cli, '-s=' + session, 'run-code', '--filename=tests/' + script],
                                   Path(script).stem, output, env)
                 if code:
@@ -166,8 +174,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--list', action='store_true', help='List available suites without opening a browser.')
     parser.add_argument('--catalog', action='store_true', help='Regenerate the retained-harness catalog without running tests.')
-    parser.add_argument('--suite', choices=['ci', 'admin', 'cleanup', 'skin-map', *checks])
+    parser.add_argument('--suite', choices=['ci', 'admin', 'cleanup', 'skin-map', 'customer', *checks])
     parser.add_argument('--reuse-preview', action='store_true', help='Reuse only a verified disposable fixture on port 5097.')
+    parser.add_argument('--case', choices=CUSTOMER_SCRIPTS, help='Run one registered customer journey on its own fresh fixture.')
     args = parser.parse_args(argv)
     if args.catalog:
         write_catalog(checks)
@@ -177,6 +186,7 @@ def main(argv=None):
         print('admin: ' + ', '.join(ADMIN_CHECKS))
         print('cleanup: isolated preview + two Playwright CLI scripts')
         print('skin-map: isolated preview + React skin mapping Playwright CLI check')
+        print('customer: isolated customer account preview + Playwright CLI check')
         for key, path in checks.items():
             print(f'{key}: {path.relative_to(ROOT).as_posix()}')
         return 0
@@ -184,13 +194,25 @@ def main(argv=None):
         parser.error('--suite or --list is required')
     if args.reuse_preview and args.suite != 'cleanup':
         parser.error('--reuse-preview is only valid with --suite cleanup')
+    if args.case and args.suite != 'customer':
+        parser.error('--case is only valid with --suite customer')
     output = ROOT / '.test-tmp' / ('ui-check-' + uuid4().hex)
     output.mkdir(parents=True, exist_ok=False)
     env = dict(os.environ, PYTHON_DOTENV_DISABLED='1', PYTHONDONTWRITEBYTECODE='1', APP_ENV='testing')
     try:
+        if args.suite == 'customer':
+            # Historical customer journeys mutate their fixtures. Give each one
+            # a fresh server/browser instead of sharing business state.
+            for script in (args.case,) if args.case else CUSTOMER_SCRIPTS:
+                case_output = output / Path(script).stem
+                case_output.mkdir()
+                code = cleanup_check(case_output, env, False, customer=True, selected_scripts=(script,))
+                if code:
+                    return code
+            return 0
         if args.suite in ('cleanup', 'skin-map'):
             (ROOT / 'output/cleanup-v1-2026-11-07/skin-map').mkdir(parents=True, exist_ok=True)
-            return cleanup_check(output, env, args.reuse_preview, skin_map=args.suite == 'skin-map')
+            return cleanup_check(output, env, args.reuse_preview, skin_map=args.suite == 'skin-map', customer=args.suite == 'customer')
         groups = {'ci': CI_CHECKS, 'admin': ADMIN_CHECKS}
         selected = groups.get(args.suite, (args.suite,))
         for key in selected:

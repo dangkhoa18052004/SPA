@@ -1,7 +1,7 @@
 // Run against tests/customer_ui_preview.py --new-ui --port 5080.
 // Package data and failures are browser fixtures; this test submits no purchases.
 async page => {
-  const base='http://127.0.0.1:5080', checks=[], errors=[], failed=[], expectedHttp=[], typography=[];
+  const base = new URL(page.url()).origin, checks=[], errors=[], failed=[], expectedHttp=[], typography=[];
   let listMode='normal', purchaseError=false, historyError=true, listCalls=0, purchaseCalls=0, historyCalls=0;
   const item={id:8,madv:1,tendv:'Massage thư giãn với tên dịch vụ dài để kiểm tra xuống dòng',source_type:'package',total_sessions:5,consumed:2,reserved:1,available_sessions:2,usable:true,effective_expires_at:'2029-01-20'};
   const cards=[{mathe:101,tengoi:'Liệu trình chăm sóc với tên dài và <nội dung API> phải được hiển thị an toàn',status:'active',image_url:'/static/images/default-package.svg',purchased_at:'2026-10-01',activated_at:'2026-10-02',expires_at:'2029-01-20',items:[item,{...item,id:9,source_type:'gift',tendv:'Quà tặng chăm sóc cơ thể',total_sessions:2,consumed:0,reserved:0,available_sessions:2,valid_from:'2026-10-01',effective_expires_at:'2029-03-20'}]},
@@ -119,10 +119,10 @@ async page => {
   assert(await page.locator('[data-treatment-service="1"]').inputValue()==='9','Booking did not keep the gifted treatment item');
   checks.push('Gift booking deep link preserves treatment/service/item selection');
   await page.goto(base+'/profile?ui=legacy#treatments');
-  await page.locator('#myTreatments .treatment-card').first().waitFor();
-  assert(!await page.evaluate(()=>!!window.CustomerTreatments),'Legacy fallback loaded the new treatment renderer');
-  assert(await page.locator('#myTreatments .customer-treatment').count()===0,'Two treatment renderers own the legacy root');
-  checks.push('Legacy fallback remains independent');
+  await page.locator('#myTreatments .customer-treatment').first().waitFor();
+  assert(await page.evaluate(()=>!!window.CustomerTreatments),'Retired query changed the treatment renderer');
+  assert(await page.locator('#myTreatments .treatment-card').count()===0,'Two treatment renderers own the root');
+  checks.push('Retired query keeps the single customer renderer');
   assert(errors.length===0,'Unexpected browser exception '+JSON.stringify(errors));
   assert(failed.length===0,'Unexpected failed request '+JSON.stringify(failed));
   return {checks,viewports:[360,390,768,1024,1440],typography,listCalls,purchaseCalls,historyCalls,expectedHttp,errors,failed};

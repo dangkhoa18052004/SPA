@@ -13,7 +13,7 @@ function getAuthHeaders(includeContentType = true) {
         headers['Content-Type'] = 'application/json';
         headers['Accept'] = 'application/json';
     }
-    
+
     if (token) {
         headers['Authorization'] = `Bearer ${token}`;
     }
@@ -35,8 +35,7 @@ window.addEventListener('hashchange', () => {
 document.addEventListener('DOMContentLoaded', async function() {
     initMenuLinks();
     initAvatarUpload();
-    initForms();
-    
+
     // Link trực tiếp (#treatments, #loyalty, ...) mở đúng tab; mặc định là Lịch hẹn.
     const initialSection = location.hash.slice(1);
     switchSection(initialSection && document.getElementById(`${initialSection}-section`) ? initialSection : 'appointments');
@@ -81,7 +80,7 @@ async function loadUserProfile() {
         const response = await customerAuthFetch('/api/profile', {
             headers: getAuthHeaders(false)
         });
-        
+
         if (!response.ok) {
             if (response.status === 401 || response.status === 422) {
                 window.CustomerAuth.redirectToLogin(
@@ -93,9 +92,9 @@ async function loadUserProfile() {
             }
             return;
         }
-        
+
         const data = await response.json();
-        
+
         if (data.success && data.user) {
             displayUserInfo(data.user);
         } else {
@@ -122,7 +121,7 @@ function displayUserInfo(user) {
     window.CustomerAccount?.setProfile(user);
     setDynamicProfileText('userName', user.hoten || 'Chưa cập nhật');
     setDynamicProfileText('userEmail', user.email || 'Chưa cập nhật');
-    
+
     const avatarImgEl = document.getElementById('avatarImg');
     if (avatarImgEl) {
         avatarImgEl.src = user.anhdaidien ? `/api/profile/avatar/${user.anhdaidien}` : '/static/images/default-avatar.svg';
@@ -131,17 +130,14 @@ function displayUserInfo(user) {
             this.src = '/static/images/default-avatar.svg';
         };
     }
-    
+
     // Info section
     setDynamicProfileText('infoHoten', user.hoten || 'Chưa cập nhật');
     setDynamicProfileText('infoEmail', user.email || 'Chưa cập nhật');
     setDynamicProfileText('infoSdt', user.sdt || 'Chưa cập nhật');
     setDynamicProfileText('infoDiachi', user.diachi || 'Chưa cập nhật');
-    
+
     // Edit form
-    if (document.getElementById('editHoten')) document.getElementById('editHoten').value = user.hoten;
-    if (document.getElementById('editSdt')) document.getElementById('editSdt').value = user.sdt || '';
-    if (document.getElementById('editDiachi')) document.getElementById('editDiachi').value = user.diachi || '';
 
     if (typeof window.changeLang === 'function') {
         window.changeLang(localStorage.getItem('spa_lang') || 'vi');
@@ -160,11 +156,11 @@ function displayProfileLoadError(message = 'Không thể tải thông tin') {
 // ==================== MENU NAVIGATION ====================
 function initMenuLinks() {
     const menuLinks = document.querySelectorAll('.menu-link');
-    
+
     menuLinks.forEach(link => {
         link.addEventListener('click', function(e) {
             e.preventDefault();
-            
+
             const sectionName = this.getAttribute('data-section');
             switchSection(sectionName);
         });
@@ -185,9 +181,9 @@ function switchSection(sectionName, fromHistory = false) {
     document.querySelectorAll('.profile-section').forEach(section => {
         section.classList.remove('active');
     });
-    
+
     document.getElementById(`${sectionName}-section`).classList.add('active');
-    
+
     const menuSection = SECTION_MENU[sectionName] || sectionName;
     document.querySelectorAll('.menu-link').forEach(link => {
         const isActive = link.getAttribute('data-section') === menuSection;
@@ -210,7 +206,7 @@ function switchSection(sectionName, fromHistory = false) {
 function loadProfileSection(sectionName) {
     window.CustomerAccount?.showSection(sectionName);
     document.dispatchEvent(new CustomEvent('customer:section', {detail: sectionName}));
-    
+
     // Load data khi chuyển section
     if (sectionName === 'appointments') {
         loadUserAppointments();
@@ -228,24 +224,24 @@ function loadProfileSection(sectionName) {
 // ==================== AVATAR UPLOAD ====================
 function initAvatarUpload() {
     const avatarInput = document.getElementById('avatarInput');
-    
+
     avatarInput.addEventListener('change', async function(e) {
         const file = e.target.files[0];
         if (!file) return;
-        
+
         if (!file.type.startsWith('image/')) {
             showAlert('error', 'Vui lòng chọn file ảnh!');
             return;
         }
-        
+
         if (file.size > 2 * 1024 * 1024) {
             showAlert('error', 'File ảnh không được vượt quá 2MB!');
             return;
         }
-        
+
         const formData = new FormData();
         formData.append('file', file);
-        
+
         try {
             const token = getAuthToken();
             const response = await customerAuthFetch('/api/profile/upload-avatar', {
@@ -255,9 +251,9 @@ function initAvatarUpload() {
                     'Authorization': `Bearer ${token}`
                 }
             });
-            
+
             const data = await response.json();
-            
+
             if (data.success) {
                 showAlert('success', 'Cập nhật avatar thành công!');
                 await loadUserProfile();
@@ -273,78 +269,7 @@ function initAvatarUpload() {
 }
 
 // ==================== FORM HANDLERS ====================
-function initForms() {
-    // Edit profile form
-    const editForm = document.getElementById('editProfileForm');
-    editForm?.addEventListener('submit', async function(e) {
-        e.preventDefault();
-        
-        const data = {
-            hoten: document.getElementById('editHoten').value,
-            sdt: document.getElementById('editSdt').value,
-            diachi: document.getElementById('editDiachi').value
-        };
-        
-        try {
-            const response = await customerAuthFetch('/api/profile/update', {
-                method: 'PUT',
-                headers: getAuthHeaders(true),
-                body: JSON.stringify(data)
-            });
-            
-            const result = await response.json();
-            
-            if (result.success) {
-                showAlert('success', 'Cập nhật thông tin thành công!');
-                await loadUserProfile();
-                setTimeout(() => switchSection('info'), 1500);
-            } else {
-                showAlert('error', result.message || 'Cập nhật thất bại!');
-            }
-        } catch (error) {
-            console.error('Update error:', error);
-            showAlert('error', 'Có lỗi xảy ra!');
-        }
-    });
-    
-    // Change password form
-    const passwordForm = document.getElementById('changePasswordForm');
-    passwordForm?.addEventListener('submit', async function(e) {
-        e.preventDefault();
-        
-        const oldPassword = document.getElementById('oldPassword').value;
-        const newPassword = document.getElementById('newPassword').value;
-        const confirmPassword = document.getElementById('confirmPassword').value;
-        
-        if (newPassword !== confirmPassword) {
-            showAlert('error', 'Mật khẩu mới không khớp!');
-            return;
-        }
-        
-        try {
-            const response = await customerAuthFetch('/api/profile/change-password', {
-                method: 'PUT',
-                headers: getAuthHeaders(true),
-                body: JSON.stringify({
-                    matkhau_cu: oldPassword,
-                    matkhau_moi: newPassword
-                })
-            });
-            
-            const result = await response.json();
-            
-            if (result.success) {
-                showAlert('success', 'Đổi mật khẩu thành công!');
-                passwordForm.reset();
-            } else {
-                showAlert('error', result.message || 'Đổi mật khẩu thất bại!');
-            }
-        } catch (error) {
-            console.error('Change password error:', error);
-            showAlert('error', 'Có lỗi xảy ra!');
-        }
-    });
-}
+
 
 // ==================== LOAD APPOINTMENTS ====================
 async function loadUserAppointments() {
@@ -352,13 +277,13 @@ async function loadUserAppointments() {
         const response = await customerAuthFetch('/api/appointments/my-appointments', {
             headers: getAuthHeaders(true)
         });
-        
+
         if (!response.ok) {
             throw new Error('Failed to load appointments');
         }
-        
+
         const data = await response.json();
-        
+
         if (data.success && data.appointments) {
             displayAppointments(data.appointments);
         } else {
@@ -366,105 +291,31 @@ async function loadUserAppointments() {
         }
     } catch (error) {
         console.error('Error loading appointments:', error);
-        if (window.CustomerAccount) window.CustomerAccount.error('appointments', 'Không thể tải lịch hẹn. Vui lòng thử lại.');
-        else displayNoAppointments();
+        window.CustomerAccount.error('appointments', 'Không thể tải lịch hẹn. Vui lòng thử lại.');
     }
 }
 
 let myAppointments = [];
 
 function displayAppointments(appointments) {
-    myAppointments = appointments;
-    if (window.CustomerAccount) { window.CustomerAccount.appointments(appointments); return; }
-    const list = document.getElementById('appointmentsList');
-    
-    if (appointments.length === 0) {
-        displayNoAppointments();
-        return;
-    }
-    
-    list.innerHTML = appointments.map(apt => {
-        // Nhãn tiếng Việt lấy từ server (AppointmentStatus.VI_MAP) để admin và hồ sơ dùng chung.
-        const statusMap = {
-            'pending': { text: 'Chờ xác nhận', class: 'status-pending' },
-            'confirmed': { text: 'Đã xác nhận', class: 'status-confirmed' },
-            'in_progress': { text: 'Đang thực hiện', class: 'status-in-progress' },
-            'completed': { text: 'Đã hoàn thành', class: 'status-completed' },
-            'cancelled': { text: 'Đã hủy', class: 'status-cancelled' }
-        };
-        const known = statusMap[apt.trangthai];
-        const status = {
-            text: apt.trangthai_vi && apt.trangthai_vi !== apt.trangthai ? apt.trangthai_vi : (known ? known.text : 'Không xác định'),
-            class: known ? known.class : 'status-pending'
-        };
-        
-        return `
-            <li class="appointment-item">
-                <div class="appointment-header">
-                    <h3>${apt.dichvu || 'Dịch vụ'}</h3>
-                    <span class="appointment-status ${status.class}">
-                        ${status.text}
-                    </span>
-                </div>
-                <div class="appointment-details">
-                    <p><i class="fas fa-calendar"></i> ${formatDate(apt.ngaygio)}</p>
-                    <p><i class="fas fa-user"></i> ${apt.nhanvien || 'Chưa phân công'}</p>
-                    ${apt.ghichu ? `<p><i class="fas fa-sticky-note" aria-hidden="true"></i> ${escapeProfileHtml(apt.ghichu)}</p>` : ''}
-                    ${apt.invoice && apt.trangthai !== 'cancelled' ? `<p class="appointment-payment ${apt.invoice.trangthai === 'Đã thanh toán' ? 'is-paid' : ''}">
-                        <i class="fas fa-${apt.invoice.trangthai === 'Đã thanh toán' ? 'circle-check' : 'clock'}" aria-hidden="true"></i>
-                        ${apt.invoice.trangthai === 'Đã thanh toán' ? 'Đã thanh toán trước' : 'Chờ thanh toán'} · ${formatCurrency(apt.invoice.payable_amount)}</p>` : ''}
-                    ${apt.last_service_change_at || apt.checked_in_at ? `<p class="appointment-events">
-                        ${apt.last_service_change_at ? `<span><i class="fas fa-exchange-alt" aria-hidden="true"></i> Đã đổi dịch vụ lúc ${escapeProfileHtml(apt.last_service_change_at)}</span>` : ''}
-                        ${apt.checked_in_at ? `<span><i class="fas fa-user-check" aria-hidden="true"></i> Check-in lúc ${escapeProfileHtml(apt.checked_in_at)}</span>` : ''}
-                    </p>` : ''}
-                </div>
-                <div class="appointment-actions" style="margin-top: 15px; display: flex; flex-wrap: wrap; gap: 10px;">
-                    ${apt.can_change_services ? `
-                        <button type="button" class="btn btn-primary" style="padding: 8px 15px; font-size: 14px;" onclick="openChangeServices(${apt.malh})">
-                            <i class="fas fa-exchange-alt" aria-hidden="true"></i> Đổi dịch vụ
-                        </button>` : ''}
-                    ${apt.invoice && apt.invoice.trangthai === 'Chưa thanh toán' && ['pending', 'confirmed'].includes(apt.trangthai) ? `
-                        <button type="button" class="btn btn-primary" style="padding: 8px 15px; font-size: 14px;" onclick="payPrepaidInvoice(${apt.invoice.mahd})">
-                            <i class="fas fa-qrcode" aria-hidden="true"></i> Thanh toán ngay
-                        </button>` : ''}
-                    ${apt.can_cancel ? `
-                        <button type="button" class="btn btn-outline" style="padding: 8px 15px; font-size: 14px;" onclick="cancelAppointment(${apt.malh})">
-                            <i class="fas fa-times" aria-hidden="true"></i> Hủy lịch
-                        </button>` : ''}
-                    ${!apt.can_cancel && ['pending', 'confirmed'].includes(apt.trangthai) ? `
-                        <p class="appointment-hint">Đã đến giờ hẹn. Nếu bạn không đến trong 30 phút, lịch sẽ tự động hủy và hoàn lại buổi gói (nếu có).</p>` : ''}
-                    ${apt.trangthai === 'completed' ? (window.ReviewUI?.appointmentActions(apt.malh) || '') : ''}
-                </div>
-            </li>
-        `;
-    }).join('');
+    myAppointments = appointments || []; window.CustomerAccount.appointments(myAppointments);
 }
 
 function displayNoAppointments() {
-    if (window.CustomerAccount) { window.CustomerAccount.appointments([]); return; }
-    const list = document.getElementById('appointmentsList');
-    list.innerHTML = `
-        <li style="text-align: center; padding: 40px; color: #999;">
-            <i class="fas fa-calendar-times" style="font-size: 48px; margin-bottom: 15px; display: block;"></i>
-            <p>Bạn chưa có lịch hẹn nào</p>
-            <a href="/appointments/create" class="btn btn-primary" style="margin-top: 20px; display: inline-block;">
-                <i class="fas fa-plus"></i> Đặt lịch ngay
-            </a>
-        </li>
-    `;
+    displayAppointments([]);
 }
 
 async function cancelAppointment(id, confirmed = false) {
     if (!confirmed && !confirm('Bạn có chắc muốn hủy lịch hẹn này?')) return;
-    
+
     try {
         const response = await customerAuthFetch(`/api/appointments/${id}/cancel`, {
             method: 'PUT',
             headers: getAuthHeaders(true)
         });
-        
+
         const data = await response.json();
-        
+
         if (data.success) {
             showAlert('success', 'Hủy lịch hẹn thành công! Buổi gói đã giữ (nếu có) được hoàn lại.');
             loadUserAppointments();
@@ -522,16 +373,7 @@ async function openChangeServices(malh) {
 window.openChangeServices = openChangeServices;
 
 // Thanh toán hóa đơn trả trước; khi hộp đóng (đã trả hoặc để sau) thì tải lại danh sách lịch.
-async function payPrepaidInvoice(mahd) {
-    await window.LoyaltyPayment.openCustomerInvoice(mahd);
-    const watcher = setInterval(() => {
-        if (!document.getElementById('customerLoyaltyPayment')) {
-            clearInterval(watcher);
-            loadUserAppointments();
-        }
-    }, 400);
-}
-window.payPrepaidInvoice = payPrepaidInvoice;
+
 
 // ==================== LOAD INVOICES ====================
 async function loadUserInvoices() {
@@ -539,353 +381,34 @@ async function loadUserInvoices() {
         const response = await customerAuthFetch('/api/payment/invoices', {
             headers: getAuthHeaders(true)
         });
-        
+
         if (!response.ok) {
             throw new Error('Failed to load invoices');
         }
-        
+
         const invoices = await response.json();
         displayInvoices(invoices);
     } catch (error) {
         console.error('Error loading invoices:', error);
-        if (window.CustomerAccount) window.CustomerAccount.error('invoices', 'Không thể tải hóa đơn. Vui lòng thử lại.');
-        else displayNoInvoices();
+        window.CustomerAccount.error('invoices', 'Không thể tải hóa đơn. Vui lòng thử lại.');
     }
 }
 
 function displayInvoices(invoices) {
-    if (window.CustomerAccount) { window.CustomerAccount.invoices(invoices || []); return; }
-    const list = document.getElementById('invoicesList');
-    
-    if (!invoices || invoices.length === 0) {
-        displayNoInvoices();
-        return;
-    }
-    
-    list.innerHTML = invoices.map(invoice => `
-        <li class="invoice-item">
-            <div class="invoice-header">
-                <div class="invoice-info">
-                    <div class="invoice-detail">
-                        <span class="invoice-label">Mã hóa đơn</span>
-                        <span class="invoice-value">#${invoice.mahd}</span>
-                    </div>
-                    <div class="invoice-detail">
-                        <span class="invoice-label">Ngày lập</span>
-                        <span class="invoice-value">${formatDate(invoice.ngaylap)}</span>
-                    </div>
-                    <div class="invoice-detail">
-                        <span class="invoice-label">Tổng tiền</span>
-                        <span class="invoice-amount">${formatCurrency(invoice.payable_amount ?? invoice.tongtien)}</span>
-                    </div>
-                </div>
-                <span class="invoice-status status-${getStatusClass(invoice.trangthai)}">
-                    ${getStatusText(invoice.trangthai)}
-                </span>
-            </div>
-            
-            <div class="invoice-actions">
-                <button class="btn btn-outline btn-sm" onclick="viewInvoiceDetails(${invoice.mahd})">
-                    <i class="fas fa-eye"></i> Xem chi tiết
-                </button>
-                ${invoice.trangthai !== 'Đã thanh toán' ? `
-                    <button class="btn btn-primary btn-sm" onclick="payInvoice(${invoice.mahd}, ${invoice.tongtien})">
-                        <i class="fas fa-credit-card"></i> Thanh toán
-                    </button>
-                ` : ''}
-            </div>
-        </li>
-    `).join('');
+    window.CustomerAccount.invoices(invoices || []);
 }
 
 function displayNoInvoices() {
-    if (window.CustomerAccount) { window.CustomerAccount.invoices([]); return; }
-    const list = document.getElementById('invoicesList');
-    list.innerHTML = `
-        <li style="text-align: center; padding: 40px; color: #999;">
-            <i class="fas fa-receipt" style="font-size: 48px; margin-bottom: 15px; display: block;"></i>
-            <p>Bạn chưa có hóa đơn nào</p>
-        </li>
-    `;
+    displayInvoices([]);
 }
 
 // ==================== INVOICE DETAILS MODAL ====================
-async function viewInvoiceDetails(invoiceId) {
-    try {
-        const response = await customerAuthFetch(`/api/payment/invoices/${invoiceId}`, {
-            headers: getAuthHeaders(true)
-        });
-        
-        if (!response.ok) {
-            throw new Error('Failed to load invoice details');
-        }
-        
-        const invoice = await response.json();
-        showInvoiceModal(invoice);
-    } catch (error) {
-        console.error('Error loading invoice details:', error);
-        showAlert('error', 'Không thể tải chi tiết hóa đơn!');
-    }
-}
-
-function showInvoiceModal(invoice) {
-    const modal = document.createElement('div');
-    modal.className = 'invoice-details-modal active';
-    modal.innerHTML = `
-        <div class="modal-content">
-            <div class="modal-header">
-                <h3 style="margin: 0;">Chi tiết hóa đơn #${invoice.mahd}</h3>
-                <button class="modal-close" onclick="this.closest('.invoice-details-modal').remove()">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-            
-            <div class="invoice-info" style="margin-bottom: 20px;">
-                <div class="invoice-detail">
-                    <span class="invoice-label">Ngày lập</span>
-                    <span class="invoice-value">${formatDate(invoice.ngaylap)}</span>
-                </div>
-                <div class="invoice-detail">
-                    <span class="invoice-label">Trạng thái</span>
-                    <span class="invoice-status status-${getStatusClass(invoice.trangthai)}">
-                        ${getStatusText(invoice.trangthai)}
-                    </span>
-                </div>
-            </div>
-            
-            <h4>Chi tiết dịch vụ</h4>
-            <ul class="details-list">
-                ${invoice.chitiet ? invoice.chitiet.map(item => `
-                    <li class="detail-item">
-                        <span class="detail-name">${item.tendv}</span>
-                        <span class="detail-quantity">${item.soluong} x</span>
-                        <span class="detail-price">${formatCurrency(item.dongia)}</span>
-                        <span class="detail-total">${formatCurrency(item.thanhtien)}</span>
-                    </li>
-                `).join('') : '<li>Không có chi tiết</li>'}
-            </ul>
-            
-              <div class="total-section">
-                ${window.LoyaltyPayment ? LoyaltyPayment.summary(invoice) : 'Tổng cộng: '+formatCurrency(invoice.tongtien)}
-            </div>
-            
-            ${invoice.trangthai !== 'Đã thanh toán' ? `
-                <div class="invoice-actions" style="margin-top: 20px; justify-content: center;">
-                    <button class="btn btn-primary" onclick="payInvoice(${invoice.mahd}, ${invoice.tongtien})">
-                        <i class="fas fa-credit-card"></i> Thanh toán ngay
-                    </button>
-                </div>
-            ` : ''}
-        </div>
-    `;
-    
-    document.body.appendChild(modal);
-    
-    modal.addEventListener('click', function(e) {
-        if (e.target === modal) {
-            modal.remove();
-        }
-    });
-}
 
 // ==================== PAYMENT HANDLING (ĐÃ SỬA: TẠO QR MOMO) ====================
-async function ensureQRCodeLoaded() {
-    if (typeof QRCode !== 'undefined') return true;
-    return new Promise((resolve) => {
-        const localScript = document.createElement('script');
-        localScript.src = '/static/js/admin/qrcode.min.js';
-        localScript.onload = () => resolve(typeof QRCode !== 'undefined');
-        localScript.onerror = () => {
-            const cdnScript = document.createElement('script');
-            cdnScript.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
-            cdnScript.onload = () => resolve(typeof QRCode !== 'undefined');
-            cdnScript.onerror = () => resolve(false);
-            document.head.appendChild(cdnScript);
-        };
-        document.head.appendChild(localScript);
-    });
-}
-
-async function payInvoice(invoiceId, amount) {
-    if(window.LoyaltyPayment?.openCustomerInvoice){
-        try{await LoyaltyPayment.openCustomerInvoice(invoiceId);}catch(error){showAlert('error',error.message);}
-        return;
-    }
-    if (!confirm(`Bạn có chắc muốn thanh toán hóa đơn #${invoiceId} với số tiền ${formatCurrency(amount)}? Hệ thống sẽ tạo mã QR Momo.`)) {
-        return;
-    }
-    
-    try {
-        showQRModal(invoiceId); // Hiện modal QR
-        
-        const response = await customerAuthFetch(`/api/payment/invoices/${invoiceId}/generate-qr`, {
-            method: 'POST',
-            headers: getAuthHeaders(true),
-        });
-        
-        const data = await response.json();
-        
-        if (response.ok && data.qrCodeUrl) {
-            
-            const qrContainer = document.getElementById('qr-code-container-cust');
-            qrContainer.innerHTML = '';
-            
-            if (data.qrCodeUrl.startsWith('http://') || data.qrCodeUrl.startsWith('https://')) {
-                const img = document.createElement('img');
-                img.src = data.qrCodeUrl;
-                img.alt = 'Mã QR VietQR';
-                img.style.maxWidth = '250px';
-                img.style.width = '100%';
-                img.style.borderRadius = '8px';
-                img.style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)';
-                img.style.margin = '10px auto';
-                qrContainer.appendChild(img);
-            } else {
-                const qrDiv = document.createElement('div');
-                qrDiv.id = `qrcode-canvas-${invoiceId}`;
-                qrDiv.style.margin = '20px auto';
-                qrContainer.appendChild(qrDiv);
-                
-                const qrLoaded = await ensureQRCodeLoaded();
-                if (qrLoaded && typeof QRCode !== 'undefined') {
-                     new QRCode(qrDiv, {
-                        text: data.qrCodeUrl,
-                        width: 200,
-                        height: 200,
-                        colorDark: "#000000",
-                        colorLight: "#ffffff",
-                        correctLevel: QRCode.CorrectLevel.H
-                    });
-                }
-            }
-            
-            qrContainer.insertAdjacentHTML('afterend', `
-                <div class="bank-info-box" style="background: #f8fafc; padding: 12px; border-radius: 8px; margin-top: 10px; text-align: left; font-size: 13px; border: 1px solid #e2e8f0;">
-                    <p style="margin: 3px 0;"><strong>Chủ TK:</strong> ${data.accountName || 'DANG VAN KHOA'}</p>
-                    <p style="margin: 3px 0;"><strong>Số TK:</strong> <span style="color: #005baa; font-weight: bold;">${data.accountNo || '19071655175011'}</span> (${data.bank || 'Techcombank'})</p>
-                    <p style="margin: 3px 0;"><strong>Nội dung:</strong> <span style="color: #d97706; font-weight: bold;">${data.description || ('HD' + invoiceId)}</span></p>
-                </div>
-            `);
-            
-            startCustomerPaymentPolling(invoiceId);
-            
-        } else {
-            closeQRModal();
-            showAlert('error', data.msg || 'Không thể tạo mã VietQR!');
-        }
-    } catch (error) {
-        closeQRModal();
-        console.error('Payment error:', error);
-        showAlert('error', 'Có lỗi xảy ra khi tạo mã VietQR!');
-    }
-}
 
 // ==================== HÀM HIỂN THỊ QR (MỚI) ====================
-function showQRModal(invoiceId) {
-    const modal = document.createElement('div');
-    modal.className = 'qr-payment-modal active';
-    modal.id = 'qrPaymentModal';
-    
-    modal.style.cssText = `
-        position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
-        background: rgba(0,0,0,0.7); display: flex; justify-content: center; 
-        align-items: center; z-index: 10000;
-    `;
-    
-    modal.innerHTML = `
-        <div class="modal-content" style="width: 350px; padding: 20px; text-align: center; border-radius: 12px; background: white;">
-            <div class="modal-header" style="justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 15px;">
-                <h3 style="margin: 0; font-size: 16px; color: #005baa;"><i class="fas fa-qrcode"></i> Thanh toán VietQR #${invoiceId}</h3>
-                <button class="modal-close" onclick="closeQRModal()" style="border: none; background: transparent; font-size: 18px; cursor: pointer;">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-            <div id="qr-code-container-cust" style="display: flex; justify-content: center; align-items: center; min-height: 220px;">
-                <div class="text-center" style="padding: 30px;">
-                    <i class="fas fa-spinner fa-spin" style="font-size: 24px; color: #005baa;"></i>
-                    <p style="margin-top: 10px;">Đang tạo mã VietQR...</p>
-                </div>
-            </div>
-            <p id="customer-payment-status" style="margin-top: 15px; font-weight: 600; color: #005baa; font-size: 13px;">
-                <i class="fas fa-spinner fa-spin"></i> Đang chờ tự động nhận tiền...
-            </p>
-        </div>
-    `;
-    
-    document.body.appendChild(modal);
-    document.body.style.overflow = 'hidden';
-    
-    modal.addEventListener('click', function(e) {
-        if (e.target === modal) {
-            closeQRModal();
-        }
-    });
-}
-
-function closeQRModal() {
-    const modal = document.getElementById('qrPaymentModal');
-    if (modal) {
-        modal.remove();
-        document.body.style.overflow = 'auto';
-    }
-    
-    if (window.customerPollingInterval) {
-        clearInterval(window.customerPollingInterval);
-        window.customerPollingInterval = null;
-    }
-}
 
 // ==================== POLLING (MỚI) ====================
-let customerPollingAttempts = 0;
-const MAX_CUSTOMER_POLLING_ATTEMPTS = 60;
-
-async function startCustomerPaymentPolling(invoiceId) {
-    customerPollingAttempts = 0;
-    
-    window.customerPollingInterval = setInterval(async () => {
-        customerPollingAttempts++;
-        
-        try {
-            const response = await customerAuthFetch(`/api/payment/invoices/${invoiceId}`, {
-                headers: getAuthHeaders(false)
-            });
-            
-            if (response.ok) {
-                const data = await response.json();
-                
-                if (data.trangthai === 'Đã thanh toán') {
-                    clearInterval(window.customerPollingInterval);
-                    
-                    const statusDiv = document.getElementById('customer-payment-status');
-                    if (statusDiv) {
-                        statusDiv.textContent = 'Thanh toán thành công!';
-                        statusDiv.style.color = '#155724';
-                    }
-                    
-                    showAlert('success', 'Thanh toán Momo thành công!');
-                    
-                    setTimeout(() => {
-                        closeQRModal();
-                        loadUserInvoices(); 
-                    }, 2000);
-                }
-            }
-            
-            if (customerPollingAttempts >= MAX_CUSTOMER_POLLING_ATTEMPTS) {
-                clearInterval(window.customerPollingInterval);
-                const statusDiv = document.getElementById('customer-payment-status');
-                if (statusDiv) {
-                    statusDiv.textContent = 'Quá thời gian chờ thanh toán.';
-                    statusDiv.style.color = '#721c24';
-                }
-            }
-            
-        } catch (error) {
-            console.error('Lỗi polling:', error);
-        }
-        
-    }, 3000);
-}
 
 // ==================== UTILITY FUNCTIONS ====================
 function formatDate(dateString) {
@@ -897,31 +420,6 @@ function formatDate(dateString) {
         hour: '2-digit',
         minute: '2-digit'
     });
-}
-
-function formatCurrency(amount) {
-    return new Intl.NumberFormat('vi-VN', {
-        style: 'currency',
-        currency: 'VND'
-    }).format(amount);
-}
-
-function getStatusClass(status) {
-    const statusMap = {
-        'Đã thanh toán': 'paid',
-        'Chờ thanh toán': 'pending',
-        'Đã hủy': 'cancelled'
-    };
-    return statusMap[status] || 'pending';
-}
-
-function getStatusText(status) {
-    const statusMap = {
-        'Đã thanh toán': 'Đã thanh toán',
-        'Chờ thanh toán': 'Chờ thanh toán',
-        'Đã hủy': 'Đã hủy'
-    };
-    return statusMap[status] || status;
 }
 
 function showAlert(type, message) {
@@ -943,9 +441,9 @@ function showAlert(type, message) {
         <i class="fas fa-${type === 'success' ? 'check-circle' : 'exclamation-circle'}"></i>
         ${message}
     `;
-    
+
     document.body.appendChild(alertDiv);
-    
+
     setTimeout(() => {
         alertDiv.style.animation = 'slideOut 0.3s ease';
         setTimeout(() => alertDiv.remove(), 300);

@@ -7,12 +7,12 @@ async page=>{
   let posts=0;page.on('request',r=>{if(r.url().endsWith('/fulfill')&&r.method()==='POST')posts++;});
   for(const legacy of [false,true])for(const width of [360,390,768,1024,1440]){
     await page.setViewportSize({width,height:960});await page.goto(base+'/admin/loyalty?tab=redemptions'+(legacy?'&ui=legacy':''));
-    const giftCard=page.locator(legacy?`[data-redemption="${gift.id}"]`:`[data-testid="redemption-${gift.id}"]`);await giftCard.waitFor();
-    const voucherCard=page.locator(legacy?`[data-redemption="${voucher.id}"]`:`[data-testid="redemption-${voucher.id}"]`);
+    const giftCard=page.locator(`[data-testid="redemption-${gift.id}"]`);await giftCard.waitFor();
+    const voucherCard=page.locator(`[data-testid="redemption-${voucher.id}"]`);
     assert((await voucherCard.textContent()).includes('Voucher dùng khi thanh toán'),'Voucher guidance');assert(await voucherCard.getByRole('button',{name:'Trao quà',exact:true}).count()===0,'No voucher fulfillment');
     await giftCard.getByRole('button',{name:'Trao quà',exact:true}).click();
     await page.screenshot({path:`output/refactor-2026-10-19/visual-before-after/after-gift-confirm-${legacy?'legacy':'new'}-${width}.png`});
-    if(legacy)await page.locator('#giftHandover [data-close]').click();else await page.getByRole('button',{name:'Chưa giao',exact:true}).click();
+    await page.getByRole('button',{name:'Chưa giao',exact:true}).click();
     assert(posts===0,'Confirmation cancel is read-only');assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Gift desk overflow');
     await page.screenshot({path:`output/refactor-2026-10-19/visual-before-after/after-gift-desk-${legacy?'legacy':'new'}-${width}.png`,fullPage:true});checks.push({legacy,width});
   }

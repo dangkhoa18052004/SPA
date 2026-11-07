@@ -43,10 +43,11 @@ def ready():
         from alembic.script import ScriptDirectory
         cfg = Config(); cfg.set_main_option('script_location', str(Path(current_app.root_path).parent / 'migrations'))
         healthy = revision == ScriptDirectory.from_config(cfg).get_current_head()
-        healthy = healthy and bool(portal_assets('src/main.tsx'))
+        healthy = healthy and all(portal_assets(source) for source in (
+            'src/main.tsx', 'src/booking-main.tsx', 'src/customer-account-main.tsx'))
         for flag, source in [('EMPLOYEE_PORTAL_ENABLED', 'src/main.tsx'),
                 ('CRM_ENABLED', 'src/main.tsx'), ('STAFF_SECURITY_ENABLED', 'src/main.tsx'),
-                ('BI_REPORTS_ENABLED', 'src/main.tsx'), ('CUSTOMER_BOOKING_REACT_ENABLED', 'src/booking-main.tsx')]:
+                ('BI_REPORTS_ENABLED', 'src/main.tsx')]:
             if current_app.config.get(flag):
                 assets = portal_assets(source)
                 healthy = healthy and bool(assets) and all((Path(current_app.static_folder) / 'portal' / css).is_file() for css in assets['portal_styles'])

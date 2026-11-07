@@ -1,6 +1,6 @@
 // Run with Playwright CLI against disposable preview 5080; review API data is mocked.
 async page => {
- const base='http://127.0.0.1:5080',results=[],typography=[],errors=[],failed=[];
+ const base = new URL(page.url()).origin,results=[],typography=[],errors=[],failed=[];
  const assert=(value,message)=>{if(!value)throw new Error(message);};
  const service={madv:1,tendv:'Chăm sóc da với tên dịch vụ dài để kiểm tra xuống dòng <an toàn>'};
  const sample=(id,malh)=>({madg:id,malh,rating:4,services:service.tendv,service_items:[service],comment:'Trải nghiệm tốt <script>không thực thi</script>\nNhân viên chu đáo.',created_at:'2026-10-18T03:00:00',updated_at:null,appointment_date:'2026-10-17T03:00:00',customer_name:'Khách T.',verified:true,reply:{content:'Spa cảm ơn bạn đã chia sẻ trải nghiệm.',created_at:'2026-10-19T03:00:00'}});

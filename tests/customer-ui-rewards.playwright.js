@@ -1,7 +1,7 @@
 // Run against the disposable preview on 5080. All reward/point data is mocked;
 // the lost-response fixture models one server-side redemption per key.
 async page => {
- const base='http://127.0.0.1:5080',results=[],errors=[],failed=[],typography=[];
+ const base = new URL(page.url()).origin,results=[],errors=[],failed=[],typography=[];
  const assert=(condition,message)=>{if(!condition)throw new Error(message);};
  let available=1200,walletError=false,listError=false,loyaltyGets=0,redeemPosts=0,loseResponse=true;
  const keys=[],processed=new Map();let offers=[];

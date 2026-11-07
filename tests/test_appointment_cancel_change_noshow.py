@@ -80,7 +80,7 @@ def test_my_appointments_flags(app, client, customer_auth_headers, package_data)
 def test_customer_changes_services_and_package_session_follows(app, client, customer_auth_headers,
                                                               admin_auth_headers, package_data):
     record = activate(client, customer_auth_headers, admin_auth_headers, package_data)
-    malh = _appointment(app, package_data, ps.local_now() + timedelta(days=1))
+    malh = _appointment(app, package_data, (ps.local_now() + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0))
     _reserve(app, malh, record, package_data['service'])
     # Bỏ dịch vụ dùng gói, chọn dịch vụ khác → buổi gói hoàn lại.
     r = client.put(f'/api/appointments/{malh}/services', headers=customer_auth_headers,
@@ -243,7 +243,7 @@ def test_assigned_staff_can_check_in_but_not_other_day(app, client, staff_auth_h
 
 # ---------------------------------------------------------------- ghi chú gọn
 def test_system_notes_keep_only_latest_and_customer_sees_clean_note(app, client, customer_auth_headers, package_data):
-    malh = _appointment(app, package_data, ps.local_now() + timedelta(days=1))
+    malh = _appointment(app, package_data, (ps.local_now() + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0))
     with app.app_context():
         apt = db.session.get(LichHen, malh)
         apt.ghichu = 'Khách dị ứng tinh dầu'
