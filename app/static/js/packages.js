@@ -364,39 +364,6 @@
             retry.onclick=()=>{lastBookingKey='';renderBooking(serviceIds,selectedDate);};el.append(retry);
         }
     }
-    let adminPackages=[], services=[], editId=null;
-    function addItem(item={}) {
-        const row=document.createElement('div');row.className='package-item-row';
-        row.innerHTML=`<label>Dịch vụ<select class="package-service">${services.map(s=>`<option value="${s.madv}" ${s.madv===item.madv?'selected':''}>${esc(s.tendv)}</option>`).join('')}</select></label><label>Số buổi<input class="package-sessions" type="number" min="1" step="1" value="${item.total_sessions || 1}" required></label><button type="button" class="btn btn-secondary">Bỏ</button>`;
-        row.querySelector('button').onclick=()=>{row.remove();priceWarning();};document.getElementById('packageItems').append(row);priceWarning();
-    }
-    function editPackage(p) {
-        editId=p.magoi;const form=document.getElementById('packageForm');
-        for(const name of ['tengoi','mota','giagoi','validity_months'])form.elements[name].value=p[name]||'';
-        form.elements.active.checked=p.active;document.getElementById('packageItems').innerHTML='';p.items.forEach(addItem);
-        form.elements.unlimited.checked=p.validity_months==null;toggleValidity();
-        document.getElementById('packageImage').value='';document.getElementById('packageImagePreview').src=p.image_url;
-        document.getElementById('packageFormTitle').textContent=`Sửa gói #${p.magoi}`;form.scrollIntoView({behavior:'smooth'});
-    }
-    async function loadAdminTreatments() {
-        const r=await api('/api/admin/packages/treatments?search='+encodeURIComponent(document.getElementById('treatmentSearch').value));
-        document.getElementById('adminTreatments').innerHTML=r.treatments.map(t=>treatmentHtml(t,true)).join('')||'Không tìm thấy liệu trình.';
-    }
-    async function loadAdmin() {
-        try {
-            const r=await api('/api/admin/packages');adminPackages=r.packages;services=r.services;
-            document.getElementById('packageRevenue').textContent='Doanh thu gói đã thanh toán: '+price(r.package_revenue);
-            document.getElementById('packageList').innerHTML=adminPackages.map(p=>packageHtml(p)+`<p>${p.active?'Đang bán':'Ngừng bán'} · Đã bán: ${p.sold_count} · Liệu trình hoạt động: ${p.active_treatments}</p><button class="btn btn-secondary" data-edit="${p.magoi}">Sửa / Ngừng bán</button></article>`).join('');
-            document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editPackage(adminPackages.find(p=>p.magoi===Number(b.dataset.edit))));
-            if(!document.querySelector('.package-item-row'))addItem();
-            const selector=document.getElementById('postCareService');selector.innerHTML=services.map(s=>`<option value="${s.madv}">${esc(s.tendv)}</option>`).join('');
-            selector.onchange=()=>document.getElementById('postCareText').value=services.find(s=>s.madv===Number(selector.value))?.post_care_instructions||'';selector.onchange();
-            const purchases=(await api('/api/admin/packages/purchases')).purchases;
-            document.getElementById('packagePurchases').innerHTML=purchases.map(p=>`<article class="package-panel"><h3>PKG${p.id} · ${esc(p.tengoi)}</h3><p>${esc(p.customer_name)} · ${price(p.payable_amount ?? p.amount)} · ${esc(status(p.status))}</p>${p.status==='pending'&&p.payment_method==='cash'?`<button type="button" class="btn btn-primary" data-cash="${p.id}" data-amount="${esc(p.payable_amount ?? p.amount)}">Xác nhận đã nhận ${price(p.payable_amount ?? p.amount)}</button>`:''}</article>`).join('');
-            document.querySelectorAll('[data-cash]').forEach(b=>b.onclick=async()=>{if(!confirm('Xác nhận cửa hàng đã nhận đủ tiền mua gói?'))return;b.disabled=true;try{await api(`/api/admin/packages/purchases/${b.dataset.cash}/confirm-payment`,'POST',{amount:b.dataset.amount});await loadAdmin();}catch(e){message(e.message);b.disabled=false;}});
-            await loadAdminTreatments();
-        } catch(e){message(e.message);}
-    }
     document.addEventListener('DOMContentLoaded',()=>{
         if(document.querySelector('[data-package-page="customer"]'))loadCustomerPackages();
         const close=document.getElementById('closePackagePayment');if(close){
@@ -404,24 +371,6 @@
             close.onclick=()=>dialog.close();
             dialog.addEventListener('close',()=>{if(!dialog.open)clearInterval(pollTimer);});
         }
-        if(document.querySelector('[data-package-page="admin"]')) {
-            loadAdmin();
-            document.getElementById('addPackageItem').onclick=()=>addItem();
-            document.getElementById('newPackage').onclick=()=>{editId=null;document.getElementById('packageForm').reset();toggleValidity();document.getElementById('packageImagePreview').src='/static/images/default-package.svg';document.getElementById('packageFormTitle').textContent='Tạo gói dịch vụ';document.getElementById('packageItems').innerHTML='';addItem();};
-            document.getElementById('packageForm').elements.unlimited.onchange=toggleValidity;
-            document.getElementById('packageForm').addEventListener('input',priceWarning);
-            document.getElementById('packageImage').onchange=e=>{const file=e.target.files[0];if(file){const reader=new FileReader();reader.onload=()=>document.getElementById('packageImagePreview').src=reader.result;reader.readAsDataURL(file);}};
-            document.getElementById('packageForm').onsubmit=async e=>{
-                e.preventDefault();const f=e.target;
-                const body={tengoi:f.elements.tengoi.value,mota:f.elements.mota.value,giagoi:f.elements.giagoi.value,validity_months:f.elements.unlimited.checked?null:Number(f.elements.validity_months.value),active:f.elements.active.checked,items:[...f.querySelectorAll('.package-item-row')].map(row=>({madv:Number(row.querySelector('select').value),total_sessions:Number(row.querySelector('input').value)}))};
-                const file=document.getElementById('packageImage').files[0];let payload=body;if(file){payload=new FormData();payload.append('data',JSON.stringify(body));payload.append('anhgoi',file);}
-                try{const saved=await api(editId?`/api/admin/packages/${editId}`:'/api/admin/packages',editId?'PUT':'POST',payload);editId=saved.package.magoi;document.getElementById('packageImage').value='';message('Đã lưu gói dịch vụ.');await loadAdmin();}catch(error){message(error.message);}
-            };
-            let timer;document.getElementById('treatmentSearch').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>loadAdminTreatments().catch(e=>message(e.message)),250);};
-            document.getElementById('postCareForm').onsubmit=async e=>{e.preventDefault();try{await api(`/api/admin/packages/services/${document.getElementById('postCareService').value}/post-care`,'PUT',{instructions:document.getElementById('postCareText').value});message('Đã lưu dặn dò.');await loadAdmin();}catch(error){message(error.message);}};
-        }
     });
-    function toggleValidity(){const f=document.getElementById('packageForm');f.elements.validity_months.disabled=f.elements.unlimited.checked;f.elements.validity_months.required=!f.elements.unlimited.checked;}
-    function priceWarning(){const f=document.getElementById('packageForm');const retail=[...f.querySelectorAll('.package-item-row')].reduce((sum,row)=>sum+Number(services.find(s=>s.madv===Number(row.querySelector('select').value))?.gia||0)*Number(row.querySelector('input').value),0);document.getElementById('packagePriceWarning').textContent=Number(f.elements.giagoi.value)>retail?'Giá gói đang cao hơn tổng giá lẻ.':'';}
     window.PackageCare={api,showPayment,packageHtml,esc,price,status,validity,loadTreatments,renderBooking,chooseBookingItem,getUsages:()=>[...treatmentSelections.values()]};
 })();

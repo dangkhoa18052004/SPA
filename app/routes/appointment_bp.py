@@ -364,47 +364,8 @@ def api_check_staff_availability():
         }), 500
 
 
-# =========================================================================
-# COMPATIBILITY ENDPOINTS (Hỗ trợ frontend dashboard admin)
-# =========================================================================
-
+# Retired write aliases: never redirect or perform a mutation on these URLs.
 @appointment_bp.route("/<int:malh>/confirm", methods=["POST"])
-@jwt_required(optional=True)
-def confirm_appointment_compat(malh):
-    """API xác nhận lịch hẹn (tương thích dashboard)."""
-    identity = get_jwt_identity()
-    user_id, role = _parse_jwt_user_id(identity)
-    try:
-        result = appointment_service.update_appointment_status(
-            appointment_id=malh,
-            new_status="confirmed",
-            user_id=user_id,
-            role=role or "admin",
-        )
-        return jsonify(result), 200
-    except AppointmentServiceError as e:
-        return jsonify({"success": False, "message": e.message}), e.status_code
-    except Exception as e:
-        current_app.logger.error(f"Lỗi confirm lịch hẹn: {e}")
-        return jsonify({"success": False, "message": "Lỗi hệ thống"}), 500
-
-
 @appointment_bp.route("/<int:malh>/complete", methods=["POST"])
-@jwt_required(optional=True)
-def complete_appointment_compat(malh):
-    """API hoàn thành lịch hẹn (tương thích dashboard)."""
-    identity = get_jwt_identity()
-    user_id, role = _parse_jwt_user_id(identity)
-    try:
-        result = appointment_service.update_appointment_status(
-            appointment_id=malh,
-            new_status="completed",
-            user_id=user_id,
-            role=role or "admin",
-        )
-        return jsonify(result), 200
-    except AppointmentServiceError as e:
-        return jsonify({"success": False, "message": e.message}), e.status_code
-    except Exception as e:
-        current_app.logger.error(f"Lỗi complete lịch hẹn: {e}")
-        return jsonify({"success": False, "message": "Lỗi hệ thống"}), 500
+def retired_status_alias(malh):
+    return jsonify(success=False, message="Endpoint retired; use /api/admin/appointments/<id>/confirm or /complete"), 410
