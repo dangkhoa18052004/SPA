@@ -68,7 +68,7 @@ with app.app_context():
                                   items=[dict(madv=massage.madv, total_sessions=5)]))
     purchase = ps.create_purchase(package.magoi, customer.makh, 'cash')
     _, treatment, _ = ps.confirm_purchase(purchase.id, 1200000, method='cash')
-    _, gift = ps.gift_service(treatment.mathe, dict(madv=facial.madv, quantity=1, validity_days=7), actors['staff'])
+    _, gift = ps.gift_service(treatment.mathe, dict(madv=facial.madv, quantity=1, validity_days=7), actors['admin'])
     invoice = HoaDon(makh=customer.makh, manv=actors['staff'].manv, tongtien=300000, trangthai='Đã thanh toán')
     db.session.add(invoice); db.session.flush()
     db.session.add(ThanhToan(mahd=invoice.mahd, sotien=300000, phuongthuc='Tiền mặt', ngaythanhtoan=now))

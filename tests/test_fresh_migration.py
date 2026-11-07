@@ -89,6 +89,53 @@ def test_empty_database_upgrades_to_head_matching_models(db_url, make_app):
         assert diff[0] in ('add_index', 'remove_index', 'add_constraint', 'remove_constraint', 'add_fk', 'remove_fk'), diff
 
 
+def test_current_unmanaged_schema_is_detected_stamped_and_upgraded(db_url, make_app):
+    application = make_app(db_url)
+    _cli(application, 'upgrade')
+    engine = create_engine(db_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text('DROP TABLE alembic_version'))
+        detector = _load_detector()
+        assert detector.detect(engine) == ('legacy', _head())
+        _cli(application, 'stamp', _head())
+        _cli(application, 'upgrade')
+        assert detector.detect(engine) == ('managed', _head())
+    finally:
+        engine.dispose()
+
+
+def test_partial_rfid_schema_is_not_reported_as_complete(tmp_path, make_app):
+    url = f"sqlite:///{(tmp_path / 'partial-rfid.db').as_posix()}"
+    application = make_app(url)
+    _cli(application, 'upgrade', '20261104_0027')
+    engine = create_engine(url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text('DROP TABLE alembic_version'))
+            connection.execute(text('DROP TABLE rfid_enrollment'))
+        assert _load_detector().detect(engine) == ('unknown', None)
+    finally:
+        engine.dispose()
+
+
+def test_gift_key_without_unique_index_requires_manual_review(tmp_path, make_app):
+    url = f"sqlite:///{(tmp_path / 'partial-gift-key.db').as_posix()}"
+    application = make_app(url)
+    _cli(application, 'upgrade')
+    engine = create_engine(url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text('DROP TABLE alembic_version'))
+            connection.execute(text('DROP INDEX uq_thelieutrinhitem_gift_request_key'))
+        detector = _load_detector()
+        state, revision = detector.detect(engine)
+        assert (state, revision) == ('unknown', None)
+        assert 'flask db stamp' not in detector.advice(state, revision)
+    finally:
+        engine.dispose()
+
+
 def test_fresh_schema_supports_core_writes(db_url, make_app):
     from app.extensions import db
     from app.models import ChucVu, NhanVien, KhachHang, DichVu, LichHen, ChiTietLichHen, CaLam

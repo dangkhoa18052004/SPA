@@ -257,6 +257,7 @@
     }
 
     function openGift(treatment, giftServices) {
+        const requestKey=crypto.randomUUID();
         let dialog=document.getElementById('giftServiceDialog');
         if(!dialog){dialog=document.createElement('dialog');dialog.id='giftServiceDialog';dialog.className='package-dialog';document.body.append(dialog);}
         dialog.innerHTML=`<h2>TẶNG DỊCH VỤ</h2><p>Khách hàng: ${escapeHtml(treatment.customer_name)}</p><p>Liệu trình: ${escapeHtml(treatment.tengoi)}</p><form><label>Dịch vụ tặng<select name="madv" class="form-control" required>${giftServices.map(s=>`<option value="${s.madv}">${escapeHtml(s.tendv)}</option>`).join('')}</select></label><label>Số buổi<input name="quantity" class="form-control" type="number" min="1" max="10000" step="1" value="1" required></label><label>Thời hạn<select name="expiryMode" class="form-control"><option value="unlimited">Vô thời hạn</option><option value="days">Số ngày</option><option value="date">Ngày hết hạn</option></select></label><label data-days hidden>Số ngày<input name="validity_days" class="form-control" type="number" min="1" max="10000" step="1" value="30"></label><label data-date hidden>Ngày hết hạn<input name="expires_at" class="form-control" type="date"></label><label>Ghi chú<textarea name="gift_note" class="form-control" maxlength="2000" rows="3"></textarea></label><div class="package-actions"><button type="button" class="btn btn-secondary" data-cancel>Hủy</button><button class="btn btn-primary" type="submit">Xác nhận tặng</button></div><p data-error role="alert"></p></form>`;
@@ -267,25 +268,27 @@
             form.elements.validity_days.required=mode==='days';form.elements.expires_at.required=mode==='date';
         };
         dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
-        let uncertain=false;
+        let sending=false,pendingBody=null;
         form.onsubmit=async event=>{
-            event.preventDefault();if(uncertain)return;const button=form.querySelector('[type="submit"]');button.disabled=true;
+            event.preventDefault();if(sending)return;sending=true;const button=form.querySelector('[type="submit"]');button.disabled=true;
             const mode=form.elements.expiryMode.value;
             const data={makh:treatment.makh,madv:Number(form.elements.madv.value),quantity:Number(form.elements.quantity.value),gift_note:form.elements.gift_note.value};
             if(mode==='days')data.validity_days=Number(form.elements.validity_days.value);
             if(mode==='date')data.expires_at=form.elements.expires_at.value;
-            try{await api(`/api/admin/packages/treatments/${treatment.mathe}/gifts`,{method:'POST',body:JSON.stringify(data)});dialog.close();if(document.getElementById('treatmentDetailDialog').open)await openTreatment(treatment.mathe);await loadTreatments();showMessage('Đã tặng dịch vụ vào liệu trình.');}
+            pendingBody=pendingBody||data;
+            try{await api(`/api/admin/packages/treatments/${treatment.mathe}/gifts`,{method:'POST',headers:{'Idempotency-Key':requestKey},body:JSON.stringify(pendingBody)});dialog.close();if(document.getElementById('treatmentDetailDialog').open)await openTreatment(treatment.mathe);await loadTreatments();showMessage('Đã tặng dịch vụ vào liệu trình.');}
             catch(error){
                 if(!error.status||error.status>=500){
-                    // The gift may already be saved: never let the same form post again.
-                    uncertain=true;dialog.querySelector('[data-error]').textContent='Chưa nhận được kết quả tặng. Kiểm tra các buổi trong liệu trình trước khi tặng lại để tránh tặng trùng.';
-                    button.textContent='Kiểm tra liệu trình';button.type='button';button.disabled=false;
-                    button.onclick=async()=>{dialog.close();await openTreatment(treatment.mathe);await loadTreatments();};
+                    // Freeze the submitted payload; a retry uses exactly the same durable key.
+                    form.querySelectorAll('input,select,textarea').forEach(el=>el.disabled=true);
+                    dialog.querySelector('[data-error]').textContent='Chưa nhận được kết quả tặng. Thử lại cùng yêu cầu sẽ không tạo thêm quà.';
+                    button.textContent='Thử lại cùng yêu cầu';button.disabled=false;
                     return;
                 }
+                pendingBody=null;form.querySelectorAll('input,select,textarea').forEach(el=>el.disabled=false);
                 dialog.querySelector('[data-error]').textContent=error.message;
                 button.disabled=false;
-            }
+            }finally{sending=false;}
         };
         dialog.showModal();
     }

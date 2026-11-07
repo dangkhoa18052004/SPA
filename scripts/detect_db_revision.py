@@ -10,6 +10,7 @@ Kết quả là lệnh cần chạy, ví dụ `flask db stamp 20261003_0009` r�
 import argparse
 import os
 import sys
+from itertools import groupby
 
 from sqlalchemy import create_engine, inspect
 
@@ -40,6 +41,14 @@ MARKERS = [
     ("20261015_0021", "table", "report_export_audit", None),
     ("20261015_0022", "table", "ai_chat_job", None),
     ("20261015_0023", "table", "staff_mfa", None),
+    ("20261021_0024", "table", "skin_analysis", None),
+    ("20261023_0025", "column", "loyalty_reward", "allow_points_redemption"),
+    ("20261023_0025", "column", "loyalty_reward_redemption", "issuance_source"),
+    ("20261024_0026", "table", "skin_service_map", None),
+    ("20261104_0027", "table", "customer_rfid_card", None),
+    ("20261104_0027", "table", "rfid_enrollment", None),
+    ("20261107_0028", "column", "thelieutrinhitem", "gift_request_key"),
+    ("20261107_0028", "index", "thelieutrinhitem", "uq_thelieutrinhitem_gift_request_key"),
 ]
 
 
@@ -57,19 +66,28 @@ def detect(engine):
         return "unknown", None
 
     columns = {}
+    indexes = {}
 
     def has(kind, table, column):
         if table not in tables:
             return False
         if kind == "table":
             return True
+        if kind == 'index':
+            if table not in indexes:
+                indexes[table] = {index['name'] for index in insp.get_indexes(table)}
+            return column in indexes[table]
         if table not in columns:
             columns[table] = {c["name"] for c in insp.get_columns(table)}
         return column in columns[table]
 
     revision = BASELINE
-    for rev, kind, table, column in MARKERS:
-        if not has(kind, table, column):
+    for rev, markers in groupby(MARKERS, key=lambda row: row[0]):
+        signs = [has(kind, table, column) for _, kind, table, column in markers]
+        if any(signs) and not all(signs):
+            # Stamping the previous revision would replay DDL against half-created objects.
+            return 'unknown', None
+        if not all(signs):
             break
         revision = rev
     return "legacy", revision

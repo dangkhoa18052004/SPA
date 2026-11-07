@@ -3,13 +3,15 @@ import calendar
 from datetime import datetime, timedelta, time, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import base64
+import re
 
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
 from ..models import (GoiDichVu, GoiDichVuItem, GoiDichVuPurchase, TheLieuTrinh,
                       TheLieuTrinhItem, LieuTrinhUsage, DichVu)
-from .appointment_service import AppointmentValidationError
+from .appointment_service import AppointmentValidationError, AppointmentServiceError
 from . import loyalty_service as loyalty
 
 
@@ -257,8 +259,19 @@ def is_treatment_item_usable(item, treatment, appointment_date=None):
 
 
 def gift_service(record_id, data, staff):
-    if staff.role not in ('admin', 'manager', 'staff') or not staff.trangthai:
-        raise AppointmentValidationError('Bạn không có quyền tặng dịch vụ')
+    """Compatibility for existing internal callers; caller owns the transaction."""
+    record, item, _ = gift_service_once(record_id, data, staff)
+    return record, item
+
+
+
+def gift_service_once(record_id, data, staff, request_key=None):
+    if staff.role not in ('admin', 'manager', 'letan') or not staff.trangthai:
+        raise AppointmentServiceError('Bạn không có quyền tặng dịch vụ', status_code=403)
+    if request_key is not None and (not isinstance(request_key, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', request_key)):
+        raise AppointmentValidationError('Mã yêu cầu tặng không hợp lệ')
+    if request_key is None:
+        current_app.logger.warning('Treatment gift without idempotency key; legacy caller')
     record = lock_treatment(record_id)
     if record.status == 'cancelled':
         raise AppointmentValidationError('Liệu trình đã bị hủy')
@@ -266,11 +279,12 @@ def gift_service(record_id, data, staff):
         raise AppointmentValidationError('Khách hàng không khớp liệu trình')
     if record.customer.trangthai != 'active':
         raise AppointmentValidationError('Khách hàng không tồn tại hoặc đã ngừng hoạt động')
+    existing = TheLieuTrinhItem.query.filter_by(gift_request_key=request_key).first() if request_key else None
     service = db.session.get(DichVu, positive_int(data.get('madv')))
-    if not service or not service.active:
+    if not service or (not service.active and existing is None):
         raise AppointmentValidationError('Dịch vụ không tồn tại hoặc đã ngừng hoạt động')
     quantity = positive_int(data.get('total_sessions', data.get('quantity')))
-    now, expiry = local_now(), None
+    now, expiry = existing.valid_from if existing else local_now(), None
     if data.get('expires_at') is not None and (not isinstance(data['expires_at'], str) or not data['expires_at'].strip()):
         raise AppointmentValidationError('Ngày hết hạn không hợp lệ')
     if data.get('expires_at') and data.get('validity_days') is not None:
@@ -287,17 +301,38 @@ def gift_service(record_id, data, staff):
                 expiry = datetime.combine(expiry.date(), time.max)
         except (ValueError, TypeError):
             raise AppointmentValidationError('Ngày hết hạn không hợp lệ')
-    if expiry and expiry.date() < now.date():
+    if expiry and expiry.date() < now.date() and existing is None:
         raise AppointmentValidationError('Ngày hết hạn phải từ hôm nay trở đi')
     note = data.get('gift_note') or ''
     if not isinstance(note, str) or len(note) > 2000:
         raise AppointmentValidationError('Ghi chú tối đa 2000 ký tự')
+
+    def replay(item):
+        # Never replay a key belonging to another action, customer or actor.
+        same = (item.source_type == 'gift' and item.mathe == record_id and item.madv == service.madv
+                and item.gifted_by_staff == staff.manv and item.total_sessions == quantity
+                and item.expires_at == expiry and (item.gift_note or '') == note.strip())
+        if not same:
+            raise AppointmentServiceError('Mã yêu cầu đã được dùng cho nội dung tặng khác', status_code=409)
+        return record, item, True
+
+    if existing:
+        return replay(existing)
     item = TheLieuTrinhItem(mathe=record.mathe, madv=service.madv, total_sessions=quantity,
         source_type='gift', valid_from=now, expires_at=expiry, gifted_by_staff=staff.manv,
-        gift_note=note.strip(), created_at=now, unit_value_snapshot=0, regular_price_snapshot=service.gia)
-    db.session.add(item)
-    db.session.flush()
-    return record, item
+        gift_note=note.strip(), gift_request_key=request_key, created_at=now,
+        unit_value_snapshot=0, regular_price_snapshot=service.gia)
+    try:
+        with db.session.begin_nested():
+            db.session.add(item)
+            db.session.flush()
+    except IntegrityError:
+        existing = TheLieuTrinhItem.query.filter_by(gift_request_key=request_key).first() if request_key else None
+        if existing is None:
+            raise
+        # A competing transaction can have used a different relative-expiry anchor.
+        return gift_service_once(record_id, data, staff, request_key)
+    return record, item, False
 
 
 def reserve_usages(appointment, usages, require_item_id=False):

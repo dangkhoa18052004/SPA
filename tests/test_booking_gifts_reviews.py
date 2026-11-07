@@ -35,16 +35,16 @@ def book(client, headers, data, treatment, item, slot=None, mixed=False):
 
 
 @pytest.mark.parametrize('mode', ['unlimited', 'days', 'date'])
-def test_gift_data_audit_independent_expiry(app, client, staff_auth_headers, customer_auth_headers,
+def test_gift_data_audit_independent_expiry(app, client, admin_auth_headers, customer_auth_headers,
                                           package_data, treatment, mode):
     extra = {'validity_days': 30} if mode == 'days' else {'expires_at': (ps.local_now().date()+timedelta(days=30)).isoformat()} if mode == 'date' else {}
-    r = gift(client, staff_auth_headers, treatment, package_data['service'], **extra)
+    r = gift(client, admin_auth_headers, treatment, package_data['service'], **extra)
     assert r.status_code == 201, r.json
     details = client.get(f'/api/packages/my-treatments/{treatment}', headers=customer_auth_headers).json['treatment']
     assert len(details['items']) == 2
     item = next(i for i in details['items'] if i['id'] == r.json['item_id'])
     assert item['source_type'] == 'gift' and item['available_sessions'] == 2
-    assert item['gifted_by_staff'] == app.config['TEST_STAFF_ID']
+    assert item['gifted_by_staff'] == app.config['TEST_ADMIN_ID']
     assert item['gift_note'] == 'Chăm sóc bổ sung' and item['created_at']
     assert item['usable'] and float(item['unit_value_snapshot']) == 0
     assert (item['effective_expires_at'] is None) == (mode == 'unlimited')
@@ -55,9 +55,9 @@ def test_gift_data_audit_independent_expiry(app, client, staff_auth_headers, cus
 @pytest.mark.parametrize('extra', [dict(quantity=0), dict(quantity=1.5), dict(quantity=True),
     dict(validity_days=0), dict(expires_at='invalid'), dict(expires_at='2000-01-01'), dict(expires_at=0), dict(expires_at=''),
     dict(makh=999), dict(gift_note='x'*2001)])
-def test_invalid_gift_rolls_back(app, client, staff_auth_headers, package_data, treatment, extra):
+def test_invalid_gift_rolls_back(app, client, admin_auth_headers, package_data, treatment, extra):
     body=dict(madv=package_data['service'],quantity=2);body.update(extra)
-    r=client.post(f'/api/admin/packages/treatments/{treatment}/gifts',headers=staff_auth_headers,json=body)
+    r=client.post(f'/api/admin/packages/treatments/{treatment}/gifts',headers=admin_auth_headers,json=body)
     assert r.status_code == 400, r.json
     with app.app_context(): assert TheLieuTrinhItem.query.count()==1
 
@@ -65,11 +65,12 @@ def test_invalid_gift_rolls_back(app, client, staff_auth_headers, package_data, 
 def test_gift_role_service_and_customer_checks(app, client, staff_auth_headers, customer_auth_headers,
                                             package_data, treatment):
     assert gift(client,customer_auth_headers,treatment,package_data['service']).status_code==403
-    with app.app_context():
-        staff=db.session.get(NhanVien,app.config['TEST_STAFF_ID']);staff.role='letan';db.session.commit()
     assert gift(client,staff_auth_headers,treatment,package_data['service']).status_code==403
     with app.app_context():
-        staff=db.session.get(NhanVien,app.config['TEST_STAFF_ID']);staff.role='staff'
+        staff=db.session.get(NhanVien,app.config['TEST_STAFF_ID']);staff.role='letan';db.session.commit()
+    assert gift(client,staff_auth_headers,treatment,package_data['service']).status_code==201
+    with app.app_context():
+        staff=db.session.get(NhanVien,app.config['TEST_STAFF_ID']);staff.role='letan'
         db.session.get(DichVu,package_data['service']).active=False;db.session.commit()
     assert gift(client,staff_auth_headers,treatment,package_data['service']).status_code==400
     with app.app_context():
@@ -78,10 +79,10 @@ def test_gift_role_service_and_customer_checks(app, client, staff_auth_headers, 
     assert gift(client,staff_auth_headers,treatment,package_data['service']).status_code==403
 
 
-def test_gift_rejected_for_inactive_customer(app, client, staff_auth_headers, package_data, treatment):
+def test_gift_rejected_for_inactive_customer(app, client, admin_auth_headers, package_data, treatment):
     with app.app_context():
         db.session.get(KhachHang,app.config['TEST_CUSTOMER_ID']).trangthai='blocked';db.session.commit()
-    r=gift(client,staff_auth_headers,treatment,package_data['service'])
+    r=gift(client,admin_auth_headers,treatment,package_data['service'])
     assert r.status_code==400 and 'ngừng hoạt động' in r.json['message'], r.json
     with app.app_context(): assert TheLieuTrinhItem.query.count()==1
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Progress, Radio, Result, Select, Skeleton, Space, Statistic, Table, Tabs, Tag } from 'antd';
-import { api, ApiError, post } from '../../api';
+import { api, ApiError } from '../../api';
 import { ResourceState, useResource } from '../../components';
 import { useQuery } from '../../router';
 import type { Me } from '../../types';
@@ -22,28 +22,33 @@ function GiftForm({ treatment, services, onClose, onDone }: { treatment: Custome
   const [error, setError] = useState('');
   const submitting = useRef(false);
   const [uncertain, setUncertain] = useState(false);
+  const [requestKey] = useState(() => crypto.randomUUID());
+  const pendingBody = useRef<Record<string, unknown> | null>(null);
   const mode = Form.useWatch('mode', form) || 'unlimited';
   async function save(values: { madv: number; quantity: number; mode: string; validity_days?: number; expires_at?: string; gift_note?: string }) {
-    if (submitting.current || uncertain) return;
+    if (submitting.current) return;
     submitting.current = true;
     setBusy(true); setError('');
     const body: Record<string, unknown> = { makh: treatment.makh, madv: values.madv, quantity: values.quantity, gift_note: values.gift_note?.trim() || '' };
     if (values.mode === 'days') body.validity_days = values.validity_days;
     if (values.mode === 'date') body.expires_at = values.expires_at;
-    try { await post(`/api/admin/packages/treatments/${treatment.mathe}/gifts`, body); message.success('Đã tặng dịch vụ vào liệu trình.'); onDone(); }
+    pendingBody.current = pendingBody.current || body;
+    try { await api(`/api/admin/packages/treatments/${treatment.mathe}/gifts`, {
+      method: 'POST', headers: { 'Idempotency-Key': requestKey }, body: JSON.stringify(pendingBody.current),
+    }); message.success('Đã tặng dịch vụ vào liệu trình.'); onDone(); }
     catch (e) {
       const err = e as ApiError;
       if (err.status === 0 || err.status >= 500) {
         setUncertain(true);
-        setError('Chưa nhận được kết quả tặng. Kiểm tra các buổi trong liệu trình trước khi tặng lại để tránh tặng trùng.');
-      } else setError(err.message);
+        setError('Chưa nhận được kết quả tặng. Thử lại cùng yêu cầu để nhận kết quả, không tạo thêm quà.');
+      } else { pendingBody.current = null; setUncertain(false); setError(err.message); }
     } finally { setBusy(false); submitting.current = false; }
   }
   return <Modal open title="Tặng dịch vụ" onCancel={() => { if (!busy) onClose(); }} footer={null} destroyOnHidden>
     <p className="muted">{treatment.customer_name} · {treatment.tengoi} (#{treatment.mathe})</p>
-    <Form form={form} layout="vertical" onFinish={save} disabled={busy} initialValues={{ quantity: 1, mode: 'unlimited', validity_days: 30 }}>
+    <Form form={form} layout="vertical" onFinish={save} disabled={busy || uncertain} initialValues={{ quantity: 1, mode: 'unlimited', validity_days: 30 }}>
       <Form.Item label="Dịch vụ tặng" name="madv" rules={[{ required: true, message: 'Chọn dịch vụ' }]}>
-        <Select showSearch aria-label="Dịch vụ tặng" optionFilterProp="label" options={services.map(s => ({ value: s.madv, label: s.tendv }))} /></Form.Item>
+        <Select showSearch open={busy || uncertain ? false : undefined} aria-label="Dịch vụ tặng" optionFilterProp="label" options={services.map(s => ({ value: s.madv, label: s.tendv }))} /></Form.Item>
       <Form.Item label="Số buổi" name="quantity" rules={[{ required: true, message: 'Nhập số buổi' }]}><InputNumber min={1} max={10000} precision={0} style={{ width: '100%' }} /></Form.Item>
       <Form.Item label="Thời hạn" name="mode"><Radio.Group optionType="button" options={[{ value: 'unlimited', label: 'Vô thời hạn' }, { value: 'days', label: 'Số ngày' }, { value: 'date', label: 'Đến ngày' }]} /></Form.Item>
       {mode === 'days' && <Form.Item label="Số ngày" name="validity_days" rules={[{ required: true, message: 'Nhập số ngày' }]}><InputNumber min={1} max={10000} precision={0} style={{ width: '100%' }} /></Form.Item>}
@@ -51,7 +56,7 @@ function GiftForm({ treatment, services, onClose, onDone }: { treatment: Custome
       <Form.Item label="Ghi chú" name="gift_note" rules={[{ max: 2000 }]}><Input.TextArea rows={3} maxLength={2000} /></Form.Item>
       {error && <Alert role="alert" type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
       <Space wrap><Button onClick={onClose} disabled={busy}>Hủy</Button>
-        {uncertain ? <Button type="primary" onClick={onDone}>Kiểm tra liệu trình</Button>
+        {uncertain ? <Button type="primary" disabled={busy} loading={busy} onClick={() => void save(form.getFieldsValue())}>Thử lại cùng yêu cầu</Button>
           : <Button type="primary" htmlType="submit" loading={busy}>Xác nhận tặng</Button>}</Space>
     </Form>
   </Modal>;

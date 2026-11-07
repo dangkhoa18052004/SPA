@@ -5,7 +5,7 @@ from ..decorators import customer_required, roles_required
 from ..models import GoiDichVu, GoiDichVuPurchase, TheLieuTrinh, KhachHang, DichVu
 from ..services import package_service as service
 from ..services import loyalty_service as loyalty
-from ..services.appointment_service import AppointmentValidationError
+from ..services.appointment_service import AppointmentValidationError, AppointmentServiceError
 from ..services.vietqr_service import generate_vietqr_payment_info, vietqr_available
 from ..services import sepay_sync_service
 from ..services.upload_service import read_validated_image, InvalidUploadError
@@ -91,6 +91,13 @@ def package_image_upload(package_id):
 def validation(error):
     db.session.rollback()
     return jsonify(success=False, message=error.message), 400
+
+
+
+@package_bp.errorhandler(AppointmentServiceError)
+def operation_error(error):
+    db.session.rollback()
+    return jsonify(success=False, message=error.message), error.status_code
 
 
 @package_bp.route('/packages')
@@ -317,14 +324,20 @@ def admin_treatment_detail(record_id):
 
 
 @package_bp.route('/api/admin/packages/treatments/<int:record_id>/gifts', methods=['POST'])
-@treatment_staff_required
+@package_sales_required
 def grant_treatment_gift(record_id):
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         raise AppointmentValidationError('Dữ liệu tặng dịch vụ không hợp lệ')
-    record, item = service.gift_service(record_id, data, g.current_user)
+    header_key = request.headers.get('Idempotency-Key')
+    body_key = data.get('idempotency_key')
+    if header_key is not None and body_key is not None and header_key != body_key:
+        raise AppointmentValidationError('Mã yêu cầu trong header và dữ liệu không khớp')
+    record, item, replayed = service.gift_service_once(record_id, data, g.current_user,
+                                                     header_key if header_key is not None else body_key)
     db.session.commit()
-    return jsonify(success=True, item_id=item.id, treatment=service.serialize_treatment(record, True)), 201
+    return jsonify(success=True, item_id=item.id, replayed=replayed,
+                   treatment=service.serialize_treatment(record, True)), 200 if replayed else 201
 
 
 @package_bp.route('/api/admin/packages/purchases')
