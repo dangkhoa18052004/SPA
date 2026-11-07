@@ -4,7 +4,7 @@ from pathlib import Path
 from flask import current_app, render_template, request
 
 
-def portal_assets(source, *, require_complete=False):
+def portal_assets(source, *, require_complete=True):
     path = Path(current_app.static_folder) / 'portal/.vite/manifest.json'
     try:
         manifest = json.loads(path.read_text(encoding='utf-8'))
@@ -73,5 +73,5 @@ def admin_portal_page(title, flag=None):
         return None
     if flag and not current_app.config.get(flag):
         return None
-    assets = portal_assets('src/main.tsx')
+    assets = portal_assets('src/main.tsx', require_complete=True)
     return render_template('operations/portal.html', portal_title=title, **assets) if assets else None

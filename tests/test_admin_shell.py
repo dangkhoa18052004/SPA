@@ -1,12 +1,36 @@
 """Shared admin shell rollout: React pages behind the flag, legacy pages kept as a fallback."""
 import json
+import pytest
 
 
 def _build(tmp_path):
     folder = tmp_path / 'portal'
     (folder / '.vite').mkdir(parents=True)
     (folder / 'portal.js').write_text('')
+    (folder / 'admin.css').write_text('')
     (folder / '.vite/manifest.json').write_text(json.dumps({'src/main.tsx': {'file': 'portal.js', 'css': ['admin.css']}}))
+
+
+@pytest.mark.parametrize('missing', ['admin.css', 'lazy.js', 'missing-import'])
+def test_admin_partial_build_falls_back_before_loading_broken_assets(app, client, tmp_path, monkeypatch, missing):
+    _build(tmp_path)
+    folder = tmp_path / 'portal'
+    (folder / 'lazy.js').write_text('')
+    manifest = {'src/main.tsx': {'file': 'portal.js', 'css': ['admin.css'], 'dynamicImports': ['lazy']},
+                'lazy': {'file': 'lazy.js'}}
+    if missing == 'missing-import':
+        del manifest['lazy']
+    else:
+        (folder / missing).unlink()
+    (folder / '.vite/manifest.json').write_text(json.dumps(manifest))
+    monkeypatch.setattr(app, 'static_folder', str(tmp_path))
+    app.config['BUSINESS_PORTAL_ENABLED'] = True
+    from app.ui_assets import portal_assets
+    with app.app_context():
+        assert portal_assets('src/main.tsx') is None
+    response = client.get('/admin/login')
+    assert response.status_code == 200
+    assert b'adminLoginForm' in response.data and b'/static/portal/portal.js' not in response.data
 
 
 def test_profile_and_login_use_shared_shell_only_when_enabled(app, client, tmp_path, monkeypatch):

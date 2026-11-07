@@ -15,6 +15,8 @@ def test_ui_entries_are_independent_with_legacy_fallback(app, client, tmp_path, 
     (folder / '.vite').mkdir(parents=True)
     (folder / 'booking.js').write_text('')
     (folder / 'portal.js').write_text('')
+    (folder / 'admin.css').write_text('')
+    (folder / 'customer.css').write_text('')
     (folder / '.vite/manifest.json').write_text(json.dumps({
         'src/main.tsx': {'file': 'portal.js', 'css': ['admin.css']},
         'src/booking-main.tsx': {'file': 'booking.js', 'css': ['customer.css']}
