@@ -237,7 +237,7 @@ function renderConversationsList() {
         let avatarHtml = '';
         if (conv.customer_avatar) {
             const imageSrc = `/api/profile/avatar/${escapeHtml(conv.customer_avatar)}`;
-            avatarHtml = `<img src="${imageSrc}" alt="Avatar" onerror="this.onerror=null; this.src='/static/img/user-default.png';">`;
+            avatarHtml = `<img src="${imageSrc}" alt="Avatar" onerror="this.onerror=null; this.src='/static/images/default-avatar.svg';">`;
         } else {
             avatarHtml = `<i class="fas fa-user-circle"></i>`;
         }

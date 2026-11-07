@@ -85,7 +85,8 @@ Kiểm tra ngày 07/11 bằng tìm tham chiếu trong `app/templates`, `app/admi
 | `text/init.txt` | Trùng byte với `text/model.txt` | Xóa; `text/model.txt` xử lý ở CLEAN-02 cùng phần còn lại của `text/` |
 | `text/CSDL.sql` | Khác và cũ hơn `CSDL.sql` ở gốc; tài liệu chỉ dẫn tới bản ở gốc | Xóa |
 | `app/static/js/admin/jquery-3.6.0.min.js`, `app/static/js/admin/select2.min.js`, `app/static/js/customers/toast.js`, `app/static/css/customers/service-detail.css` | 0 tham chiếu trong template/JS/TS/Python | Xóa, sau đó build + smoke admin/customer không 404 asset |
-| `tests/*.tmp` (~130 file), `tests/runtime_*` | Đã ignore, là rác runtime | Xóa local; thêm bước dọn vào harness nếu cần |
+| `tests/*.tmp` (~130 thư mục hồ sơ trình duyệt/cụm PostgreSQL tạm), `tests/runtime_*` | Đã ignore, là rác runtime | Xóa local; thêm bước dọn vào harness nếu cần |
+| Ảnh đại diện dự phòng `/static/img/user-default.png` trong `app/static/js/admin/customers.js:295`, `:464` và `app/static/js/admin/chat.js:240` | File không tồn tại → 404 khi ảnh khách lỗi (phát hiện khi quét 183 tham chiếu static ngày 07/11) | Đổi sang `/static/images/default-avatar.svg` (đang có, customer layout đã dùng). Nếu sau này bỏ màn admin legacy ở CLEAN-01 thì sửa này đi cùng file |
 
 ### 4.2. Phải giữ — không coi là file thừa
 
