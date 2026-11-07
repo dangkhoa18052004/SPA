@@ -5,8 +5,10 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import base64
 import re
 
-from sqlalchemy import func
+from sqlalchemy import func, and_, or_, case
+from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
+from flask import current_app
 
 from ..extensions import db
 from ..time_utils import vn_now as local_now
@@ -14,11 +16,6 @@ from ..models import (GoiDichVu, GoiDichVuItem, GoiDichVuPurchase, TheLieuTrinh,
                       TheLieuTrinhItem, LieuTrinhUsage, DichVu)
 from .appointment_service import AppointmentValidationError, AppointmentServiceError
 from . import loyalty_service as loyalty
-
-
-def local_now():
-    # Existing appointment datetimes are naive Asia/Saigon wall time.
-    return datetime.utcnow() + timedelta(hours=7)
 
 
 def money(value):
@@ -265,7 +262,6 @@ def gift_service(record_id, data, staff):
     return record, item
 
 
-
 def gift_service_once(record_id, data, staff, request_key=None):
     if staff.role not in ('admin', 'manager', 'letan') or not staff.trangthai:
         raise AppointmentServiceError('Bạn không có quyền tặng dịch vụ', status_code=403)
@@ -399,10 +395,79 @@ def validate_reschedule(appointment, new_dt):
             raise AppointmentValidationError('Ngày hẹn ngoài hạn sử dụng dịch vụ liệu trình')
 
 
-def serialize_treatment(record, history=False):
+def treatment_status_filter(status):
+    """SQL equivalent of serialize_treatment's calendar-day status.
+
+    Filter before pagination, including gifts that outlive an expired package.
+    Reservations reduce availability, but only consumption exhausts a treatment.
+    """
+    today = datetime.combine(local_now().date(), time.min)
+    tomorrow = today + timedelta(days=1)
+    expiry = case((TheLieuTrinhItem.source_type == 'gift', TheLieuTrinhItem.expires_at),
+                  else_=func.coalesce(TheLieuTrinhItem.expires_at, TheLieuTrinh.expires_at))
+    usable = db.session.query(TheLieuTrinhItem.id).join(DichVu).filter(
+        TheLieuTrinhItem.mathe == TheLieuTrinh.mathe,
+        TheLieuTrinhItem.source_type.in_(('package', 'gift')), DichVu.active.is_(True),
+        or_(TheLieuTrinhItem.valid_from.is_(None), TheLieuTrinhItem.valid_from < tomorrow),
+        or_(expiry.is_(None), expiry >= today),
+        ~and_(TheLieuTrinhItem.source_type != 'gift', TheLieuTrinh.status == 'expired', expiry.is_(None)),
+    ).correlate(TheLieuTrinh)
+    consumed = db.session.query(func.count(LieuTrinhUsage.id)).filter(
+        LieuTrinhUsage.the_item_id == TheLieuTrinhItem.id,
+        LieuTrinhUsage.state == 'consumed').correlate(TheLieuTrinhItem).scalar_subquery()
+    remaining = usable.filter(consumed < TheLieuTrinhItem.total_sessions).exists()
+    if status == 'cancelled':
+        return TheLieuTrinh.status == 'cancelled'
+    condition = {'active': remaining, 'used_up': and_(usable.exists(), ~remaining),
+                 'expired': ~usable.exists()}[status]
+    return and_(TheLieuTrinh.status != 'cancelled', condition)
+
+
+def treatment_list_options():
+    """Load a bounded page without one query per customer/item/purchase."""
+    return (joinedload(TheLieuTrinh.customer),
+            joinedload(TheLieuTrinh.purchase),
+            selectinload(TheLieuTrinh.items).joinedload(TheLieuTrinhItem.service).defer(DichVu.anhdichvu),
+            selectinload(TheLieuTrinh.items).joinedload(TheLieuTrinhItem.gift_staff))
+
+
+def serialize_treatments(records, history=False):
+    if not records:
+        return []
+    # Most receipts contain an immutable image snapshot. Do not join image blobs
+    # onto every treatment row; batch only the fallback packages that need them.
+    missing_images = {r.magoi for r in records if not r.purchase.snapshot_json.get('image_url')}
+    fallback_images = ({p.magoi: package_image(p) for p in GoiDichVu.query.options(
+        selectinload(GoiDichVu.items).joinedload(GoiDichVuItem.service)).filter(
+        GoiDichVu.magoi.in_(missing_images)).all()} if missing_images else {})
+    counts, histories = {}, {}
+    query = LieuTrinhUsage.query.filter(LieuTrinhUsage.mathe.in_([r.mathe for r in records]))
+    if history:
+        for usage in query.order_by(LieuTrinhUsage.id.desc()).all():
+            histories.setdefault(usage.mathe, []).append(usage)
+            states = counts.setdefault(usage.the_item_id, {'consumed': 0, 'reserved': 0})
+            if usage.state in states:
+                states[usage.state] += 1
+    else:
+        for item_id, state, count in query.with_entities(LieuTrinhUsage.the_item_id,
+                LieuTrinhUsage.state, func.count(LieuTrinhUsage.id)).filter(
+                LieuTrinhUsage.state.in_(('consumed', 'reserved'))).group_by(
+                LieuTrinhUsage.the_item_id, LieuTrinhUsage.state).all():
+            counts.setdefault(item_id, {'consumed': 0, 'reserved': 0})[state] = count
+    return [serialize_treatment(r, history, counts, histories.get(r.mathe, []), fallback_images.get(r.magoi))
+            for r in records]
+
+
+def serialize_treatment(record, history=False, counts=None, usages=None, image_url=None):
+    def count_item(item):
+        if counts is None:
+            return item_counts(item)
+        states = counts.get(item.id, {'consumed': 0, 'reserved': 0})
+        return dict(**states, available_sessions=item.total_sessions-states['consumed']-states['reserved'])
+
     result = dict(mathe=record.mathe, makh=record.makh, magoi=record.magoi,
         tengoi=record.purchase.snapshot_json['tengoi'], status=record.status,
-        image_url=record.purchase.snapshot_json.get('image_url') or package_image(record.purchase.package),
+        image_url=record.purchase.snapshot_json.get('image_url') or image_url or package_image(record.purchase.package),
         purchased_at=record.purchased_at.isoformat(), activated_at=record.activated_at.isoformat(),
         expires_at=record.expires_at.isoformat() if record.expires_at is not None else None, items=[dict(id=i.id, madv=i.madv,
         tendv=i.service.tendv, total_sessions=i.total_sessions,
@@ -413,7 +478,7 @@ def serialize_treatment(record, history=False):
         usable=is_treatment_item_usable(i, record), gifted_by_staff=i.gifted_by_staff,
         gifted_by_name=i.gift_staff.hoten if i.gift_staff else None, gift_note=i.gift_note or '',
         created_at=i.created_at.isoformat() if i.created_at else None,
-        **item_counts(i)) for i in record.items])
+        **count_item(i)) for i in record.items])
     if record.status != 'cancelled':
         valid_items = [i for i in result['items'] if i['usable']]
         result['status'] = ('active' if any(i['consumed'] < i['total_sessions'] for i in valid_items)
@@ -423,7 +488,8 @@ def serialize_treatment(record, history=False):
             source_type=u.item.source_type, tendv=u.item.service.tendv, state=u.state,
             reserved_at=u.reserved_at.isoformat(), consumed_at=u.consumed_at.isoformat() if u.consumed_at else None,
             released_at=u.released_at.isoformat() if u.released_at else None)
-            for u in LieuTrinhUsage.query.filter_by(mathe=record.mathe).order_by(LieuTrinhUsage.id.desc()).all()]
+            for u in (usages if usages is not None else LieuTrinhUsage.query.filter_by(
+                mathe=record.mathe).order_by(LieuTrinhUsage.id.desc()).all())]
     return result
 
 

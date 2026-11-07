@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Progress, Radio, Result, Select, Skeleton, Space, Statistic, Table, Tabs, Tag } from 'antd';
 import { api, ApiError } from '../../api';
 import { ResourceState, useResource } from '../../components';
+import { useCursorResource } from '../../useCursorResource';
 import { useQuery } from '../../router';
 import type { Me } from '../../types';
 import { fold, spaToday, vnd } from '../booking/model';
@@ -152,13 +153,13 @@ function TreatmentList({ canGift }: { canGift: boolean }) {
   const search = query.get('tq') || ''; const status = query.get('tstatus') || '';
   const [draft, setDraft] = useState(search);
   useEffect(() => setDraft(search), [search]);
-  const resource = useResource<{ treatments: CustomerTreatment[] }>(`/api/admin/packages/treatments?${new URLSearchParams({ ...(search ? { search } : {}), ...(status ? { status } : {}) })}`);
+  const resource = useCursorResource<CustomerTreatment, 'treatments'>(`/api/admin/packages/treatments?${new URLSearchParams({ ...(search ? { search } : {}), ...(status ? { status } : {}) })}`, 'treatments');
   const viewing = Number(query.get('mathe')) || null;
   const actions = (t: CustomerTreatment) => <Space wrap>
     <Button size="small" onClick={() => setQuery({ mathe: t.mathe, gift: null })}>Chi tiết</Button>
     {canGift && t.status !== 'cancelled' && <Button size="small" onClick={() => setQuery({ mathe: t.mathe, gift: '1' })}>Tặng thêm dịch vụ</Button>}
   </Space>;
-  const rows = resource.data?.treatments || [];
+  const rows = resource.rows;
   const bar = (t: CustomerTreatment) => { const p = progress(t); return <div className="treatment-progress">{p.used}/{p.total} buổi<Progress percent={p.percent} showInfo={false} size="small" /></div>; };
   return <Card>
     <div className="booking-filters customers">
@@ -180,6 +181,8 @@ function TreatmentList({ canGift }: { canGift: boolean }) {
       <div className="mobile-cards section-title">{rows.map(t => <Card key={t.mathe} className="small-card"><div className="card-head"><strong>#{t.mathe} · {t.customer_name}</strong>{treatmentTag(t.status)}</div>
         <p>{t.tengoi}</p>{bar(t)}<p className="muted">Hạn {dayText(t.expires_at)}</p>{actions(t)}</Card>)}</div>
     </>)}
+    {resource.moreError && <Alert type="error" showIcon message={resource.moreError} />}
+    {!resource.loading && !resource.error && resource.hasMore && <Button aria-label="Xem thêm liệu trình" aria-busy={resource.moreLoading} loading={resource.moreLoading} onClick={resource.loadMore}>Xem thêm liệu trình</Button>}
     <TreatmentDrawer key={viewing} mathe={viewing} startGift={query.get('gift') === '1'} onClose={() => setQuery({ mathe: null, gift: null })} onChanged={resource.reload}
       onGiftClosed={() => setQuery({ gift: null }, true)} />
   </Card>;
