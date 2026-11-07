@@ -24,6 +24,9 @@ def main():
     args = parser.parse_args()
     fixture = conftest.app.__wrapped__()
     app = next(fixture)
+    @app.get('/__qa/ping')
+    def fixture_marker():
+        return dict(environment='isolated-sqlite', fixture='customer-ui')
     app.config.update(CUSTOMER_PUBLIC_UI_ENABLED=args.new_ui,
                       CUSTOMER_ACCOUNT_REACT_ENABLED=args.new_ui,
                       CUSTOMER_CONSENT_ENABLED=args.preferences,

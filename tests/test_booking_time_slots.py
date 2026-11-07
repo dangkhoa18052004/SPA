@@ -98,24 +98,8 @@ def test_invalid_date_is_400(client):
     assert client.get('/api/appointments/available-slots').status_code == 400
 
 
-def test_booking_template_has_no_static_time_list_and_source_before_confirm():
-    with open('app/templates/customer/appointment_create.html', encoding='utf-8') as f:
-        html = f.read()
-    select = re.search(r'<select id="appointmentTime".*?</select>', html, re.S).group(0)
-    assert 'id="slotPicker"' in html
-    assert re.findall(r'<option value="(\d\d:\d\d)"', select) == []
-    # Lựa chọn dùng buổi gói nằm ở bước 1, trước nút "Xác nhận đặt lịch".
-    assert html.index('id="bookingTreatments"') < html.index('id="step2"') < html.index('Xác nhận đặt lịch')
-    assert 'id="confirmRecap"' in html and html.index('id="confirmRecap"') < html.index('Xác nhận đặt lịch')
 
 
-def test_booking_js_guards_stale_slot_responses_and_api_errors():
-    with open('app/static/js/customers/appointments.js', encoding='utf-8') as f:
-        js = f.read()
-    body = js[js.index('async function loadTimeSlots()'):js.index('// ==================== LOAD AVAILABLE STAFF')]
-    assert 'version !== slotRequestVersion' in body
-    assert 'data-retry-slots' in body and 'hết chỗ' in body
-    assert 'Lỗi kiểm tra lịch (không phải do kín lịch)' in js
 
 
 def test_manager_with_technician_position_takes_bookings(app, client, slot_data):

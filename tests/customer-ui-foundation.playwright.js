@@ -1,5 +1,5 @@
 async page => {
-  const base = 'http://127.0.0.1:5078';
+  const base = new URL(page.url()).origin;
   const errors = [], failed = [], checks = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('requestfailed', request => { if (request.url().startsWith(base)) failed.push(request.url().replace(base,'')); });
@@ -18,7 +18,7 @@ async page => {
     if ([390,1440].includes(width)) await page.screenshot({path:`.test-tmp/customer-ui/foundation-${width}-services.png`});
   }
   await page.goto(base + '/services?ui=legacy');
-  if (await page.locator('body.customer-ui').count()) throw new Error('Legacy override ignored');
+  if (!await page.locator('body.customer-ui').count()) throw new Error('Retired query changed the public renderer');
   await page.goto(base + '/admin/login');
   if (await page.locator('body.customer-ui').count()) throw new Error('Customer theme leaked into admin');
   return {checks,errors,failed};

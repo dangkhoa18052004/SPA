@@ -10,6 +10,7 @@ def test_ui_entries_are_independent_with_legacy_fallback(app, client, tmp_path, 
     monkeypatch.setattr(app, 'static_folder', str(tmp_path))
     app.config.update(BUSINESS_PORTAL_ENABLED=True, CUSTOMER_BOOKING_REACT_ENABLED=True)
     assert b'booking.js' not in client.get('/appointments/create?service=1').data
+    assert client.get('/appointments/create?service=1').status_code == 503
     assert b'portal.js' not in client.get('/admin/dashboard').data
     folder = tmp_path / 'portal'
     (folder / '.vite').mkdir(parents=True)
@@ -28,10 +29,10 @@ def test_ui_entries_are_independent_with_legacy_fallback(app, client, tmp_path, 
     assert b'portal.js' in admin and b'admin.css' in admin and b'customer.css' not in admin
     # Entry URLs must match imports from split chunks, avoiding a second root via ?v=.
     assert b'portal.js?' not in admin and b'booking.js?' not in booking
-    assert b'booking.js' not in client.get('/appointments/create?ui=legacy').data
+    assert b'booking.js' in client.get('/appointments/create?ui=legacy').data
     assert b'portal.js' in client.get('/admin/dashboard?ui=legacy').data
     app.config.update(BUSINESS_PORTAL_ENABLED=False, CUSTOMER_BOOKING_REACT_ENABLED=False)
-    assert b'booking.js' not in client.get('/appointments/create').data
+    assert b'booking.js' in client.get('/appointments/create').data
     assert b'portal.js' in client.get('/admin/dashboard').data
 
 

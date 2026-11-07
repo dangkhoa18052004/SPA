@@ -15,7 +15,7 @@
 {% block content %}
 <div class="profile-container">
     <h1 class="page-title">Thông tin cá nhân</h1>
-    
+
     <div class="profile-grid">
         <!-- Sidebar -->
         <div class="profile-sidebar">
@@ -30,7 +30,7 @@
                 <h3 id="userName">Đang tải…</h3>
                 <p id="userEmail" style="color: var(--customer-muted, #888); word-break: break-all; overflow-wrap: anywhere;">Đang tải…</p>
             </div>
-            
+
             <ul class="profile-menu" aria-label="Mục hồ sơ">
                 <li><a href="#appointments" class="menu-link" data-section="appointments"><i class="fas fa-calendar-alt" aria-hidden="true"></i> Lịch hẹn</a></li>
                 <li><a href="#treatments" class="menu-link" data-section="treatments"><i class="fas fa-spa" aria-hidden="true"></i> Liệu trình</a></li>
@@ -42,7 +42,7 @@
                 {% if config.get('CRM_ENABLED') or config.get('CUSTOMER_CONSENT_ENABLED') %}<li><a href="#communication" class="menu-link" data-section="communication"><i class="fas fa-bell" aria-hidden="true"></i> Thông báo & quyền riêng tư</a></li>{% endif %}
             </ul>
         </div>
-        
+
         <!-- Main Content -->
         <div class="profile-content">
             {% if config.get('CRM_ENABLED') or config.get('CUSTOMER_CONSENT_ENABLED') %}<section class="profile-section communication-preferences" id="communication-section"><h2 class="section-title">Thông báo & quyền riêng tư</h2><p>Quản lý email chăm sóc và cách Bin Spa cá nhân hóa trải nghiệm của bạn.</p>
@@ -69,12 +69,9 @@
               <div id="myReviews" class="review-list">Đang tải...</div>
             </div>
             <div class="profile-section package-section" id="treatments-section">
-                {% if customer_account_enabled %}
+
                 <header class="customer-treatments-heading"><div><h2 class="section-title">Liệu trình của tôi</h2><p>Theo dõi lượt sử dụng, lượt đang giữ và thời hạn của từng dịch vụ.</p></div><a class="btn btn-outline" href="/packages">Xem gói dịch vụ</a></header>
-                {% else %}
-                <h2 class="section-title">Liệu trình của tôi</h2>
-                <p><a href="/packages">Mua gói dịch vụ</a></p>
-                {% endif %}
+
                 <p id="packagePurchaseStatus" class="package-purchase-status" role="status" aria-live="polite"></p>
                 <div id="myPackagePurchases"></div>
                 <div id="myTreatments" class="package-grid">Đang tải...</div>
@@ -85,22 +82,22 @@
                     <i class="fas fa-user-circle"></i>
                     Thông tin cá nhân
                 </h2>
-                
+
                 <div class="info-group">
                     <span class="info-label">Họ và tên</span>
                     <span class="info-value" id="infoHoten">Đang tải…</span>
                 </div>
-                
+
                 <div class="info-group">
                     <span class="info-label">Email</span>
                     <span class="info-value" id="infoEmail">Đang tải…</span>
                 </div>
-                
+
                 <div class="info-group">
                     <span class="info-label">Số điện thoại</span>
                     <span class="info-value" id="infoSdt">Đang tải…</span>
                 </div>
-                
+
                 <div class="info-group">
                     <span class="info-label">Địa chỉ</span>
                     <span class="info-value" id="infoDiachi">Chưa cập nhật</span>
@@ -111,41 +108,15 @@
                     <a href="#password" class="btn btn-outline" data-goto-section="password"><i class="fas fa-lock" aria-hidden="true"></i> Đổi mật khẩu</a>
                 </div>
             </div>
-            
+
             <!-- Chỉnh sửa thông tin -->
             <div class="profile-section" id="edit-section">
                 <h2 class="section-title">
                     <i class="fas fa-edit"></i>
                     Chỉnh sửa thông tin
                 </h2>
-                
-                {% if customer_account_enabled %}<div id="customer-edit-root"></div>{% else %}
-                <form id="editProfileForm">
-                    <div class="form-group">
-                        <label for="editHoten">Họ và tên</label>
-                        <input type="text" id="editHoten" required>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="editSdt">Số điện thoại</label>
-                        <input type="tel" id="editSdt" pattern="[0-9]{10}" required>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="editDiachi">Địa chỉ</label>
-                        <input type="text" id="editDiachi">
-                    </div>
-                    
-                    <div class="btn-group">
-                        <button type="submit" class="btn btn-primary">
-                            <i class="fas fa-save"></i> Lưu thay đổi
-                        </button>
-                        <button type="button" class="btn btn-outline" onclick="switchSection('info')">
-                            Hủy
-                        </button>
-                    </div>
-                </form>
-                {% endif %}
+
+                <div id="customer-edit-root"></div>
             </div>
             <!-- Đổi mật khẩu -->
             <div class="profile-section" id="password-section">
@@ -153,31 +124,8 @@
                     <i class="fas fa-lock"></i>
                     Đổi mật khẩu
                 </h2>
-                
-                {% if customer_account_enabled %}<div id="customer-password-root"></div>{% else %}
-                <form id="changePasswordForm">
-                    <div class="form-group">
-                        <label for="oldPassword">Mật khẩu cũ</label>
-                        <input type="password" id="oldPassword" required>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="newPassword">Mật khẩu mới</label>
-                        <input type="password" id="newPassword" minlength="6" required>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="confirmPassword">Xác nhận mật khẩu mới</label>
-                        <input type="password" id="confirmPassword" minlength="6" required>
-                    </div>
-                    
-                    <div class="btn-group">
-                        <button type="submit" class="btn btn-primary">
-                            <i class="fas fa-key"></i> Đổi mật khẩu
-                        </button>
-                    </div>
-                </form>
-                {% endif %}
+
+                <div id="customer-password-root"></div>
             </div>
             <!-- Lịch hẹn -->
             <div class="profile-section active" id="appointments-section">
@@ -185,7 +133,7 @@
                     <i class="fas fa-calendar-alt"></i>
                     Lịch hẹn của tôi
                 </h2>
-                
+
                 <ul class="appointments-list" id="appointmentsList">
                     <li style="text-align: center; padding: 40px; color: #999;">
                         <i class="fas fa-calendar-times" style="font-size: 48px; margin-bottom: 15px; display: block;"></i>
@@ -198,7 +146,7 @@
                         <i class="fas fa-receipt"></i>
                         Hóa đơn của tôi
                     </h2>
-                    
+
                     <div class="invoices-container">
                         <ul class="invoices-list" id="invoicesList">
                             <li style="text-align: center; padding: 40px; color: #999;">
@@ -215,10 +163,10 @@
 
 {% block extra_js %}
 <script src="{{ url_for('static', filename='js/admin/qrcode.min.js') }}"></script>
-<script src="{{ url_for('static', filename='js/reviews.js', v='20261107.3') }}"></script>
-<script src="{{ url_for('static', filename='js/change-services.js', v='20261107.3') }}"></script>
-<script src="{{ url_for('static', filename='js/customers/profile.js', v='20261107.3') }}"></script>
-<script src="{{ url_for('static', filename='js/packages.js', v='20261107.3') }}"></script>
+<script src="{{ url_for('static', filename='js/reviews.js', v='20261107.4') }}"></script>
+<script src="{{ url_for('static', filename='js/change-services.js', v='20261107.4') }}"></script>
+<script src="{{ url_for('static', filename='js/customers/profile.js', v='20261107.4') }}"></script>
+<script src="{{ url_for('static', filename='js/packages.js', v='20261107.4') }}"></script>
 <script src="{{ url_for('static', filename='js/customers/loyalty.js', v='2.4') }}"></script>
 {% if config.get('CRM_ENABLED') or config.get('CUSTOMER_CONSENT_ENABLED') %}<link rel="stylesheet" href="{{ url_for('static', filename='css/communication-preferences.css') }}"><script src="{{ url_for('static', filename='js/customers/communication-preferences.js') }}"></script>{% endif %}
 {% endblock %}

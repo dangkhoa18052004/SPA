@@ -131,11 +131,11 @@ async (page, {base, out, context}) => {
   await page.goto(base + '/admin/login?ui=legacy');
   await page.locator('#taikhoan').fill('admin_test');
   await page.locator('#matkhau').fill('password');
-  await page.locator('#adminLoginForm button[type=submit]').click();
+  await page.locator('#root button[type=submit]').click();
   await page.waitForURL(u => u.pathname.startsWith('/admin/') && !u.pathname.startsWith('/admin/login'), {timeout: 10000});
   await page.goto(base + '/admin/customers?ui=legacy');
   await page.waitForTimeout(1200);
-  const header = await page.locator('#admin-username').innerText();
+  const header = await page.locator('.admin-account-name').innerText();
   assert(header && header !== 'Loading...', 'legacy header shows staff name: ' + header);
   ok(`legacy staff login stores admin_user; header shows "${header}"`);
   return {checks, users: [a.taikhoan, b.taikhoan]};

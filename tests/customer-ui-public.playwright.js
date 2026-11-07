@@ -1,5 +1,5 @@
 async page => {
-  const base = 'http://127.0.0.1:5078';
+  const base = new URL(page.url()).origin;
   const errors = [], failures = [], checks = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('response', response => {
@@ -23,6 +23,7 @@ async page => {
   await page.locator('#servicesGrid article').first().waitFor();
   await page.locator('#searchInput').fill('gội');
   await page.locator('#sortSelect').selectOption('price-desc');
+  await page.waitForFunction(() => document.querySelectorAll('#servicesGrid article').length === 1);
   if (await page.locator('#servicesGrid article').count() !== 1) throw new Error('Search failed');
   await page.reload();
   await page.locator('#servicesGrid article').first().waitFor();
@@ -30,6 +31,7 @@ async page => {
   await page.locator('#searchInput').fill('không tồn tại');
   await page.locator('#noResults').waitFor({state:'visible'});
   await page.getByRole('button',{name:'Xóa bộ lọc'}).click();
+  await page.waitForFunction(() => document.querySelectorAll('#servicesGrid article').length === 4);
   if (await page.locator('#servicesGrid article').count() !== 4) throw new Error('Reset filters failed');
   await page.locator('#servicesGrid article').first().getByRole('link',{name:/Chi tiết/}).click();
   await page.locator('.service-detail-name').waitFor();

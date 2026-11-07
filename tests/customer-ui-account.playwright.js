@@ -1,5 +1,7 @@
 async page => {
-  const base='http://127.0.0.1:5078';
+  const base = new URL(page.url()).origin;
+  const marker = await (await page.request.get(base + '/__qa/ping')).json();
+  if (marker.fixture !== 'customer-ui' || marker.environment !== 'isolated-sqlite') throw Error('Expected isolated customer fixture');
   const errors=[],requests=[],checks=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',r=>{if(r.url().startsWith(base+'/api/'))requests.push({path:r.url().replace(base,''),method:r.method()});});

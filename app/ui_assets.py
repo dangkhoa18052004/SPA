@@ -1,7 +1,7 @@
 """Validate complete UI builds before rendering an application entry."""
 import json
 from pathlib import Path
-from flask import abort, current_app, render_template, request
+from flask import abort, current_app, render_template
 
 
 def portal_assets(source, *, require_complete=True):
@@ -48,19 +48,15 @@ def portal_assets(source, *, require_complete=True):
 
 def customer_public_assets():
     """Progressively enhance public Jinja pages only when the full entry exists."""
-    if (not current_app.config.get('CUSTOMER_PUBLIC_UI_ENABLED')
-            or request.args.get('ui') == 'legacy'):
-        return None
     assets = portal_assets('src/customer-main.ts', require_complete=True)
     return dict(styles=assets['portal_styles'], entry=assets['portal_entry']) if assets else None
 
 
 def customer_account_assets():
-    if (not current_app.config.get('CUSTOMER_ACCOUNT_REACT_ENABLED')
-            or request.args.get('ui') == 'legacy'):
-        return None
     assets = portal_assets('src/customer-account-main.tsx', require_complete=True)
-    return dict(styles=assets['portal_styles'], entry=assets['portal_entry']) if assets else None
+    if not assets:
+        abort(503, description='Giao diện tài khoản đang tạm thời chưa sẵn sàng. Vui lòng thử lại sau.')
+    return dict(styles=assets['portal_styles'], entry=assets['portal_entry'])
 
 
 def admin_portal_page(title, *, not_found=False):

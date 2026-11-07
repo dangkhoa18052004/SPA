@@ -1,6 +1,6 @@
 // F01/F02/F03: chat lifecycle, compact viewports and metadata on a disposable preview.
 async page => {
- const base='http://127.0.0.1:5080',errors=[],failed=[],checks=[],layouts=[];
+ const base = new URL(page.url()).origin,errors=[],failed=[],checks=[],layouts=[];
  const assert=(value,message)=>{if(!value)throw new Error(message);};
  page.on('pageerror',e=>errors.push(e.message));
  page.on('requestfailed',r=>{if(r.failure()?.errorText!=='net::ERR_ABORTED')failed.push({path:new URL(r.url()).pathname,error:r.failure()?.errorText});});

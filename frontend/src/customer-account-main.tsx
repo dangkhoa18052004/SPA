@@ -12,6 +12,7 @@ let pending: Promise<typeof import('./customer/account-panels')> | undefined;
 function load(action: (panels: Bridge) => void) {
   void (pending ||= import('./customer/account-panels')).then(module => {
     implementation = module.customerAccount;
+    document.getElementById('account-entry-error')?.remove();
     if (profile) implementation.setProfile(profile);
     action(implementation);
   }).catch(() => {
@@ -20,10 +21,12 @@ function load(action: (panels: Bridge) => void) {
     const notice = document.createElement('p');
     notice.id = 'account-entry-error'; notice.setAttribute('role', 'alert');
     notice.textContent = 'Chưa tải được giao diện tài khoản. ';
-    const link = document.createElement('a');
-    const url = new URL(location.href); url.searchParams.set('ui', 'legacy');
-    link.href = url.pathname + url.search + url.hash; link.textContent = 'Mở giao diện trước đây';
-    notice.append(link); document.querySelector('.profile-content')?.prepend(notice);
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.textContent = 'Thử tải lại';
+    // A failed module URL can remain cached for this document. A fresh page
+    // retries it while preserving the account section in the URL and session.
+    retry.addEventListener('click', () => location.reload());
+    notice.append(retry); document.querySelector('.profile-content')?.prepend(notice);
   });
 }
 // Existing treatment/reward/review/preference subtrees retain one legacy owner.

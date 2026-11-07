@@ -8,6 +8,7 @@ from flask import (
     session,
     url_for,
     request,
+    abort,
 )
 from ..ui_assets import portal_assets, customer_public_assets, customer_account_assets
 
@@ -20,7 +21,7 @@ def customer_ui_context():
     eligible = request.blueprint == 'customer' or request.endpoint == 'packages.package_page'
     account = customer_account_assets() if request.endpoint == 'customer.profile' else None
     assets = account if request.endpoint == 'customer.profile' else customer_public_assets() if eligible else None
-    return {'customer_ui_assets': assets, 'customer_account_enabled': bool(account)}
+    return {'customer_ui_assets': assets}
 
 @customer_bp.route('/')
 def index():
@@ -49,14 +50,13 @@ def privacy():
 def service_detail_page(service_id):
     """Trang chi tiết dịch vụ - HTML page"""
     service = None
-    if current_app.config.get('CUSTOMER_PUBLIC_UI_ENABLED') and request.args.get('ui') != 'legacy':
-        from sqlalchemy.exc import SQLAlchemyError
-        from ..models import DichVu
-        from ..extensions import db
-        try:
-            service = DichVu.query.filter_by(madv=service_id, active=True).first()
-        except SQLAlchemyError:
-            db.session.rollback()
+    from sqlalchemy.exc import SQLAlchemyError
+    from ..models import DichVu
+    from ..extensions import db
+    try:
+        service = DichVu.query.filter_by(madv=service_id, active=True).first()
+    except SQLAlchemyError:
+        db.session.rollback()
     return render_template('customer/service_detail.html', public_service=service)
 
 @customer_bp.route('/auth/login')
@@ -91,11 +91,10 @@ def reset_password_page():
 
 @customer_bp.route('/appointments/create')
 def appointment_create():
-    if current_app.config.get('CUSTOMER_BOOKING_REACT_ENABLED') and request.args.get('ui') != 'legacy':
-        assets = portal_assets('src/booking-main.tsx')
-        if assets:
-            return render_template('customer/booking_react.html', **assets)
-    return render_template('customer/appointment_create.html')
+    assets = portal_assets('src/booking-main.tsx')
+    if not assets:
+        abort(503, description='Giao diện đặt lịch đang tạm thời chưa sẵn sàng. Vui lòng thử lại sau.')
+    return render_template('customer/booking_react.html', **assets)
 
 @customer_bp.route('/services')
 def services():

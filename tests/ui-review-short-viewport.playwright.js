@@ -7,7 +7,7 @@ async (page, {base, out, login, context}) => {
     ['guest', '/auth/register', 'form button[type=submit]'],
     ['guest', '/auth/forgot-password', 'form button[type=submit]'],
     ['guest', '/admin/login', 'button[type=submit]'],
-    ['guest', '/admin/login?ui=legacy', '#adminLoginForm button[type=submit]'],
+    ['guest', '/admin/login?ui=legacy', '#root button[type=submit]'],
     ['customer', '/profile#password', 'button[type=submit]:has-text("Đổi mật khẩu")'],
   ];
   const rows = [];

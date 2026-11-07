@@ -1,5 +1,5 @@
 async page => {
-  const base='http://127.0.0.1:5078';
+  const base = new URL(page.url()).origin;
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base+'/__preview/session?customer=1');
   await page.goto(base+'/appointments/create?service=1');

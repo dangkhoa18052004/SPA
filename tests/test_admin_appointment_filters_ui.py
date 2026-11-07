@@ -32,12 +32,6 @@ def test_api_filters_pending_and_in_progress(app, client, admin_auth_headers):
         assert len(rows) == 1 and rows[0]['trangthai'] == status
 
 
-def test_customer_profile_maps_in_progress_without_exposing_code():
-    js = _read('app/static/js/customers/profile.js')
-    block = js[js.index('function displayAppointments'):]
-    assert "'in_progress': { text: 'Đang thực hiện'" in block
-    assert 'apt.trangthai_vi' in block
-    assert "text: apt.trangthai, class" not in block
 
 
 def test_my_appointments_returns_vietnamese_label(app, client, customer_auth_headers):
