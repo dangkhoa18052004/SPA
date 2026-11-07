@@ -5,36 +5,36 @@ Run `python scripts/cleanup_inventory.py`. This is a route/template map, not a p
 | URL | Handler | Renderer family | Literal templates | Decision |
 | --- | --- | --- | --- | --- |
 | `GET /` | `app/routes/customer_bp.py:25` | Jinja/helper; inspect enhancement flag | `customer/index.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/<path:unknown_path>` | `app/admin/admin_bp.py:123` | React main + Jinja fallback | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/appointments` | `app/admin/admin_bp.py:44` | React main + Jinja fallback | `admin/appointments.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/approve-shifts` | `app/admin/admin_bp.py:107` | React main + Jinja fallback | `admin/approve_shifts.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/chat` | `app/admin/admin_bp.py:69` | React main + Jinja fallback | `admin/chat.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/crm` | `app/admin/admin_bp.py:17` | React main + Jinja fallback | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/customers` | `app/admin/admin_bp.py:85` | React main + Jinja fallback | `admin/customers.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/dashboard` | `app/admin/admin_bp.py:39` | React main + Jinja fallback | `admin/dashboard.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/invoices` | `app/admin/admin_bp.py:112` | React main + Jinja fallback | `admin/invoices.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/login` | `app/admin/admin_bp.py:34` | React main + Jinja fallback | `admin/login.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/loyalty` | `app/admin/loyalty_manage_bp.py:32` | React main + Jinja fallback | `admin/loyalty.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/my-salary` | `app/admin/admin_bp.py:95` | React main + Jinja fallback | `admin/my_salary.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/my-schedule` | `app/admin/admin_bp.py:90` | React main + Jinja fallback | `admin/my_schedule.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/operations` | `app/routes/operations_bp.py:544` | React main + Jinja fallback | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/operations/<path:screen>` | `app/routes/operations_bp.py:544` | React main + Jinja fallback | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/package-sales` | `app/routes/package_bp.py:104` | React main + Jinja fallback | `admin/package_sales.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/packages` | `app/routes/package_bp.py:149` | React main + Jinja fallback | `admin/packages.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/packages/<int:package_id>` | `app/routes/package_bp.py:159` | React main + Jinja fallback | `admin/package_detail.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/packages/<int:package_id>/edit` | `app/routes/package_bp.py:164` | React main + Jinja fallback | `admin/package_form.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/packages/new` | `app/routes/package_bp.py:154` | React main + Jinja fallback | `admin/package_form.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/profile` | `app/admin/admin_bp.py:117` | React main + Jinja fallback | `admin/profile.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/register-shift` | `app/admin/admin_bp.py:102` | React main + Jinja fallback | `admin/register_shift.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/reports` | `app/admin/admin_bp.py:7` | React main + Jinja fallback | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/reviews` | `app/admin/admin_bp.py:27` | React main + Jinja fallback | `admin/reviews.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/roles` | `app/admin/admin_bp.py:80` | React main + Jinja fallback | `admin/roles.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/salary` | `app/admin/admin_bp.py:59` | React main + Jinja fallback | `admin/salaries.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/security` | `app/routes/staff_security_bp.py:40` | React main + Jinja fallback | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/services` | `app/admin/admin_bp.py:64` | React main + Jinja fallback | `admin/services.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/shifts` | `app/admin/admin_bp.py:54` | React main + Jinja fallback | `admin/shifts.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/skin-service-map` | `app/admin/admin_bp.py:75` | React main + Jinja fallback | `admin/skin_service_map.html` | Keep; replacement/fallback must be verified per screen |
-| `GET /admin/staff` | `app/admin/admin_bp.py:49` | React main + Jinja fallback | `admin/staff.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/<path:unknown_path>` | `app/admin/admin_bp.py:124` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/appointments` | `app/admin/admin_bp.py:43` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/approve-shifts` | `app/admin/admin_bp.py:108` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/chat` | `app/admin/admin_bp.py:70` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/crm` | `app/admin/admin_bp.py:17` | React main; incomplete build 503; rollout flags and legacy query retired | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/customers` | `app/admin/admin_bp.py:86` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/dashboard` | `app/admin/admin_bp.py:38` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/invoices` | `app/admin/admin_bp.py:113` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/login` | `app/admin/admin_bp.py:33` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/loyalty` | `app/admin/loyalty_manage_bp.py:32` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/my-salary` | `app/admin/admin_bp.py:96` | Jinja personal salary or employee redirect | `admin/my_salary.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/my-schedule` | `app/admin/admin_bp.py:91` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/operations` | `app/routes/operations_bp.py:544` | React main; incomplete build 503; rollout flags and legacy query retired | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/operations/<path:screen>` | `app/routes/operations_bp.py:544` | React main; incomplete build 503; rollout flags and legacy query retired | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/package-sales` | `app/routes/package_bp.py:105` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/packages` | `app/routes/package_bp.py:144` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/packages/<int:package_id>` | `app/routes/package_bp.py:154` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/packages/<int:package_id>/edit` | `app/routes/package_bp.py:159` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/packages/new` | `app/routes/package_bp.py:149` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/profile` | `app/admin/admin_bp.py:118` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/register-shift` | `app/admin/admin_bp.py:103` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/reports` | `app/admin/admin_bp.py:7` | React main; incomplete build 503; rollout flags and legacy query retired | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/reviews` | `app/admin/admin_bp.py:27` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/roles` | `app/admin/admin_bp.py:81` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/salary` | `app/admin/admin_bp.py:58` | Jinja salary when GPS payroll off; React history when on | `admin/salaries.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/security` | `app/routes/staff_security_bp.py:40` | React main; incomplete build 503; rollout flags and legacy query retired | `operations/portal.html` | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/services` | `app/admin/admin_bp.py:65` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/shifts` | `app/admin/admin_bp.py:53` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/skin-service-map` | `app/admin/admin_bp.py:76` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
+| `GET /admin/staff` | `app/admin/admin_bp.py:48` | React main; incomplete build 503; rollout flags and legacy query retired | Helper/redirect/technical resource | Keep; replacement/fallback must be verified per screen |
 | `GET /appointments/create` | `app/routes/customer_bp.py:92` | Jinja/helper; inspect enhancement flag | `customer/appointment_create.html`<br>`customer/booking_react.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /auth/forgot-password` | `app/routes/customer_bp.py:84` | Jinja/helper; inspect enhancement flag | `customer/forgot_password.html` | Keep; replacement/fallback must be verified per screen |
 | `GET /auth/login` | `app/routes/customer_bp.py:62` | Jinja/helper; inspect enhancement flag | `customer/login.html` | Keep; replacement/fallback must be verified per screen |

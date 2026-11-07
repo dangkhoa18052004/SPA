@@ -2,6 +2,10 @@
 
 Tài liệu này mô tả code đang có, không phải xác nhận đã hoàn thành kế hoạch. Đối chiếu [tiến độ](progress.md), [route UI](ui-renderers.md), [API và tham chiếu](api-consumers.md), [schema](schema-matrix.md).
 
+**Checkpoint admin mới:** React là renderer cố định của các màn login/profile/dashboard, booking, billing, catalog, people và care; sáu flag rollout và `BUSINESS_PORTAL_ENABLED` đã bỏ khỏi Config. API vẫn trả các trường capability `business_portal/admin_* = true` để giữ contract consumer. Query `ui=legacy` không chuyển admin renderer. Build thiếu trả 503; health readiness luôn kiểm build admin. Bảng bên dưới ghi checkpoint trước retirement; fallback admin được liệt kê trong bảng đã được xóa theo [manifest mới](removal-manifest.md), không còn là dependency hiện hành. Hai ngoại lệ hiện hành: `/admin/salary` dùng Jinja khi GPS payroll tắt và React history khi bật; `/admin/my-salary` dùng Jinja hoặc redirect employee income. Jinja khách và helper auth/payment/chat vẫn đang được dùng.
+
+Clock code mới đã đồng bộ VN (`e89cbab`); auth/job không còn chờ đổi code. JWT/TOTP giữ epoch, aware giữ instant. Chỉ dữ liệu lịch sử FIX-03b đang **chờ xác định nguồn dữ liệu**, không có migration đổi giờ/ghi DB vận hành. Xem [time-cutover.md](time-cutover.md).
+
 ## Giao diện và asset còn dùng
 
 | Nhóm URL | Nguồn React | Renderer/asset còn cần | Kiểm tra liên quan |
