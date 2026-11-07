@@ -1,7 +1,7 @@
 # Khảo sát giao diện khách hàng — PR0
 
 Ngày: 18/10/2026. Commit bắt đầu: `c189ad9f21e78ba423455c55e9181ef109478749`, trùng mốc kế hoạch.
-Working tree ban đầu: `refactorUI_Customer.md` chưa tracked và một file khóa Word `~$nSpa_KeHoach_NangCap_GPS_ChamCong_UI_Refactor.docx` đã bị xóa. Giữ nguyên hai thay đổi này.
+Working tree ban đầu: `docs/customer-ui/refactor-plan.md` chưa tracked và một file khóa Word `~$nSpa_KeHoach_NangCap_GPS_ChamCong_UI_Refactor.docx` đã bị xóa. Giữ nguyên hai thay đổi này.
 
 ## Route inventory
 

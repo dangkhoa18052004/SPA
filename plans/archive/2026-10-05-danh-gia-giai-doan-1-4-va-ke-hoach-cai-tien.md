@@ -50,17 +50,17 @@ Hai lỗi đặt đầu tài liệu Word: availability và custom date đã có 
 
 | Mã | Phát hiện và cách tái hiện | Nguồn/bằng chứng | Tác động |
 | --- | --- | --- | --- |
-| F01 | Mua gói 1.200.000đ bằng API → xác nhận HTTP 200 → `paid_package_revenue = 1200000` nhưng chart, doanh thu hôm nay/tháng = 0. Thêm thanh toán dịch vụ 300.000đ → chart/KPI = 300.000đ, tổng đúng phải là 1.500.000đ | `analytics_service.py` chỉ truy vấn `ThanhToan`; tiền gói nằm ở `GoiDichVuPurchase`. [Kết quả tái hiện](../tests/runtime_phase4_audit/business-results.json) | Báo cáo tổng doanh thu thấp hơn thực thu |
-| F02 | Chạy migration DB rỗng dừng ở `20261001_0002` vì thiếu `lichhen` | Baseline `f3b12dbde06b_initial_baseline.py:17` có `upgrade(): pass`. [Log](../tests/runtime_phase4_audit/fresh-migration.txt) | Không cài mới được chỉ bằng `flask db upgrade` |
+| F01 | Mua gói 1.200.000đ bằng API → xác nhận HTTP 200 → `paid_package_revenue = 1200000` nhưng chart, doanh thu hôm nay/tháng = 0. Thêm thanh toán dịch vụ 300.000đ → chart/KPI = 300.000đ, tổng đúng phải là 1.500.000đ | `analytics_service.py` chỉ truy vấn `ThanhToan`; tiền gói nằm ở `GoiDichVuPurchase`. [Kết quả tái hiện](../../tests/runtime_phase4_audit/business-results.json) | Báo cáo tổng doanh thu thấp hơn thực thu |
+| F02 | Chạy migration DB rỗng dừng ở `20261001_0002` vì thiếu `lichhen` | Baseline `f3b12dbde06b_initial_baseline.py:17` có `upgrade(): pass`. [Log](../../tests/runtime_phase4_audit/fresh-migration.txt) | Không cài mới được chỉ bằng `flask db upgrade` |
 | F03 | Tổng hợp lương chỉ cộng lương ca, thưởng và khấu trừ; không tìm thấy model/migration/service hoa hồng | `salary_manage_bp.py:14`, `models.py`, toàn bộ migrations/services | Chưa đáp ứng giai đoạn 3.2 |
 | F04 | Cấu hình loyalty không có tier thresholds; UI ví chỉ có điểm khả dụng/tổng tích/tổng dùng | `loyalty_models.py:21`, `loyalty_models.py:35`, `loyalty_service.py` | Chưa có hạng/tiến độ theo roadmap |
 | F05 | Nhóm nút Lọc/Reset ở admin appointments có `d-none d-lg-flex`; CSS có `d-none !important` nhưng không có `d-lg-flex`. Dropdown chỉ có confirmed/completed/cancelled | `templates/admin/appointments.html`, `css/admin/utilities.css`. Cả 1440/768/390px đều không có nút Reset trong điều khiển hiển thị | Không thể xóa toàn bộ bộ lọc bằng một thao tác; thiếu hai trạng thái |
 | F06 | Giờ 08:00 xuất hiện hai lần; lựa chọn giờ là danh sách HTML cố định dù đã có API available-slots | `appointment_create.html:123–124`, `customers/appointments.js`; `results.json` mục `time-options` | Khách chọn giờ không có ca/chỗ rồi phải quay lại |
-| F07 | Ở 390px, nút “Xác nhận đặt lịch” bắt đầu tại y≈1206 nhưng select “Sử dụng liệu trình” tại y≈1794. Ở 768px tương ứng y≈847 và y≈1450 | [DOM đo vị trí](../tests/runtime_phase4_audit/results.json), `appointment_create.html` | Khách có gói dễ xác nhận trước khi thấy lựa chọn dùng gói |
-| F08 | Bảng lịch admin kéo ngang. Ở 768px nút “Tạo hóa đơn” nằm một phần ngoài màn hình; ở 390px cột thao tác hoàn toàn ngoài khung nhìn ban đầu | [Ảnh 768px](../tests/runtime_phase4_audit/768-admin-appointments.png), [ảnh 390px](../tests/runtime_phase4_audit/390-admin-appointments.png) | Lễ tân khó tìm thao tác cần làm trên tablet/mobile |
+| F07 | Ở 390px, nút “Xác nhận đặt lịch” bắt đầu tại y≈1206 nhưng select “Sử dụng liệu trình” tại y≈1794. Ở 768px tương ứng y≈847 và y≈1450 | [DOM đo vị trí](../../tests/runtime_phase4_audit/results.json), `appointment_create.html` | Khách có gói dễ xác nhận trước khi thấy lựa chọn dùng gói |
+| F08 | Bảng lịch admin kéo ngang. Ở 768px nút “Tạo hóa đơn” nằm một phần ngoài màn hình; ở 390px cột thao tác hoàn toàn ngoài khung nhìn ban đầu | [Ảnh 768px](../../tests/runtime_phase4_audit/768-admin-appointments.png), [ảnh 390px](../../tests/runtime_phase4_audit/390-admin-appointments.png) | Lễ tân khó tìm thao tác cần làm trên tablet/mobile |
 | F09 | Dashboard đặt 390px nhưng `innerWidth` đo được 732px; nhóm biểu đồ vẫn bị ép hai cột bởi style inline `2fr 1fr` | `dashboard.html:87`, mục `390-admin-dashboard` trong `results.json` | Layout dashboard mobile chưa đạt; chỉ kiểm tra `scrollWidth <= innerWidth` sẽ bỏ sót |
-| F10 | Menu admin đặt Điểm thưởng/Đánh giá/Trang cá nhân trước Dashboard và Lịch hẹn. Menu hồ sơ mobile bắt đầu Điểm thưởng/Đánh giá; Lịch hẹn nằm cuối vùng tab kéo ngang | `admin_layout.js:112`, `customer/profile.html`, [ảnh hồ sơ](../tests/runtime_phase4_audit/390-profile-appointments.png) | Các việc hằng ngày không ở vị trí dễ tìm nhất |
-| F11 | Màn hình lương hiển thị cả tháng và ngày dù đang lọc theo tháng; `.d-flex !important` thắng `style.display='none'` | `templates/admin/salaries.html`, `admin/salaries.js`, `admin/utilities.css`; [ảnh](../tests/runtime_phase4_audit/1440-admin-salary.png) | Người dùng không biết bộ lọc nào có hiệu lực |
+| F10 | Menu admin đặt Điểm thưởng/Đánh giá/Trang cá nhân trước Dashboard và Lịch hẹn. Menu hồ sơ mobile bắt đầu Điểm thưởng/Đánh giá; Lịch hẹn nằm cuối vùng tab kéo ngang | `admin_layout.js:112`, `customer/profile.html`, [ảnh hồ sơ](../../tests/runtime_phase4_audit/390-profile-appointments.png) | Các việc hằng ngày không ở vị trí dễ tìm nhất |
+| F11 | Màn hình lương hiển thị cả tháng và ngày dù đang lọc theo tháng; `.d-flex !important` thắng `style.display='none'` | `templates/admin/salaries.html`, `admin/salaries.js`, `admin/utilities.css`; [ảnh](../../tests/runtime_phase4_audit/1440-admin-salary.png) | Người dùng không biết bộ lọc nào có hiệu lực |
 | F12 | Hồ sơ khách thiếu mapping `in_progress`; danh sách nhân viên/KTV chưa tích hợp rating average/count dù API review có tính | `customers/profile.js:353`, `admin/staff.js`, `admin/staff.html`, `admin/my_schedule.js` | Trạng thái hiện tiếng Anh; chưa dùng được đủ thông tin đánh giá |
 
 Các tọa độ phụ thuộc dữ liệu thử gồm hai KTV và màn hình cao 900px; đây là bằng chứng về thứ tự các phần trong trang, không phải quy định tọa độ cho thiết kế mới.
@@ -122,10 +122,10 @@ Nên làm 1–2–5 trước để xử lý lỗi hiện hữu dễ gây hiểu 
 
 ## 8. Tệp bằng chứng của lượt kiểm tra
 
-- [Kết quả pytest XML](../tests/runtime_phase4_audit/pytest-results.xml).
-- [40 quan sát UI và các tọa độ điều khiển](../tests/runtime_phase4_audit/results.json).
-- [Tái hiện thiếu doanh thu gói qua API](../tests/runtime_phase4_audit/business-results.json).
-- [Log migration database rỗng](../tests/runtime_phase4_audit/fresh-migration.txt).
+- [Kết quả pytest XML](../../tests/runtime_phase4_audit/pytest-results.xml).
+- [40 quan sát UI và các tọa độ điều khiển](../../tests/runtime_phase4_audit/results.json).
+- [Tái hiện thiếu doanh thu gói qua API](../../tests/runtime_phase4_audit/business-results.json).
+- [Log migration database rỗng](../../tests/runtime_phase4_audit/fresh-migration.txt).
 - Script kiểm tra bổ sung: `tests/runtime_phase4_audit/audit_ui.py`, `audit_business.py`; ảnh tương ứng trong cùng thư mục.
 - Ảnh/artefact của Edge: `tests/admin-package-booking-preview.tmp`, `tests/loyalty-customer-browser-49653.tmp`, `tests/billing-preview.tmp`.
 
@@ -136,8 +136,8 @@ Thư mục `tests/runtime_phase4_*` và các artefact `.tmp` đã được `.git
 | # | Trạng thái | Đã làm | Kiểm chứng |
 | --- | --- | --- | --- |
 | 1 | Xong | Analytics/dashboard cộng tiền bán gói (`payable_amount`, `status='paid'`, theo `paid_at`) với thanh toán dịch vụ; API trả riêng dịch vụ/gói/tổng; `/api/analytics/summary` và dashboard dùng một khoảng ngày cho KPI và biểu đồ | `test_analytics_package_revenue.py`: 1,2 triệu + 300 nghìn = 1,5 triệu; xác nhận lặp, dùng buổi gói, gói trả bằng điểm không cộng thêm |
-| 2 | Xong | Baseline tạo schema gốc khi DB rỗng, no-op khi DB cũ; `scripts/detect_db_revision.py` nhận diện revision để `flask db stamp`; [hướng dẫn](../docs/DATABASE_MIGRATIONS.md) | `test_fresh_migration.py` trên SQLite và PostgreSQL: DB rỗng → head khớp model, DB cũ giữ dữ liệu, downgrade/upgrade lại |
-| 3 | Xong | Mức hoa hồng theo dịch vụ (% hoặc cố định), `CommissionEntry` snapshot một lần/lịch-dịch vụ, cột hoa hồng trong lương tháng/ngày/PDF/lương của tôi, chi tiết hoa hồng; [quy tắc base amount](../docs/COMMISSION_AND_TIERS.md) | `test_staff_commission.py` (10 test) |
+| 2 | Xong | Baseline tạo schema gốc khi DB rỗng, no-op khi DB cũ; `scripts/detect_db_revision.py` nhận diện revision để `flask db stamp`; [hướng dẫn](../../docs/DATABASE_MIGRATIONS.md) | `test_fresh_migration.py` trên SQLite và PostgreSQL: DB rỗng → head khớp model, DB cũ giữ dữ liệu, downgrade/upgrade lại |
+| 3 | Xong | Mức hoa hồng theo dịch vụ (% hoặc cố định), `CommissionEntry` snapshot một lần/lịch-dịch vụ, cột hoa hồng trong lương tháng/ngày/PDF/lương của tôi, chi tiết hoa hồng; [quy tắc base amount](../../docs/COMMISSION_AND_TIERS.md) | `test_staff_commission.py` (10 test) |
 | 4 | Xong | Ngưỡng hạng cấu hình được, điểm xét hạng tính từ ledger (redeem không trừ, refund điểm tích có trừ, điều chỉnh tay theo cấu hình), thẻ hạng/tiến độ cho khách và admin | `test_loyalty_tiers.py` (11 test) |
 | 5 | Xong | Nút "Xóa bộ lọc" luôn hiện, đủ 5 trạng thái, dòng tóm tắt bộ lọc + số kết quả, tìm kiếm giữ khi phân trang; hồ sơ khách dùng nhãn trạng thái từ server | `test_admin_appointment_filters_ui.py`; click chuột thật trong `ui_improvements_browser_check.py` |
 | 6 | Xong | Giờ đặt lịch lấy từ `/available-slots` theo tổng thời lượng nhiều dịch vụ, không còn giờ trùng; hết chỗ thì gợi ý ngày/giờ gần nhất; lỗi API có nút Thử lại, không báo nhầm là bận; chặn phản hồi cũ | `test_booking_time_slots.py` |

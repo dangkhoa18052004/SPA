@@ -1,6 +1,6 @@
 # E08 — Đánh giá của khách hàng
 
-Hoàn thiện và kiểm chứng ngày 19/10/2026, theo E08 trong `refactorUI_Customer.md`.
+Hoàn thiện và kiểm chứng ngày 19/10/2026, theo E08 trong `docs/customer-ui/refactor-plan.md`.
 
 ## Hành vi sau thay đổi
 

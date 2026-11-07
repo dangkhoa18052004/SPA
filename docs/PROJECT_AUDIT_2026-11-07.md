@@ -10,7 +10,7 @@ Không dùng tỷ lệ phần trăm hoàn thành: các kế hoạch chồng lấ
 
 ## Phạm vi và phiên bản
 
-- Đối chiếu các tài liệu trong `plans/`, `refactorUI_Customer.md`, các báo cáo triển khai/QA/vận hành liên quan và mã nguồn hiện tại.
+- Đối chiếu các tài liệu trong `plans/`, `docs/customer-ui/refactor-plan.md`, các báo cáo triển khai/QA/vận hành liên quan và mã nguồn hiện tại.
 - HEAD local: `6a4f436dda7a72bb1299e7f73fece69f571399e6`; GitHub `main` khi kiểm tra: `c16cf0fc8195c8ac052d06bcc82c5c4d4403e171`. Local đi trước một commit, ngoài ra còn thay đổi chưa commit về RFID và đổi KTV/hoa hồng.
 - Kiểm thử mới chỉ dùng PostgreSQL tạm do `scripts/test_with_postgres.py` tạo, SQLite trong bộ nhớ và fixture loopback `5091`. Tắt nạp `.env` trong các tiến trình kiểm thử mới. Không đọc giá trị bí mật, sửa DB vận hành, đổi cấu hình production, gửi email thật hoặc deploy.
 - Báo cáo lịch sử được dùng làm bằng chứng tại thời điểm báo cáo, không mặc nhiên coi là trạng thái production hiện nay.
@@ -22,7 +22,7 @@ Không dùng tỷ lệ phần trăm hoàn thành: các kế hoạch chồng lấ
 | 04/10: đổi thưởng, Ưu đãi của tôi | Đã có triển khai | Các API/UI loyalty và test hiện có; các bổ sung voucher ngày 24/10 thay thế một số quy tắc cũ. |
 | 05/10: cải tiến giai đoạn 1–4 | 13 mục đã ghi nhận xong; mục nghiệm thu cần đọc cùng tài liệu mới | Hoa hồng, hạng thành viên, KPI/doanh thu gói, baseline migration, slot booking và UI đã có. PostgreSQL đã có bằng chứng chạy; email local thật đã có ở `NOTIFICATION_DEBUG_RESULT.md`. Vấn đề múi giờ báo cáo vẫn tái hiện. |
 | 16/10: thống nhất admin, bảng đối chiếu URL | Đợt 1–6 có triển khai; Đợt 7 chưa chốt toàn bộ | Có QA nhiều role/route trong báo cáo 23/10. Chưa có đủ bằng chứng rollout ổn định, thiết bị thật và dọn legacy theo điều kiện của Đợt 7. |
-| `refactorUI_Customer.md`: A–F | Có triển khai và QA local | `docs/customer-ui/progress.md`; các giới hạn rollout/device/provider vẫn phải nghiệm thu riêng. Không làm lại toàn bộ UI chỉ vì bảng tiến độ cũ. |
+| `docs/customer-ui/refactor-plan.md`: A–F | Có triển khai và QA local | `docs/customer-ui/progress.md`; các giới hạn rollout/device/provider vẫn phải nghiệm thu riêng. Không làm lại toàn bộ UI chỉ vì bảng tiến độ cũ. |
 | 19/10: master V1+V2, PR0–PR9 | Đã hoàn thành các nhóm triển khai và gate local theo báo cáo | `docs/refactor-2026-10-19/implementation-report.md`. PR0–PR9 là nhóm công việc, không phải 10 PR đã merge. Kết quả 830 test cũ không thay thế test bản hiện tại. |
 | 21–22/10: UI và tặng dịch vụ | Phần lớn luồng P0/P1 đã kiểm thử trong báo cáo 23/10 | G16 tặng lặp, quyền API khách hàng, nội dung policy và một số quyết định nghiệp vụ còn mở; tái kiểm tra bên dưới. |
 | 23/10: welcome/manual voucher và thiết kế schema | Đã triển khai; quy tắc 24/10 được ưu tiên | `docs/VOUCHER_ISSUANCE.md`, cập nhật đầu hai kế hoạch và 154 test lịch sử. Không còn lý do đánh dấu toàn bộ tính năng này là chưa làm. |

@@ -8,7 +8,7 @@
 - Form tạo/sửa voucher có **Dành cho khách hàng mới** (`for_new_customers` trên API admin). Lựa chọn này cập nhật singleton welcome và mẫu cùng transaction, chỉ một mẫu tại một thời điểm, không dời mốc khi sửa cùng mẫu và không cấp lại cho người đã nhận.
 - Tất cả voucher tiền/phần trăm còn tồn đều có thể tặng bởi admin/manager/lễ tân, kể cả mẫu welcome/inactive. `allow_manual_gift` giữ trong schema để tương thích nhưng không chặn phát hành thủ công.
 - Không tự kích hoạt mẫu hoặc thay giá trị quà khi bật welcome. Giá trị, đơn tối thiểu, phạm vi và hạn dùng do người dùng tự tạo theo ý muốn.
-- Bổ sung log vận hành sau commit và nút tặng ở danh sách/hồ sơ React + legacy. Hồi quy SQLite/PostgreSQL riêng **154 passed, không skip**; kết quả chi tiết tại [docs/VOUCHER_ISSUANCE.md](../docs/VOUCHER_ISSUANCE.md).
+- Bổ sung log vận hành sau commit và nút tặng ở danh sách/hồ sơ React + legacy. Hồi quy SQLite/PostgreSQL riêng **154 passed, không skip**; kết quả chi tiết tại [docs/VOUCHER_ISSUANCE.md](../../docs/VOUCHER_ISSUANCE.md).
 
 Phần bên dưới là thiết kế và biên bản ngày 23/10; quy tắc ngày 24/10 này được ưu tiên khi có khác biệt. Môi trường đang chạy đã được đọc lại: welcome hiện bật; không thay đổi database/cấu hình thật trong lần hoàn thiện này.
 

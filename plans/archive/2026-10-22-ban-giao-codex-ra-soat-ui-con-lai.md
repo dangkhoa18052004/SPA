@@ -2,7 +2,7 @@
 
 Ngày: **22/10/2026**, giờ Asia/Saigon. Workspace: `E:\Project\Spa\SPA`.
 
-Tài liệu này nối tiếp `plans/2026-10-21-ban-giao-claude-kiem-tra-ui-va-tang-dich-vu.md` (gọi tắt là **plan 21/10**). Plan 21/10 vẫn là nguồn chính cho nguyên tắc, ma trận trang (mục 6), hành trình J01–J10 (mục 7), mẫu ghi lỗi (mục 10) và điều kiện hoàn thành (mục 11). Ở đây chỉ ghi những gì đã thay đổi, việc còn lại và các bẫy đã gặp.
+Tài liệu này nối tiếp `plans/archive/2026-10-21-ban-giao-claude-kiem-tra-ui-va-tang-dich-vu.md` (gọi tắt là **plan 21/10**). Plan 21/10 vẫn là nguồn chính cho nguyên tắc, ma trận trang (mục 6), hành trình J01–J10 (mục 7), mẫu ghi lỗi (mục 10) và điều kiện hoàn thành (mục 11). Ở đây chỉ ghi những gì đã thay đổi, việc còn lại và các bẫy đã gặp.
 
 ## 1. Quy tắc bắt buộc
 
@@ -131,7 +131,7 @@ Không kiểm được trong môi trường này: Safari/iOS/Android thật, bà
 
 ## 6. Prompt ngắn cho Codex
 
-> Đọc `AGENTS.md`, `plans/2026-10-21-ban-giao-claude-kiem-tra-ui-va-tang-dich-vu.md` và `plans/2026-10-22-ban-giao-codex-ra-soat-ui-con-lai.md`. P0, P1-01, P1-02, P1-03 đã xong; không làm lại, không hoàn tác các sửa ở mục 2. Làm tiếp theo thứ tự: P1-05 → P1-06 → P1-07 → P1-08. Chỉ dùng fixture SQLite cổng 5091 cho thao tác ghi; không đụng cổng 5000. Không đổi schema, cấu hình production, không deploy, không commit. P1-04, GIFT-004, G16 cần chủ spa/duyệt: ghi rõ là còn mở và tiếp tục các việc độc lập. Mỗi lỗi ghi theo mẫu ở plan 21/10 mục 10, có test và ảnh before/after; báo cáo vào `output/ui-review-<ngày>/REPORT.md`, phân biệt đã sửa có kiểm thử với chưa kiểm thử.
+> Đọc `AGENTS.md`, `plans/archive/2026-10-21-ban-giao-claude-kiem-tra-ui-va-tang-dich-vu.md` và `plans/archive/2026-10-22-ban-giao-codex-ra-soat-ui-con-lai.md`. P0, P1-01, P1-02, P1-03 đã xong; không làm lại, không hoàn tác các sửa ở mục 2. Làm tiếp theo thứ tự: P1-05 → P1-06 → P1-07 → P1-08. Chỉ dùng fixture SQLite cổng 5091 cho thao tác ghi; không đụng cổng 5000. Không đổi schema, cấu hình production, không deploy, không commit. P1-04, GIFT-004, G16 cần chủ spa/duyệt: ghi rõ là còn mở và tiếp tục các việc độc lập. Mỗi lỗi ghi theo mẫu ở plan 21/10 mục 10, có test và ảnh before/after; báo cáo vào `output/ui-review-<ngày>/REPORT.md`, phân biệt đã sửa có kiểm thử với chưa kiểm thử.
 
 ## 7. Cập nhật 23/10/2026 (kết quả thật, chi tiết ở `output/ui-review-2026-10-23/REPORT.md`)
 

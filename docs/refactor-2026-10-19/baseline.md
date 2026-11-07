@@ -1,6 +1,6 @@
 # PR0 baseline — 20/10/2026
 
-HEAD: `61b8a54407e8db527bd85ab6d7430ab9ecaa3a04`, matches master plan. Initial working tree: only untracked `plans/plan_19_10_2026.md`; preserved. No other uncommitted work.
+HEAD: `61b8a54407e8db527bd85ab6d7430ab9ecaa3a04`, matches master plan. Initial working tree: only untracked `plans/archive/plan_19_10_2026.md`; preserved. No other uncommitted work.
 
 ## Architecture and runtime
 

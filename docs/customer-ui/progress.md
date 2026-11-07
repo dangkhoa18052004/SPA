@@ -1,6 +1,6 @@
 # Tiến độ refactor customer UI
 
-Nguồn yêu cầu: `refactorUI_Customer.md`. Bắt đầu tại `c189ad9f21e78ba423455c55e9181ef109478749`, ngày 18/10/2026. Phần triển khai đã được commit tại `ad68001`; HEAD khi kiểm tra lại ngày 19/10/2026 là `38e100d`. Các kết quả dưới đây là checkpoint local, không đồng nghĩa nghiệm thu toàn bộ trên máy chủ.
+Nguồn yêu cầu: `docs/customer-ui/refactor-plan.md`. Bắt đầu tại `c189ad9f21e78ba423455c55e9181ef109478749`, ngày 18/10/2026. Phần triển khai đã được commit tại `ad68001`; HEAD khi kiểm tra lại ngày 19/10/2026 là `38e100d`. Các kết quả dưới đây là checkpoint local, không đồng nghĩa nghiệm thu toàn bộ trên máy chủ.
 
 Kiểm tra trực tiếp `https://192.168.1.160:5000` ngày 19/10: booking dùng bundle mới; public/auth và hồ sơ khách hàng đã đăng nhập vẫn trả giao diện legacy, không có bundle public/account. Chưa xác định nguyên nhân gate cấu hình hay asset chỉ từ HTML; không thay cấu hình máy chủ. Đã sửa thêm các lỗi màu chữ trong bản refactor và kiểm tra 5 breakpoint; xem [báo cáo typography và trạng thái LAN](typography-audit-2026-10-19.md).
 

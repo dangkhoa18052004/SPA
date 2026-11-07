@@ -1,6 +1,6 @@
 # E09 và F — Hoàn thiện customer UI
 
-Checkpoint local ngày 19/10/2026, HEAD đối chiếu `38e100d`. Thực hiện theo E09 và F01–F06 trong `refactorUI_Customer.md`. Các sửa E06–E08/hủy purchase/typography và thay đổi có sẵn của người dùng được giữ nguyên.
+Checkpoint local ngày 19/10/2026, HEAD đối chiếu `38e100d`. Thực hiện theo E09 và F01–F06 trong `docs/customer-ui/refactor-plan.md`. Các sửa E06–E08/hủy purchase/typography và thay đổi có sẵn của người dùng được giữ nguyên.
 
 ## E09 — Thông báo và quyền riêng tư
 

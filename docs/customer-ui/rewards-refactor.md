@@ -1,6 +1,6 @@
 # E07 — Điểm thưởng, đổi quà và ưu đãi
 
-Ngày kiểm chứng: 19/10/2026. Tiếp theo E06 và chức năng hủy đơn mua gói chờ; phạm vi theo E07 trong `refactorUI_Customer.md`.
+Ngày kiểm chứng: 19/10/2026. Tiếp theo E06 và chức năng hủy đơn mua gói chờ; phạm vi theo E07 trong `docs/customer-ui/refactor-plan.md`.
 
 ## Kết quả
 
