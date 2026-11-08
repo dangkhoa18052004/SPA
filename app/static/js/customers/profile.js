@@ -351,14 +351,17 @@ async function openChangeServices(malh) {
                 && (!i.effective_expires_at || i.effective_expires_at.slice(0, 10) >= day)
                 && (!i.valid_from || i.valid_from.slice(0, 10) <= day))
                 .map(i => ({ value: `${t.mathe}:${i.id}`, label: `${i.source_type === 'gift' ? 'Quà tặng' : 'Dùng buổi gói'}: ${t.tengoi} — còn ${i.available_sessions} buổi` })));
-        const services = (servicesRes.services || []).filter(s => s.active !== false || current.has(s.madv));
+        const stored = new Map((apt.services || []).map(s => [s.madv, s.gia]));
+        const services = (servicesRes.services || []).filter(s => s.active !== false || current.has(s.madv))
+            .map(s => ({...s, gia: stored.get(s.madv) ?? s.gia}));
         window.ChangeServicesDialog.open({
             title: 'Đổi dịch vụ',
             subtitle: `Lịch #${malh} · ${escapeProfileHtml(formatDate(apt.ngaygio))} · giữ nguyên giờ hẹn và kỹ thuật viên. Dịch vụ bỏ đi sẽ được hoàn buổi gói.`,
             services, current, packageOptions, startAt: apt.ngaygio,
             submit: async (madv_list, package_usages) => {
                 const response = await customerAuthFetch(`/api/appointments/${malh}/services`, {
-                    method: 'PUT', headers: getAuthHeaders(true), body: JSON.stringify({ madv_list, package_usages }),
+                    method: 'PUT', headers: getAuthHeaders(true), body: JSON.stringify({ madv_list, package_usages,
+                        expected_prices: Object.fromEntries(services.filter(s => madv_list.includes(s.madv)).map(s => [String(s.madv),String(s.gia)])) }),
                 });
                 const data = await response.json();
                 if (!response.ok || !data.success) throw new Error(data.message || 'Không thể đổi dịch vụ');

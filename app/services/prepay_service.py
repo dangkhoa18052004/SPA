@@ -6,6 +6,7 @@ Sau khi hoàn thành dịch vụ, luồng "Tạo hóa đơn" trả lại đúng 
 from ..extensions import db
 from ..models import HoaDon, ChiTietHoaDon, LieuTrinhUsage
 from . import loyalty_service as loyalty
+from .service_pricing import booked_price, booked_quote
 from .appointment_service import AppointmentValidationError
 
 UNPAID, PAID, CANCELLED = 'Chưa thanh toán', 'Đã thanh toán', 'Đã hủy'
@@ -24,11 +25,12 @@ def _billable(appointment):
 def _fill(invoice, details):
     for row in ChiTietHoaDon.query.filter_by(mahd=invoice.mahd).all():
         db.session.delete(row)
-    total = sum(d.dichvu.gia for d in details)
+    total = sum(booked_price(d) for d in details)
     invoice.tongtien = total
     invoice.payable_amount = total
     for d in details:
-        db.session.add(ChiTietHoaDon(mahd=invoice.mahd, madv=d.madv, soluong=1, dongia=d.dichvu.gia, thanhtien=d.dichvu.gia))
+        db.session.add(ChiTietHoaDon(mahd=invoice.mahd, madv=d.madv, soluong=1,
+            dongia=booked_price(d), thanhtien=booked_price(d), price_snapshot=booked_quote(d)))
 
 
 def _release_offers(invoice):

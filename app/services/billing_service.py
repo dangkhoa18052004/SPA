@@ -56,7 +56,9 @@ def serialize_service(invoice):
                 payment_reference=f'HD{invoice.mahd}', can_pay=invoice.trangthai == 'Chưa thanh toán',
                 detail_url=f'/api/admin/billing/transactions/service/{invoice.mahd}',
                 items=[dict(name=item.dichvu.tendv if item.dichvu else 'Dịch vụ không xác định',
-                            quantity=item.soluong, unit_price=str(item.dongia), total=str(item.thanhtien))
+                            quantity=item.soluong, unit_price=str(item.dongia), total=str(item.thanhtien),
+                            regular_price=(item.price_snapshot or {}).get('regular_price'),
+                            discount_percent=(item.price_snapshot or {}).get('discount_percent'))
                        for item in invoice.chitiet])
 
 

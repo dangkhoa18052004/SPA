@@ -283,7 +283,8 @@ class Ranking:
         selected = {s.madv: s for s in DichVu.query.filter(DichVu.madv.in_([row['madv'] for row in services])).all()}
         for row in services:
             service = selected[row['madv']]
-            row.update(gia=str(service.gia), thoiluong=service.thoiluong, mota=service.mota or '',
+            from .service_pricing import public_price
+            row.update(**public_price(service), thoiluong=service.thoiluong, mota=service.mota or '',
                 anhdichvu=base64.b64encode(service.anhdichvu).decode('ascii') if service.anhdichvu else None)
         selected_packages = {p.magoi: p for p in GoiDichVu.query.options(
             selectinload(GoiDichVu.items).joinedload(GoiDichVuItem.service)).filter(
@@ -364,10 +365,11 @@ def get_related_recommendations(customer_id, current_service_id, service_limit=3
     return Ranking(customer_id).related(current_service_id, service_limit, package_limit)
 
 
-def serialize_service(service):
+def serialize_service(service, customer=None):
+    from .service_pricing import public_price
     image = service.anhdichvu
     category = service.category if service.category and service.category.active else None
-    return dict(madv=service.madv, tendv=service.tendv, gia=str(service.gia),
+    return dict(madv=service.madv, tendv=service.tendv, **public_price(service, customer),
         thoiluong=service.thoiluong, mota=service.mota or '',
         category_id=category.id if category else None,
         category_slug=category.slug if category else None,

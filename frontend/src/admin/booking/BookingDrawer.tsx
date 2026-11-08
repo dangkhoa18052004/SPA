@@ -59,13 +59,25 @@ function TreatmentPicker({ treatments, state, error, day, selection, onToggle, o
  * the server re-validates sessions, shift, overlaps and staff. A lost response is reconciled
  * against the day's bookings before another submit is allowed, so the desk never double-books.
  */
-export function BookingDrawer({ open, services, initialCustomer, onClose, onCreated }: { open: boolean; services: AdminService[];
+export function BookingDrawer({ open, services: baseServices, initialCustomer, onClose, onCreated }: { open: boolean; services: AdminService[];
   initialCustomer?: number | null; onClose: () => void; onCreated: (malh: number) => void }) {
   const { message, modal } = App.useApp();
   const today = spaToday();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [customersError, setCustomersError] = useState('');
   const [customer, setCustomer] = useState<number | null>(null);
+  const [priced, setPriced] = useState<AdminService[] | null>(null);
+  const [pricingError, setPricingError] = useState('');
+  const [priceVersion, setPriceVersion] = useState(0);
+  const services = priced || baseServices;
+  useEffect(() => {
+    let active = true;
+    setPriced(null); setPricingError('');
+    if (open && customer !== null) api<{services: AdminService[]}>(`/api/admin/service-prices?makh=${customer}`)
+      .then(r => {if(active) setPriced(r.services);})
+      .catch(e => {if(active) setPricingError((e as Error).message);});
+    return () => {active = false;};
+  }, [open, customer, priceVersion]);
   const [quick, setQuick] = useState(false);
   const [method, setMethod] = useState<'regular' | 'treatment'>('regular');
   const [treatments, setTreatments] = useState<Treatment[]>([]);
@@ -158,6 +170,7 @@ export function BookingDrawer({ open, services, initialCustomer, onClose, onCrea
     if (submitLock.current || pending) return;
     setError(''); setConflicts([]);
     if (customer === null) { setError('Vui lòng chọn khách hàng.'); return; }
+    if (!priced) { setError(pricingError || 'Đang tải giá dịch vụ của khách hàng.'); return; }
     if (!selected.length) { setError('Vui lòng chọn ít nhất một dịch vụ.'); return; }
     if (!time) { setError('Vui lòng chọn giờ hẹn.'); return; }
     if (day === today && time <= nowTime) { setError('Giờ hẹn đã qua. Vui lòng chọn giờ khác.'); return; }
@@ -166,11 +179,13 @@ export function BookingDrawer({ open, services, initialCustomer, onClose, onCrea
     try {
       marker = { before: (await dayBookings(customer, day)).map(r => r.malh), customer, start };
       const result = await post<{ malh: number; msg: string; appointment: { nhanvien: string | null; end_time: string } }>('/api/admin/appointments', {
-        makh: customer, madv_list: selected, manv: staff, ngaygio: start, package_usages: usagePayload(packages), ghichu: note.trim() });
+        makh: customer, madv_list: selected, manv: staff, ngaygio: start, package_usages: usagePayload(packages), ghichu: note.trim(),
+        expected_prices: Object.fromEntries(services.filter(s => selected.includes(s.madv)).map(s => [String(s.madv),String(s.gia)])) });
       message.success(`${result.msg} · Lịch #${result.malh}${result.appointment?.nhanvien ? ` · ${result.appointment.nhanvien}` : ''}`);
       onCreated(result.malh);
     } catch (e) {
       const err = e as ApiError;
+      if (err.code === 'service_price_changed') setPriceVersion(v => v + 1);
       if (marker && (err.status === 0 || err.status >= 500)) {
         setPending(marker); setError('Chưa nhận được kết quả lưu lịch. Đang kiểm tra để tránh tạo trùng…');
         submitLock.current = false; setBusy(false); await reconcile(marker); return;
@@ -195,9 +210,10 @@ export function BookingDrawer({ open, services, initialCustomer, onClose, onCrea
       </div>
       <Space wrap><Button onClick={close} disabled={busy}>Hủy</Button>
         {pending ? <Button type="primary" loading={busy} onClick={() => reconcile()}>Kiểm tra lịch đã tạo</Button>
-          : <Button type="primary" loading={busy} onClick={submit} data-testid="booking-save">Lưu lịch hẹn</Button>}</Space>
+          : <Button type="primary" loading={busy} disabled={customer !== null && !priced} onClick={submit} data-testid="booking-save">Lưu lịch hẹn</Button>}</Space>
     </div>}>
     <Form layout="vertical" disabled={busy} onFinish={submit} className="booking-form">
+      {pricingError && <Alert type="error" message={pricingError} />}
       <Form.Item label="Khách hàng" required>
         {customersError ? <Alert type="error" showIcon message={customersError} action={<Button onClick={() => loadCustomers()}>Thử lại</Button>} />
           : <><Select showSearch aria-label="Khách hàng" placeholder="Tìm theo tên hoặc số điện thoại" value={customer ?? undefined}

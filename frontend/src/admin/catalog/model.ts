@@ -1,4 +1,5 @@
 export type CatalogService = { madv: number; tendv: string; gia: string; thoiluong: number | null; mota: string | null; active: boolean;
+  discount_rules?: import('./ServiceDiscounts').DiscountRule[];
   category_id: number | null; post_care_instructions: string; anhdichvu: string | null; commission_percent?: string | null; commission_fixed?: string | null };
 export type Category = { id: number; name: string; slug: string };
 export type PackageItem = { madv: number; tendv: string; total_sessions: number; regular_unit_price_snapshot: string; package_unit_value: string };

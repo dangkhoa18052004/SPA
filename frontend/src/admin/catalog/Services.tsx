@@ -10,10 +10,12 @@ import type { CatalogService, Category } from './model';
 import '../booking/booking.css';
 import { FilePick } from './ui';
 import './catalog.css';
+import { ServiceDiscounts, toApiRules, toFormRules } from './ServiceDiscounts';
+import type { DiscountFormRule } from './ServiceDiscounts';
 
 const PAGE = 10;
 type FormValues = { tendv: string; gia: number; thoiluong?: number | null; category_id?: number | null; commission_percent?: number | null;
-  commission_fixed?: number | null; mota?: string; post_care_instructions?: string; active: boolean };
+  commission_fixed?: number | null; mota?: string; post_care_instructions?: string; active: boolean; discount_rules?: DiscountFormRule[] };
 const statusTag = (s: CatalogService) => <Tag color={s.active ? 'green' : 'default'}>{s.active ? 'Đang hoạt động' : 'Ngừng hoạt động'}</Tag>;
 
 function ServiceForm({ editing, categories, onClose, onSaved }: { editing: CatalogService | 'new' | null; categories: Category[]; onClose: () => void; onSaved: () => void }) {
@@ -40,6 +42,7 @@ function ServiceForm({ editing, categories, onClose, onSaved }: { editing: Catal
     setBusy(true);
     const body = new FormData();
     body.append('tendv', values.tendv.trim()); body.append('gia', String(values.gia));
+    body.append('discount_rules', JSON.stringify(toApiRules(values.discount_rules)));
     if (values.thoiluong) body.append('thoiluong', String(values.thoiluong));
     body.append('category_id', values.category_id ? String(values.category_id) : '');
     body.append('mota', values.mota?.trim() || ''); body.append('post_care_instructions', values.post_care_instructions?.trim() || '');
@@ -60,7 +63,8 @@ function ServiceForm({ editing, categories, onClose, onSaved }: { editing: Catal
   const initial: Partial<FormValues> = current ? { tendv: current.tendv, gia: Number(current.gia), thoiluong: current.thoiluong, category_id: current.category_id,
     commission_percent: current.commission_percent == null ? null : Number(current.commission_percent),
     commission_fixed: current.commission_fixed == null ? null : Number(current.commission_fixed), mota: current.mota || '',
-    post_care_instructions: current.post_care_instructions || '', active: current.active } : { active: true, thoiluong: 60 };
+    post_care_instructions: current.post_care_instructions || '', active: current.active,
+    discount_rules: toFormRules(current.discount_rules || []) } : { active: true, thoiluong: 60, discount_rules: [] };
   return <Drawer open={editing !== null} onClose={close} width={600} destroyOnHidden maskClosable={!busy} title={isNew ? 'Thêm dịch vụ' : `Sửa dịch vụ #${current?.madv}`}
     footer={<Space><Button onClick={close} disabled={busy}>Hủy</Button><Button type="primary" loading={busy} onClick={() => form.submit()} data-testid="service-save">Lưu</Button></Space>}>
     <Form form={form} layout="vertical" initialValues={initial} onFinish={save} disabled={busy}>
@@ -78,6 +82,7 @@ function ServiceForm({ editing, categories, onClose, onSaved }: { editing: Catal
       </div>
       <Form.Item label="Danh mục" name="category_id" extra="Dùng để đề xuất dịch vụ phù hợp cho từng khách hàng.">
         <Select allowClear aria-label="Danh mục dịch vụ" placeholder="Chưa phân loại" options={categories.map(c => ({ value: c.id, label: c.name }))} /></Form.Item>
+      <ServiceDiscounts />
       <fieldset className="catalog-fieldset"><legend>Hoa hồng kỹ thuật viên</legend>
         <div className="form-grid">
           <Form.Item label="Theo % giá dịch vụ" name="commission_percent"><InputNumber min={0} max={100} step={0.5} style={{ width: '100%' }} /></Form.Item>

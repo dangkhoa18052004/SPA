@@ -56,3 +56,6 @@ body:not(.customer-ui):has(#homeCategories) .hero-title { font-family:var(--cust
 body:not(.customer-ui) .mobile-nav-item.active, body:not(.customer-ui) .nav-link:hover { color:#425f49; }
 body:not(.customer-ui) .mobile-nav-icon-circle { background:#425f49; color:#fff; }
 @media(max-width:639px) { body:not(.customer-ui):has(#homeCategories) .hero-section { padding:112px 16px 56px; } }
+
+.service-original-price { color: #6b7772; font-size: .85em; font-weight: 400; }
+.service-discount-label { display: block; font-size: .8rem; font-weight: 500; color: #16675b; }

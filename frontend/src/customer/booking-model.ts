@@ -1,4 +1,5 @@
-export type Service = { madv: number; tendv: string; gia: string; thoiluong: number; mota: string; category_name: string | null; anhdichvu: string | null };
+export type Service = { madv: number; tendv: string; gia: string; thoiluong: number; mota: string; category_name: string | null; anhdichvu: string | null;
+  regular_price?: string; discount_percent?: string; discount_label?: string };
 export type TreatmentItem = { id: number; madv: number; tendv: string; usable: boolean; available_sessions: number; source_type: string; valid_from: string | null; effective_expires_at: string | null };
 export type Treatment = { mathe: number; tengoi: string; status: string; items: TreatmentItem[] };
 export type Usage = { mathe: number; the_item_id: number; madv: number; quantity: 1 };

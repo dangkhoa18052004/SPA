@@ -81,9 +81,9 @@ def get_services():
                 low, high = ranges.get('min_' + suffix), ranges.get('max_' + suffix)
                 if low is not None and high is not None and low > high:
                     raise ValueError()
-                if low is not None:
+                if suffix != 'price' and low is not None:
                     query = query.filter(column >= low)
-                if high is not None:
+                if suffix != 'price' and high is not None:
                     query = query.filter(column <= high)
             paginated = 'page' in request.args or 'per_page' in request.args
             page = int(request.args.get('page', 1))
@@ -102,9 +102,14 @@ def get_services():
         if paginated:
             query = query.options(defer(DichVu.anhdichvu))
         candidates = query.all()
+        from ..services.service_pricing import public_price
+        prices = {s.madv: Decimal(public_price(s)['gia']) for s in candidates}
+        candidates = [s for s in candidates if
+            ('min_price' not in ranges or prices[s.madv] >= ranges['min_price']) and
+            ('max_price' not in ranges or prices[s.madv] <= ranges['max_price'])]
         sort = request.args.get('sort', 'default')
         if sort in ('price-asc', 'price-desc'):
-            candidates.sort(key=lambda s: (float(s.gia), s.madv), reverse=sort == 'price-desc')
+            candidates.sort(key=lambda s: (prices[s.madv], s.madv), reverse=sort == 'price-desc')
         elif sort in ('name-asc', 'name-desc'):
             candidates.sort(key=lambda s: (s.tendv.casefold(), s.madv), reverse=sort == 'name-desc')
         else:
@@ -135,4 +140,7 @@ def get_service_details(service_id):
     service = DichVu.query.filter_by(madv=service_id, active=True).first()
     if not service:
         return jsonify(success=False, msg='Không tìm thấy dịch vụ'), 404
-    return jsonify(success=True, service=dict(serialize_service(service), donvitinh=service.donvitinh, active=service.active))
+    response = jsonify(success=True, service=dict(serialize_service(service), donvitinh=service.donvitinh, active=service.active))
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['Vary'] = 'Authorization, Cookie'
+    return response

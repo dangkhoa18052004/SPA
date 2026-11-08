@@ -70,6 +70,10 @@ def test_flask_db_upgrade_from_existing_head(migration_engine, monkeypatch):
             'CREATE TABLE calam (maca INTEGER PRIMARY KEY, ngay DATE, giobatdau TIME, gioketthuc TIME)',
             'CREATE TABLE lichhen (malh INTEGER PRIMARY KEY, manv INTEGER REFERENCES nhanvien(manv), makh INTEGER REFERENCES khachhang(makh), ngaygio TIMESTAMP)',
             'CREATE TABLE dichvu (madv INTEGER PRIMARY KEY)',
+            # These baseline tables also exist at 0008. Later booking-price
+            # migrations legitimately add metadata; do not stamp an incomplete fixture.
+            'CREATE TABLE chitietlichhen (malh INTEGER, madv INTEGER, PRIMARY KEY (malh,madv))',
+            'CREATE TABLE chitiethoadon (macthd INTEGER PRIMARY KEY, mahd INTEGER, madv INTEGER, soluong INTEGER, dongia NUMERIC, thanhtien NUMERIC)',
             'CREATE TABLE luong (maluong INTEGER PRIMARY KEY)',
             'CREATE TABLE hoadon (mahd INTEGER PRIMARY KEY, tongtien NUMERIC NOT NULL, makh INTEGER REFERENCES khachhang(makh), ngaylap TIMESTAMP)',
             'CREATE TABLE goidichvu (magoi INTEGER PRIMARY KEY, active BOOLEAN NOT NULL)',

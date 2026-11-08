@@ -1,3 +1,4 @@
+from ..services.service_pricing import booked_price, booked_quote
 from ..time_utils import vn_iso, vn_now
 import os
 from datetime import datetime, date, timedelta, time
@@ -202,6 +203,7 @@ def create_appointment():
             source="admin",
             package_usages=data.get('package_usages', []),
             created_by_staff=g.current_user.manv,
+            expected_prices=data.get('expected_prices'),
         )
 
         return jsonify({
@@ -217,7 +219,7 @@ def create_appointment():
     except AppointmentConflictError as e:
         return jsonify({"success": False, "msg": e.message, "conflicts": e.conflicts}), 409
     except AppointmentValidationError as e:
-        return jsonify({"success": False, "msg": e.message}), 400
+        return jsonify({"success": False, "msg": e.message, **e.extra}), e.status_code
     except AppointmentServiceError as e:
         return jsonify({"success": False, "msg": e.message}), e.status_code
     except Exception as e:
@@ -263,7 +265,7 @@ def book_appointment_customer():
     except AppointmentConflictError as e:
         return jsonify({"success": False, "msg": e.message, "conflicts": e.conflicts}), 409
     except AppointmentValidationError as e:
-        return jsonify({"success": False, "msg": e.message}), 400
+        return jsonify({"success": False, "msg": e.message, **e.extra}), e.status_code
     except AppointmentServiceError as e:
         return jsonify({"success": False, "msg": e.message}), e.status_code
     except Exception as e:
@@ -369,7 +371,7 @@ def get_my_appointments():
                     services.append({
                         "madv": detail.madv,
                         "tendv": detail.dichvu.tendv,
-                        "gia": str(detail.dichvu.gia),
+                        "gia": str(booked_price(detail)),
                         "thoiluong": detail.dichvu.thoiluong,
                     })
                     if detail.dichvu.thoiluong:
@@ -483,7 +485,7 @@ def get_appointment_detail(malh):
                 services.append({
                     "madv": detail.madv,
                     "tendv": detail.dichvu.tendv,
-                    "gia": str(detail.dichvu.gia),
+                    "gia": str(booked_price(detail)),
                     "thoiluong": detail.dichvu.thoiluong,
                     'coverage': dict(mathe=usage.mathe, the_item_id=usage.the_item_id,
                         source_type=usage.item.source_type, state=usage.state,
@@ -721,7 +723,8 @@ def change_appointment_services(malh):
     try:
         res = appointment_service.change_appointment_services(
             malh, data.get("madv_list"), user_id=staff.manv, role=staff.role,
-            package_usages=data.get("package_usages"), actor_name=staff.hoten)
+            package_usages=data.get("package_usages"), actor_name=staff.hoten,
+            expected_prices=data.get('expected_prices'))
         return jsonify({"success": True, "msg": res["message"], **res}), 200
     except AppointmentConflictError as e:
         return jsonify({"success": False, "msg": e.message, "conflicts": e.conflicts}), 409

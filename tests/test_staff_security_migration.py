@@ -39,7 +39,7 @@ def test_retire_security_tables_preserves_accounts_and_business(db_url, make_app
     _cli(app, 'upgrade')
     with engine.connect() as c:
         assert set(inspect(c).get_table_names()) == tables_before - retired
-        assert c.execute(text('SELECT version_num FROM alembic_version')).scalar() == '20261108_0030'
+        assert c.execute(text('SELECT version_num FROM alembic_version')).scalar() == '20261108_0031'
         for name, rows in before.items():
             assert c.execute(text('SELECT * FROM ' + name)).all() == rows
     _cli(app, 'downgrade', '20261107_0029')
