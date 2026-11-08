@@ -1,6 +1,8 @@
 # Kế hoạch ổn định và dọn dẹp SPA v1
 
-**Bổ sung hoàn thành 08/11/2026:** theo yêu cầu demo DATN, đã gỡ tính năng Bảo mật tài khoản (UI/API/CLI/MFA), backup/restore thử và áp dụng migration `20261108_0030` xóa bốn bảng bảo mật trên `Spa1_demo_v2`. Giữ đăng nhập, mật khẩu, phân quyền và nội dung/sequence 65 bảng còn lại. Chi tiết source, kiểm thử và giới hạn server còn giữ env cũ ở [biên bản](../docs/cleanup-v1/staff-security-retirement-2026-11-08.md). Các đoạn nói 0029 bên dưới là checkpoint gộp trước khi gỡ MFA; head hiện tại là 0030. FIX-03b đối soát lịch sử vẫn mở.
+**Bổ sung đã áp dụng 08/11 — giảm giá dịch vụ:** chủ dự án duyệt migration 0031 và đưa tính năng vào bản demo; source/DB mới hiện ở 0031, web HTTPS 5000 / HTTP 5097 ready 200, giữ dữ liệu cũ/sequence và chứng chỉ. [Kế hoạch tính năng](2026-11-08-giam-gia-dich-vu.md), [biên bản áp dụng](../docs/service-discounts-rollout-2026-11-08.md). Các mốc 0029/0030 bên dưới là checkpoint lịch sử; FIX-03b đối soát giờ/doanh thu lịch sử và hosted CI vẫn mở.
+
+**Checkpoint gỡ MFA 08/11/2026:** theo yêu cầu demo DATN, đã gỡ Bảo mật tài khoản (UI/API/CLI/MFA), backup/restore thử và áp dụng `20261108_0030` xóa bốn bảng bảo mật. Giữ đăng nhập, mật khẩu, phân quyền và nội dung/sequence 65 bảng còn lại. [Biên bản lịch sử](../docs/cleanup-v1/staff-security-retirement-2026-11-08.md) ghi trạng thái lúc gỡ; web cũ đã được khởi động lại đúng DB mới khi áp dụng 0031.
 
 Ngày lập: **07/11/2026**, cập nhật quyết định dữ liệu ngày **08/11/2026**. Trạng thái hiện hành: **đã triển khai và kiểm thử phần code/dọn dẹp local**; theo yêu cầu mới đã gộp dữ liệu Spa1 vào DB mới ở 0029 và giữ dữ liệu mới, chờ đối soát giờ lịch sử/báo cáo; hosted CI chờ được phép push. Không sửa DB nguồn, chưa đổi .env hoặc deploy. Xem progress.md cho kết quả và các ngoại lệ cụ thể.
 

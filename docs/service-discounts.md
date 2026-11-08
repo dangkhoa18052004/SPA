@@ -19,7 +19,7 @@ Chi tiết lịch mới lưu quote gồm giá gốc, giá phải trả, phần t
 
 Lịch cũ có snapshot NULL giữ hành vi giá cũ; không suy đoán hoặc backfill giá/giờ lịch sử. Việc này không đóng mục FIX-03b đối soát ngày doanh thu cũ.
 
-## Migration cần chủ dự án duyệt trước khi áp dụng
+## Migration đã được duyệt và áp dụng
 
 `20261108_0031_service_discounts.py` nối sau 0030, thêm đúng ba cột JSON nullable:
 
@@ -31,14 +31,14 @@ Lịch cũ có snapshot NULL giữ hành vi giá cũ; không suy đoán hoặc b
 
 Không tạo/xóa bảng, không backfill, không sửa giá/giờ/đơn giá cũ. Các cột mới của dữ liệu hiện có là NULL. Downgrade chỉ xóa metadata chương trình/snapshot, không khôi phục dữ liệu đã mất; sau khi có lịch mới chốt ưu đãi, không chạy downgrade trước khi đối soát/export snapshot của lịch chưa lập hóa đơn.
 
-Phương án áp dụng sau khi được duyệt:
+Phương án đã thực hiện sau khi được chủ dự án duyệt:
 
 1. Giữ app demo hiện tại, backup `Spa1_demo_v2` bằng pg_dump; kiểm archive, restore vào DB tạm.
 2. Upgrade bản tạm tới 0031, đối chiếu dữ liệu cũ/sequence và thử đọc các luồng chính.
 3. Khi đã đạt, dừng riêng web cũ, áp dụng 0031 trên `Spa1_demo_v2`, đưa commit tính năng vào nhánh `cleanup-v1` và build đủ frontend.
 4. Khởi động web trỏ DB mới, kiểm revision/health và smoke đa vai trò. Không push/merge main/deploy hoặc tự bật worker/provider.
 
-Hiện source ở worktree `E:/Project/Spa/SPA-service-discounts`, nhánh `feat/service-discounts`; app/DB demo gốc vẫn ở 0030. Chưa thực hiện các bước trên với DB demo.
+**Đã áp dụng ngày 08/11/2026:** source `9f67c92` đã đưa vào nhánh `cleanup-v1` tại project gốc; `Spa1_demo_v2` ở **0031**. Đã backup/restore thử, đối chiếu 65 bảng/sequence, build frontend và khởi động lại riêng web HTTPS 5000 / HTTP 5097, giữ chứng chỉ cũ. Chưa push/merge main/deploy cloud. [Biên bản áp dụng và backup](service-discounts-rollout-2026-11-08.md).
 
 ## Bằng chứng kiểm thử
 
@@ -48,4 +48,4 @@ Hiện source ở worktree `E:/Project/Spa/SPA-service-discounts`, nhánh `feat/
 - `tests/service-discounts.playwright.js` qua Playwright CLI/Edge đạt: quản lý tạo/sửa/bỏ chương trình qua UI; tự tính đúng 10 ngày; chọn đúng hạng Vàng; chọn mức cao nhất; Bạc/guest không thấy ưu đãi riêng; lịch giữ 160.000đ sau khi tắt chương trình. Kiểm 390/1440 px, **0 console error / 0 failed request**. Ảnh tại `output/service-discounts-20261108/`, đã xem bản mobile khách và form quản lý; favicon của fixture được stub riêng.
 - Log local: `full-backend-discounts.log`, `backend-discounts.log`, `followup-backend-discounts.log`, `permissions-final.log`, `frontend-tests.log`, `build-discounts.log`, `browser-discounts-final.log`. Các thư mục `.test-tmp/ui-check-cc60b00b99734924a2f2bc4e043407be/`, `.test-tmp/ui-check-12ffe3f2059b47c290f51e6e7634de15/` giữ log hai harness. PostgreSQL lượt follow-up: `.test-tmp/postgres-5b5fc954c09d45f2a89d0bd26a97147a/`; cluster đã dừng/dọn data sau PASS.
 
-Các fixture đều cô lập; không dùng DB demo để tạo giao dịch thử. Chưa thử thanh toán ngân hàng thật hoặc áp dụng schema 0031 trên DB demo. Các file chính thay đổi: service pricing/model/migration; API quản lý/catalog/đặt lịch/hóa đơn; service tạo lịch/trả trước/serialize; form dịch vụ và các giao diện khách/tại quầy; test pricing/migration/browser. Danh sách đầy đủ ở commit nhánh `feat/service-discounts`.
+Các fixture đều cô lập; không dùng DB demo để tạo giao dịch thử. Schema 0031 đã áp dụng sau khi được duyệt; smoke sau áp dụng dùng GET và kết nối read-only. Chưa thử thanh toán ngân hàng thật. Các file chính thay đổi: service pricing/model/migration; API quản lý/catalog/đặt lịch/hóa đơn; service tạo lịch/trả trước/serialize; form dịch vụ và các giao diện khách/tại quầy; test pricing/migration/browser. Danh sách đầy đủ ở commit source `9f67c92`.
