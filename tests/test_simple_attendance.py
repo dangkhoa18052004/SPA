@@ -76,6 +76,11 @@ def test_failed_gps_manual_checkin_and_checkout_requests(app, client, staff_auth
         json=dict(decision='approve', reason='Tự duyệt')).status_code == 403
     pending = client.get('/api/admin/attendance-adjustments', headers=simple['manager_headers'])
     assert pending.status_code == 200 and pending.json['total'] == 1
+    item = pending.json['items'][0]
+    assert item['planned_start'] == '2026-10-14T09:00:00+07:00'
+    assert item['planned_end'] == '2026-10-14T17:00:00+07:00'
+    assert item['actual_start'] is None and item['actual_end'] is None
+    assert item['created_at']
     approved = client.post(f'/api/admin/attendance-adjustments/{request_id}/decide', headers=simple['manager_headers'],
         json=dict(decision='approve', reason='Đã thấy nhân viên tại cơ sở'))
     assert approved.status_code == 200
@@ -85,6 +90,9 @@ def test_failed_gps_manual_checkin_and_checkout_requests(app, client, staff_auth
     requested = client.post('/api/me/attendance-adjustments', headers=staff_auth_headers, json=dict(
         shift_assignment_id=simple['shift'], request_kind='check-out', proposed_end=simple['clock']['now'].isoformat(), reason='Thiết bị không lấy được GPS'))
     assert requested.status_code == 201
+    assert requested.json['actual_start'] == '2026-10-14T10:00:00+07:00'
+    assert requested.json['actual_end'] is None
+    assert requested.json['proposed_end'] == '2026-10-14T11:00:00+07:00'
     approved = client.post(f"/api/admin/attendance-adjustments/{requested.json['id']}/decide", headers=simple['manager_headers'],
         json=dict(decision='approve', reason='Đối chiếu giờ ra thực tế'))
     assert approved.status_code == 200
@@ -108,6 +116,10 @@ def test_pending_request_cannot_overwrite_new_gps_punch(client, staff_auth_heade
     requested = client.post('/api/me/attendance-adjustments', headers=staff_auth_headers, json=dict(
         shift_assignment_id=simple['shift'], request_kind='check-in', proposed_start=simple['clock']['now'].isoformat(), reason='GPS lỗi tạm thời'))
     assert client.post('/api/attendance/check-in', headers=staff_auth_headers, json=gps(simple)).status_code == 200
+    pending = client.get('/api/admin/attendance-adjustments', headers=simple['manager_headers']).json['items'][0]
+    # Requests made before GPS check-in have no session_id, but still show the current punch.
+    assert pending['session_id'] is None
+    assert pending['actual_start'] == '2026-10-14T10:00:00+07:00'
     assert client.post(f"/api/admin/attendance-adjustments/{requested.json['id']}/decide", headers=simple['manager_headers'],
         json=dict(decision='approve', reason='Duyệt yêu cầu cũ')).status_code == 409
 

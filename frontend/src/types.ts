@@ -15,6 +15,7 @@ export type Shift = { shift_assignment_id: number; shift_id: number; branch_id: 
   attendance: Session | null; gps_enabled: boolean; radius_m: number; max_accuracy_m: number; retention_days: number };
 export type Page<T> = { items: T[]; page: number; per_page: number; total: number };
 export type Adjustment = { id: number; shift_id: number; staff_name: string; staff_id: number; reason: string;
+  planned_start: string | null; planned_end: string | null; actual_start: string | null; actual_end: string | null; created_at: string;
   proposed_start: string; proposed_end: string | null; request_kind: 'correction' | 'check-in' | 'check-out'; status: string; decision_reason: string | null };
 export type Period = { id: number; branch_id: number; from_date: string; to_date: string; status: string; version: number;
   readiness?: { sessions: number; open: number; submitted: number; approved: number; rejected: number;

@@ -106,6 +106,22 @@ export function ReviewAttendance() {
   </>;
 }
 
+function AdjustmentTimes({ item }: { item: Adjustment }) {
+  const workDate = dateLabel(item.planned_start || item.proposed_start);
+  const stamp = (value: string | null) => value && dateLabel(value) !== workDate ? `${dateLabel(value)} ${time(value)}` : time(value);
+  const range = (start: string, end: string | null) => `${stamp(start)}${end ? `–${stamp(end)}` : ' · Chưa chấm ra'}`;
+  const proposed = item.request_kind === 'check-in' ? `Vào ${stamp(item.proposed_start)}`
+    : item.request_kind === 'check-out' ? `Ra ${stamp(item.proposed_end)}` : range(item.proposed_start, item.proposed_end);
+  return <>
+    <Descriptions size="small" column={1} items={[
+      { key: 'proposed', label: 'Giờ nhân viên đề nghị', children: proposed },
+      { key: 'actual', label: 'Giờ chấm công thực tế', children: item.actual_start ? range(item.actual_start, item.actual_end) : 'Chưa ghi nhận chấm vào' },
+      { key: 'planned', label: 'Giờ ca được xếp', children: item.planned_start && item.planned_end ? range(item.planned_start, item.planned_end) : 'Chưa có thông tin ca' },
+    ]} />
+    <p className="muted">Gửi yêu cầu lúc {time(item.created_at)} · {dateLabel(item.created_at)}</p>
+  </>;
+}
+
 export function ReviewAdjustments() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Adjustment>();
@@ -116,10 +132,11 @@ export function ReviewAdjustments() {
   return <>{title('Yêu cầu chấm công', 'Duyệt yêu cầu chấm vào, chấm ra hoặc chỉnh giờ khi nhân viên không chấm được.')}
     <ResourceState {...r} empty={!r.data?.items.length} />
     <div className="list-grid">{r.data?.items.map(item => <Card key={item.id}><div className="card-head"><b>{item.staff_name}</b><Status value={item.status} /></div>
-      <p>{item.request_kind === 'check-in' ? 'Chấm vào' : item.request_kind === 'check-out' ? 'Chấm ra' : 'Chỉnh công'} · {dateLabel(item.proposed_start)} · {time(item.proposed_start)}{item.proposed_end && `–${time(item.proposed_end)}`}</p><p>{item.reason}</p>
+      <p>{item.request_kind === 'check-in' ? 'Chấm vào' : item.request_kind === 'check-out' ? 'Chấm ra' : 'Chỉnh công'} · {dateLabel(item.proposed_start)}</p>
+      <AdjustmentTimes item={item} /><p>{item.reason}</p>
       <Button onClick={() => { setSelected(item); form.resetFields(); }}>Đối chiếu yêu cầu</Button></Card>)}</div><Pager data={r.data} setPage={setPage} />
     <Drawer title="Xử lý yêu cầu chấm công" open={!!selected} onClose={() => setSelected(undefined)} width={440}>
-      {selected && <><h2>{selected.staff_name}</h2><p>{selected.reason}</p><Form form={form} layout="vertical" initialValues={{ decision: 'approve' }} onFinish={async values => {
+      {selected && <><h2>{selected.staff_name}</h2><p>Ngày ca {dateLabel(selected.planned_start || selected.proposed_start)}</p><AdjustmentTimes item={selected} /><p>{selected.reason}</p><Form form={form} layout="vertical" initialValues={{ decision: 'approve' }} onFinish={async values => {
         setBusy(true);
         try { await post(`/api/admin/attendance-adjustments/${selected.id}/decide`, values);
           message.success(values.decision === 'reject' ? 'Đã từ chối yêu cầu' : selected.request_kind === 'check-in' ? 'Đã ghi giờ vào; nhân viên có thể chấm ra' : 'Đã ghi giờ công, chờ duyệt công'); setSelected(undefined); r.reload();
