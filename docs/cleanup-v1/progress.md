@@ -1,5 +1,7 @@
 # Tiến độ ổn định và dọn dẹp v1
 
+**Đã bổ sung ngày dừng giảm giá tùy chọn — 08/11/2026:** trong từng chương trình có công tắc **Có ngày kết thúc**; bật để chọn ngày/số ngày, tắt để không giới hạn thời gian. Source `4f425c2`; 21 backend pricing + 79 frontend, build và browser đạt. Web HTTPS 5000 / HTTP 5097 đã cập nhật, ready 200, giữ chứng chỉ; không bật worker, không sửa chương trình/dữ liệu cũ hoặc schema (vẫn 0031). [Quy tắc và bằng chứng](../service-discounts.md).
+
 **Tính năng giảm giá đã áp dụng — 08/11/2026:** sau khi chủ dự án duyệt, source `9f67c92` đã fast-forward vào `cleanup-v1`; DB demo `Spa1_demo_v2` lên **0031**, thêm ba cột JSON nullable. Giữ giá lúc đặt lịch; voucher/điểm dùng trên số tiền sau giảm. Backup/restore thử và fingerprint 65 bảng/sequence đạt; dữ liệu cũ giữ nguyên. Build mới và web HTTPS 5000 / HTTP 5097 ready **200**, giữ chứng chỉ HTTPS. Worker không tự bật lại. [Biên bản áp dụng](../service-discounts-rollout-2026-11-08.md), [quy tắc](../service-discounts.md), [kế hoạch đã hoàn thành](../../plans/2026-11-08-giam-gia-dich-vu.md). Chưa push/merge main/deploy cloud; FIX-03b đối soát lịch sử vẫn mở.
 
 Kế hoạch: [2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md). Nhánh `cleanup-v1`. Cập nhật ngày **08/11/2026**. Các checkpoint cũ, bao gồm trạng thái đã bị thay thế, được giữ ở [progress-history-2026-11-07.md](progress-history-2026-11-07.md).

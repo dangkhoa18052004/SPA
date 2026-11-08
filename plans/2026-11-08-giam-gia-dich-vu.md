@@ -8,6 +8,7 @@
 - [x] Giá công khai/được cá nhân hóa ở catalog, chi tiết, đề xuất; lọc/sắp xếp đúng giá được hưởng; private/no-store.
 - [x] Đóng băng giá trên chi tiết lịch mới; hóa đơn trả trước/tại quầy dùng cùng snapshot; lịch cũ không backfill. Đổi dịch vụ chỉ chốt lại dịch vụ thêm mới.
 - [x] UI quản lý rule, thời gian/số ngày và hạng; khách thấy giá cũ gạch ngang/giá mới nếu đủ điều kiện.
+- [x] Bổ sung công tắc **Có ngày kết thúc**: ngày dừng cụ thể hoặc không giới hạn. Chương trình cũ giữ nguyên; backend/form/API/snapshot hỗ trợ end NULL, không cần migration. Đã kiểm backend/frontend/browser và cập nhật hai web.
 - [x] Kiểm thử quyền, thời hạn, nhiều hạng, che thông tin, snapshot, hai luồng hóa đơn, voucher/điểm, migration SQLite/PostgreSQL và browser.
 - [x] Chủ dự án duyệt; đã backup/restore thử, áp dụng 0031 vào `Spa1_demo_v2`, đưa source vào bản demo, build và khởi động lại web; health hai cổng 200. Không bật lại worker/provider, không push/merge main/deploy cloud.
 
