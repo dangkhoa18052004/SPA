@@ -1,6 +1,6 @@
 # Kiểm kê cleanup v1 — 07/11/2026
 
-**Cập nhật 08/11: 50 route ngoài API, 267 API, 65 bảng model, 102 cột timestamp.** Source head Alembic `20261108_0030`, đã áp dụng DB demo mới sau backup/restore thử theo yêu cầu gỡ MFA. Snapshot route/consumer/time đã tạo lại; không xuất dòng dữ liệu khách, credential hoặc token. [Biên bản](staff-security-retirement-2026-11-08.md), QA hiện hành ở [progress.md](progress.md).
+**Cập nhật 08/11: 50 route ngoài API, 268 API, 65 bảng model, 102 cột timestamp.** Source/DB demo head Alembic `20261108_0031`: gỡ MFA ở 0030, thêm ba cột JSON nullable cho giảm giá ở 0031 sau khi chủ dự án duyệt. Snapshot route/consumer/time đã tạo lại; không xuất dòng dữ liệu khách, credential hoặc token. [Biên bản áp dụng](../service-discounts-rollout-2026-11-08.md), QA hiện hành ở [progress.md](progress.md).
 
 ## Ma trận có thể tái tạo
 

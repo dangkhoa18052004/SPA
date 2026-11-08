@@ -1,5 +1,7 @@
 # Schema matrix - read-only checkpoint 07/11/2026
 
+**Latest approved demo update 08/11:** schema is now `20261108_0031`, with nullable JSON columns `dichvu.discount_rules`, `chitietlichhen.price_snapshot`, `chitiethoadon.price_snapshot`. No historical backfill; all 65 remaining business tables and sequences are preserved. Current audit has no missing/extra tables or column/type/FK/index differences; only the same two OTP comments. See [0031 rollout](../service-discounts-rollout-2026-11-08.md). All inventories below remain historical snapshots.
+
 **Historical snapshot below. Update 08/11:** the owner's approved MFA retirement applied `20261108_0030` to `Spa1_demo_v2`, removing `staff_mfa`, `staff_recovery_code`, `staff_step_up`, `staff_security_audit`. Current database has 65 business tables plus `alembic_version`; all remaining rows/sequences preserved. Latest read-only audit has no missing/extra tables and only two pre-existing OTP comments. See [retirement record](staff-security-retirement-2026-11-08.md); the table list/differences below describe the older checkpoint, not the current schema.
 
 Configured database: revision 20261104_0027. Source head: 20261107_0029. 69 business tables plus alembic_version. No missing or extra business tables. No customer rows were queried. Server defaults and historical clock semantics require separate review.

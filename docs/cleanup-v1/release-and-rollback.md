@@ -6,7 +6,7 @@ Source và commit theo nhóm ở [progress.md](progress.md). [Kiến trúc](arch
 
 - Admin và khách đã chốt renderer; không còn UI rollout flag/query để quay lại implementation cũ. Build thiếu của màn React trả 503. Public Jinja vẫn có enhancement/fallback đọc được.
 - Clock code mới naive nghiệp vụ VN, ISO +07; JWT/TOTP giữ epoch, aware giữ instant. **FIX-03b cập nhật 08/11/2026:** sau phương án A ban đầu, chủ dự án yêu cầu gộp dữ liệu `Spa1` vào DB mới, giữ dữ liệu mới. Đã gộp; giờ cũ giữ nguyên, không backfill, còn chờ đối soát lịch sử.
-- Source schema head hiện tại `20261108_0030`: theo yêu cầu chủ dự án đã gỡ MFA và xóa bốn bảng bảo mật trên DB demo mới sau backup/restore thử; 65 bảng còn lại giữ nguyên nội dung/sequence. [Biên bản và rollback](staff-security-retirement-2026-11-08.md). Checkpoint 07/11 ở 0027 với 69 bảng/4 delta là bằng chứng lịch sử, không phải trạng thái DB mới hiện nay.
+- Source và DB demo head hiện tại `20261108_0031`: gỡ MFA ở 0030, sau đó đã duyệt/backup/restore thử và thêm ba cột JSON nullable cho giảm giá. 65 bảng nghiệp vụ/sequence giữ nguyên; web HTTPS 5000 / HTTP 5097 ready 200. [Biên bản áp dụng và backup](../service-discounts-rollout-2026-11-08.md), [gỡ MFA](staff-security-retirement-2026-11-08.md). Checkpoint 07/11 ở 0027 với 69 bảng/4 delta là bằng chứng lịch sử.
 - `0028_gift_request_key`: thêm một cột nullable và unique index theo hướng idempotency đã được chủ dự án duyệt; không backfill key giả hoặc đổi dòng quà cũ.
 - `0029_restore_appointment_indexes`: sửa hai index đã thuộc baseline nhưng thiếu ở một số DB import/stamp: `ix_lichhen_manv`, `ix_lichhen_ngaygio`. Kiểm tên/cột/unique trước DDL, chỉ tạo cái thiếu, giữ composite index và toàn bộ baseline index khi downgrade. Đây là gói repair để review trước áp dụng vận hành.
 - Model giữ FK/CASCADE/unique và composite index từ migration lịch sử. Không sửa migration cũ hoặc tự động drop constraint/index từ autogenerate.
@@ -37,12 +37,12 @@ Checkpoint gộp bên dưới hoàn thành ở 0029. Sau đó yêu cầu riêng 
 
 ## Điều kiện trước khi tác động môi trường đích
 
-Gộp dữ liệu DB mới đã được chủ dự án yêu cầu và đã thực hiện như trên. Các bước chuyển dịch vụ/production config/deploy dưới đây **chưa thực hiện**; `AGENTS.md` yêu cầu được duyệt, DB nguồn vẫn giữ nguyên.
+Gộp dữ liệu và chuyển bản demo local sang source/schema 0031 đã được chủ dự án duyệt và đã thực hiện; DB nguồn giữ nguyên. Production config, deploy cloud, worker/provider và pilot vận hành vẫn cần được duyệt riêng; không coi việc chạy demo local là nghiệm thu production.
 
 1. Hoàn thành đối soát ở trên; dữ liệu cũ đã được gộp nguyên giờ vào DB mới theo yêu cầu cập nhật. Chưa được coi lịch sử đã theo contract VN; không backfill đoán.
 2. Đọc schema/revision đích ở READ ONLY. Nếu khác baseline đã kiểm, đối chiếu riêng; không stamp đoán hoặc chạy autogenerate remove.
 3. Hai backup trước gộp đã thử restore trên đích cô lập và đối chiếu merge đạt. Nếu cần rollback dữ liệu, dùng backup đích trước gộp, sau khi được duyệt và đã giữ các giao dịch phát sinh sau backup; không restore vào DB nguồn. Bản backup sau gộp chưa được thử restore riêng.
-4. Sau khi gói schema/môi trường/thời điểm và DB demo mới được duyệt, chuyển code + toàn bộ build/manifest tương ứng cùng kết nối DB theo quy trình phát hành. Không upgrade DB cũ đang chạy; DB mới phải ở head hiện tại **0030** trước khi chuyển dịch vụ. Server cổng 5000 đang giữ env `Spa1` cũ; cần dừng và chạy lại từ terminal mới để nạp `.env` trỏ DB demo mới, không tự mở worker/provider.
+4. Bản demo local đã chuyển đúng source/build/schema **0031**, web HTTPS 5000 và HTTP 5097 đã khởi động lại trỏ `Spa1_demo_v2`. `.env`/chứng chỉ giữ nguyên; không tự mở lại worker/provider. Các lần phát hành tiếp cần đồng bộ code/build/schema theo môi trường được duyệt; không upgrade hoặc ghi đè `Spa1`.
 5. Smoke đa vai trò, gift retry chỉ một dòng, doanh thu theo ngày VN, thanh toán và công/lương; chỉ mở worker/provider sau đối soát. QR hiển thị hoặc dialog đóng không chứng minh đã thanh toán. Pilot thật/device/provider và đối soát nhiều kỳ thuộc kế hoạch vận hành riêng.
 
 ## Rollback
