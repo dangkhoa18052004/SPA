@@ -135,7 +135,7 @@ export function ReviewAdjustments() {
       <p>{item.request_kind === 'check-in' ? 'Chấm vào' : item.request_kind === 'check-out' ? 'Chấm ra' : 'Chỉnh công'} · {dateLabel(item.proposed_start)}</p>
       <AdjustmentTimes item={item} /><p>{item.reason}</p>
       <Button onClick={() => { setSelected(item); form.resetFields(); }}>Đối chiếu yêu cầu</Button></Card>)}</div><Pager data={r.data} setPage={setPage} />
-    <Drawer title="Xử lý yêu cầu chấm công" open={!!selected} onClose={() => setSelected(undefined)} width={440}>
+    <Drawer title="Xử lý yêu cầu chấm công" open={!!selected} onClose={() => setSelected(undefined)} width="min(440px, 100vw)">
       {selected && <><h2>{selected.staff_name}</h2><p>Ngày ca {dateLabel(selected.planned_start || selected.proposed_start)}</p><AdjustmentTimes item={selected} /><p>{selected.reason}</p><Form form={form} layout="vertical" initialValues={{ decision: 'approve' }} onFinish={async values => {
         setBusy(true);
         try { await post(`/api/admin/attendance-adjustments/${selected.id}/decide`, values);
