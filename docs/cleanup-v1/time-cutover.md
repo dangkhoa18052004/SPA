@@ -4,9 +4,9 @@
 
 **FIX-03a làm ngay:** code mới ghi, đọc, so sánh và hiển thị theo VN. JWT/TOTP giữ nguyên epoch; cột timezone-aware giữ nguyên thời điểm thực. Code và kiểm thử đã triển khai ở `e89cbab`, không thay DB đang chạy.
 
-**FIX-03b đã chọn phương án A:** chủ dự án xác nhận DB hiện tại là demo. Backup bằng pg_dump, tạo DB mới, upgrade 0029, nhập lại demo qua app và kiểm doanh thu theo ngày VN. Không viết migration backfill/cộng/trừ 7h. **Chờ chủ dự án thực hiện hoặc duyệt từng bước**, chưa thực thi/nghiệm thu; xem [checklist phát hành](release-and-rollback.md). Việc này không chặn INV/API/UI/CLEAN.
+**FIX-03b cập nhật 08/11:** sau phương án A ban đầu, chủ dự án yêu cầu gộp dữ liệu `Spa1` vào `Spa1_demo_v2` và giữ dữ liệu mới. Đã backup hai DB, gộp thử, gộp 2.512 dòng trên đích ở 0029; nội dung 70 bảng khớp dự kiến. Không sửa nguồn hoặc cộng/trừ giờ. **Giờ cũ giữ nguyên, chưa chứng minh đúng VN; chờ đối soát/chấp nhận cách giữ lịch sử**, xem [checklist phát hành](release-and-rollback.md). Việc này không chặn INV/API/UI/CLEAN.
 
-Contract dưới đây áp dụng cho dữ liệu mới do code mới tạo. Với phương án A, demo cũ được giữ trong DB cũ/backup, không chuyển timestamp sang DB mới. Chỉ chuyển dịch vụ sau khi DB mới và kết quả nhập/đối soát đã được chủ dự án duyệt; chưa dùng bản mới trên DB legacy để thử.
+Contract dưới đây áp dụng cho dữ liệu mới do code mới tạo. Theo yêu cầu import cập nhật, timestamp cũ đã được chép nguyên sang DB mới, không được tự coi đã chuẩn hóa VN. Chỉ chuyển dịch vụ sau khi DB mới và kết quả đối soát/cách giữ lịch sử được chủ dự án duyệt; DB nguồn và `.env` chưa đổi.
 
 ## Contract code mới
 
@@ -15,7 +15,7 @@ Contract dưới đây áp dụng cho dữ liệu mới do code mới tạo. V�
 - `unix_seconds()` / `vn_from_timestamp()` chuyển giữa representation VN và epoch chuẩn. JWT NumericDate và TOTP counter không cộng/trừ 7h.
 - Cột aware công/lương/GPS vẫn lưu cùng instant. Serializer trình bày VN; ranh giới ngày VN được chuyển thành aware UTC khi truy vấn các cột này. SQLite trả naive của cột aware được helper công/lương gắn UTC trước khi format, không nhầm sang naive VN nghiệp vụ.
 - Client dùng `Asia/Ho_Chi_Minh`, giữ offset đã có; không nối thêm `Z` hoặc `+07:00` vào ISO đã có offset.
-- Default SQL `now()` trong schema cũ không đổi bằng DDL. ORM gửi giá trị VN tường minh; demo mới của phương án A nhập qua app, không dùng SQL/import timestamp cũ.
+- Default SQL `now()` trong schema cũ không đổi bằng DDL. ORM gửi giá trị VN tường minh cho ghi mới. Import theo yêu cầu cập nhật giữ nguyên timestamp lịch sử; chưa xác minh ngữ nghĩa UTC/VN của chúng.
 
 ## Nhóm đã chuyển đồng bộ
 
