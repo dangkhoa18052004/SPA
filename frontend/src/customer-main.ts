@@ -1,8 +1,8 @@
 import './customer/tokens.css';
 import './customer/public.css';
-import { serviceCard, escapeHtml, price } from './customer/catalog';
+import { serviceCard, servicePrice, escapeHtml, price } from './customer/catalog';
 
-window.CustomerCatalog = { serviceCard, escapeHtml, price };
+window.CustomerCatalog = { serviceCard, servicePrice, escapeHtml, price };
 
 // A pasted SMS/email code fills the existing six-input OTP contract.
 const otpInputs = [...document.querySelectorAll<HTMLInputElement>('.otp-input')];

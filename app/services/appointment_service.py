@@ -59,6 +59,27 @@ class AppointmentConflictError(AppointmentServiceError):
         self.conflicts = conflicts or []
 
 
+class AppointmentPriceChangedError(AppointmentValidationError):
+    def __init__(self):
+        super().__init__('Giá dịch vụ vừa thay đổi. Vui lòng tải lại bảng giá rồi đặt lịch.')
+        self.status_code = 409
+        self.extra = {'code': 'service_price_changed'}
+
+
+def _confirm_prices(prices, expected):
+    if expected is None:
+        return
+    if not isinstance(expected, dict) or set(expected) != {str(m) for m in prices}:
+        raise AppointmentValidationError('Bảng giá xác nhận không hợp lệ')
+    from decimal import Decimal, InvalidOperation
+    try:
+        same = all(Decimal(str(expected[str(m)])) == Decimal(q['unit_price']) for m, q in prices.items())
+    except (InvalidOperation, ValueError, TypeError):
+        raise AppointmentValidationError('Bảng giá xác nhận không hợp lệ')
+    if not same:
+        raise AppointmentPriceChangedError()
+
+
 class NoStaffAvailableError(AppointmentConflictError):
     def __init__(self, message="Không có nhân viên rảnh vào khung giờ này. Vui lòng chọn giờ khác!"):
         super().__init__(message)
@@ -398,7 +419,7 @@ def find_available_staff(start_dt, madv_list):
 
 
 def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, source='web', package_usages=None,
-                       created_by_staff=None, prepay=False):
+                       created_by_staff=None, prepay=False, expected_prices=None):
     """
     Tạo lịch hẹn mới (Atomic transaction).
     Dùng chung cho Customer Booking API, Admin Booking API, và AI Assistant.
@@ -498,10 +519,15 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
         db.session.add(new_appointment)
         db.session.flush()
 
+        from . import service_pricing
+        pricing_context = service_pricing.context(customer_id)
+        prices = {s.madv: service_pricing.quote(s, pricing_context) for s in services}
+        _confirm_prices(prices, expected_prices)
         for madv in madv_ids:
             detail = ChiTietLichHen(
                 malh=new_appointment.malh,
-                madv=madv
+                madv=madv,
+                price_snapshot=prices[madv]
             )
             db.session.add(detail)
 
@@ -616,7 +642,7 @@ def split_notes(ghichu):
 
 
 def change_appointment_services(appointment_id, madv_list, user_id=None, role='customer', package_usages=None,
-                                actor_name=None):
+                                actor_name=None, expected_prices=None):
     """
     Đổi danh sách dịch vụ của một lịch hẹn chưa kết thúc.
     - Khách: chỉ lịch của mình, trạng thái chờ xác nhận/đã xác nhận, trước giờ hẹn.
@@ -649,6 +675,11 @@ def change_appointment_services(appointment_id, madv_list, user_id=None, role='c
     if len(services) != len(new_ids):
         raise AppointmentValidationError("Một số dịch vụ không tồn tại trong hệ thống")
     old_ids = [d.madv for d in apt.chitiet]
+    from . import service_pricing
+    pricing_context = service_pricing.context(apt.makh)
+    previous_quotes = {d.madv: service_pricing.booked_quote(d) for d in apt.chitiet}
+    quotes = {s.madv: previous_quotes.get(s.madv) or service_pricing.quote(s, pricing_context) for s in services}
+    _confirm_prices(quotes, expected_prices)
     for service in services:
         if service.active is False and service.madv not in old_ids:
             raise AppointmentValidationError(f"Dịch vụ '{service.tendv}' hiện đang tạm ngừng cung cấp")
@@ -685,7 +716,8 @@ def change_appointment_services(appointment_id, madv_list, user_id=None, role='c
                 db.session.delete(detail)
         for madv in new_ids:
             if madv not in old_ids:
-                db.session.add(ChiTietLichHen(malh=apt.malh, madv=madv))
+                db.session.add(ChiTietLichHen(malh=apt.malh, madv=madv,
+                    price_snapshot=quotes[madv]))
         db.session.flush()
         db.session.expire(apt, ['chitiet'])
         if package_usages:

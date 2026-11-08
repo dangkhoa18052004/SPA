@@ -187,7 +187,7 @@ export default function BookingPage() {
       sessionStorage.setItem(pendingKey, JSON.stringify(marker));
       sent = true;
       const response = await customerPost<{ appointment: Booking }>('/api/appointments/create', { madv_list: selected, package_usages: usages, ngaygio: marker.start,
-        manv: staff, ghichu: note.trim(), payment_option: amount > 0 ? payment : 'at_spa' });
+        expected_prices: Object.fromEntries(picked.map(s => [String(s.madv), String(s.gia)])), manv: staff, ghichu: note.trim(), payment_option: amount > 0 ? payment : 'at_spa' });
       sessionStorage.removeItem(pendingKey); setPending(null); setResult(response.appointment);
       if (response.appointment.invoice_id) {
         try { await window.LoyaltyPayment.openCustomerInvoice(response.appointment.invoice_id); }
@@ -197,6 +197,9 @@ export default function BookingPage() {
       const uncertain = sent && (!(e instanceof CustomerApiError) || e.status === 0 || e.status >= 500);
       if (uncertain) { setPending(readPending()); setError('Chưa nhận được kết quả đặt lịch. Kiểm tra lịch đã đặt trước khi gửi lại để tránh đặt trùng.'); }
       else { sessionStorage.removeItem(pendingKey); setError((e as Error).message); if (sent) { setStep(2); setTime(''); } }
+      if (e instanceof CustomerApiError && e.code === 'service_price_changed') {
+        try { const fresh = await customerApi<{services: Service[]}>('/api/services'); setCatalogue(previous => previous ? {...previous, services: fresh.services} : previous); setStep(1); } catch { /* The displayed error still asks for a reload. */ }
+      }
     } finally { setBusy(false); submitLock.current = false; }
   }
   if (loading) return <LoadingState>Đang tải dịch vụ và liệu trình…</LoadingState>;
@@ -228,7 +231,7 @@ export default function BookingPage() {
       <div className="grid scroll-mt-5 gap-4 outline-none sm:grid-cols-2" id="booking-service-list" ref={serviceList} tabIndex={-1} role="group" aria-label="Danh sách dịch vụ">{visibleServices.map(s => <article key={s.madv} className={cn('booking-service-card overflow-hidden rounded-xl border', selected.includes(s.madv) ? 'border-primary bg-secondary/50' : 'border-border')}>
         <button type="button" data-service-id={s.madv} className="block w-full text-left" aria-pressed={selected.includes(s.madv)} onClick={() => toggleService(s.madv)}>
           <img className="booking-service-image" src={s.anhdichvu ? (s.anhdichvu.startsWith('data:image/') ? s.anhdichvu : `data:image/jpeg;base64,${s.anhdichvu}`) : servicePlaceholder} alt="" loading="lazy" onError={e => { if (!e.currentTarget.src.endsWith(servicePlaceholder)) e.currentTarget.src = servicePlaceholder; }} />
-          <span className="block p-4 pb-0"><span className="mb-2 flex items-start justify-between gap-3"><strong>{s.tendv}</strong><span aria-hidden="true" className="booking-service-check">{selected.includes(s.madv) ? '✓' : '+'}</span></span><span className="block text-sm text-muted-foreground">{s.thoiluong || 60} phút</span><span className="mt-2 block font-semibold text-primary">{money(s.gia)}</span><span className="mt-3 block text-sm font-medium text-primary">{selected.includes(s.madv) ? 'Đã chọn · Bấm để bỏ chọn' : 'Chọn dịch vụ'}</span></span>
+          <span className="block p-4 pb-0"><span className="mb-2 flex items-start justify-between gap-3"><strong>{s.tendv}</strong><span aria-hidden="true" className="booking-service-check">{selected.includes(s.madv) ? '✓' : '+'}</span></span><span className="block text-sm text-muted-foreground">{s.thoiluong || 60} phút</span><span className="mt-2 block font-semibold text-primary">{s.regular_price && Number(s.discount_percent) > 0 && <del className="mr-2 text-sm font-normal text-muted-foreground">{money(s.regular_price)}</del>}{money(s.gia)}{s.discount_label && <small className="block text-sm font-normal">{s.discount_label}</small>}</span><span className="mt-3 block text-sm font-medium text-primary">{selected.includes(s.madv) ? 'Đã chọn · Bấm để bỏ chọn' : 'Chọn dịch vụ'}</span></span>
         </button>
         <a className="mx-4 mb-2 inline-flex min-h-11 items-center text-sm text-primary underline" href={`/services/${s.madv}`} target="_blank" rel="noopener">Chi tiết dịch vụ</a>
       </article>)}</div>{!filtered.length && <p className="py-8 text-center text-muted-foreground">Chưa có dịch vụ phù hợp.</p>}

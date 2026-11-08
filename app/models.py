@@ -70,6 +70,7 @@ class DichVu(db.Model):
     madv = db.Column(db.Integer, primary_key=True)
     tendv = db.Column(db.String(100), nullable=False)
     gia = db.Column(db.Numeric(12, 2), nullable=False)
+    discount_rules = db.Column(db.JSON, nullable=True)
     thoiluong = db.Column(db.Integer) # Thời lượng tính bằng phút
     donvitinh = db.Column(db.String(50))
     anhdichvu = db.Column(db.LargeBinary) # Sử dụng LargeBinary cho kiểu bytea
@@ -181,6 +182,7 @@ class ChiTietLichHen(db.Model):
     __tablename__ = 'chitietlichhen'
     malh = db.Column(db.Integer, db.ForeignKey('lichhen.malh'), primary_key=True)
     madv = db.Column(db.Integer, db.ForeignKey('dichvu.madv'), primary_key=True)
+    price_snapshot = db.Column(db.JSON, nullable=True)
 
     dichvu = db.relationship('DichVu', lazy=True)
 
@@ -211,6 +213,7 @@ class ChiTietHoaDon(db.Model):
     soluong = db.Column(db.Integer, default=1)
     dongia = db.Column(db.Numeric(12, 2), nullable=False)
     thanhtien = db.Column(db.Numeric(12, 2), nullable=False)
+    price_snapshot = db.Column(db.JSON, nullable=True)
 
     hoadon = db.relationship('HoaDon', backref='chitiet', lazy=True)
     dichvu = db.relationship('DichVu', backref='chitiet_hoadon', lazy=True)

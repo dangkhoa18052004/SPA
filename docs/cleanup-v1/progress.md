@@ -1,5 +1,7 @@
 # Tiến độ ổn định và dọn dẹp v1
 
+**Tính năng mới chuẩn bị áp dụng — 08/11/2026:** giảm giá dịch vụ theo thời hạn và đúng hạng thành viên đã triển khai/kiểm thử trên nhánh riêng `feat/service-discounts`. Giữ giá lúc đặt lịch; voucher/điểm dùng trên số tiền sau giảm. Migration 0031 thêm ba cột JSON nullable, **chưa áp dụng DB demo** và chưa đưa source vào app gốc. Xem [biên bản và bước cần duyệt](../service-discounts.md), [kế hoạch](../../plans/2026-11-08-giam-gia-dich-vu.md). Các dòng bên dưới mô tả checkpoint bản demo gốc ở 0030.
+
 Kế hoạch: [2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md). Nhánh `cleanup-v1`. Cập nhật ngày **08/11/2026**. Các checkpoint cũ, bao gồm trạng thái đã bị thay thế, được giữ ở [progress-history-2026-11-07.md](progress-history-2026-11-07.md).
 
 **Yêu cầu bổ sung đã hoàn thành 08/11:** gỡ Bảo mật tài khoản/MFA khỏi UI, API, config và source; backup/restore thử rồi áp dụng migration `20261108_0030` xóa đúng 4 bảng bảo mật trên `Spa1_demo_v2`. 65 bảng nghiệp vụ còn lại và sequence giữ nguyên; DB cũ không sửa. Source hiện có **267 API, 50 route ngoài API, 65 model tables**. Kiểm thử backend/frontend/browser đạt; xem [biên bản gỡ tính năng](staff-security-retirement-2026-11-08.md). App với DB mới ready 200; server 5000 vẫn giữ env kết nối `Spa1`, cần khởi động lại từ terminal mới. Không tự mở worker/provider.

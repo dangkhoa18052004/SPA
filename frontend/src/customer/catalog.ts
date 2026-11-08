@@ -1,6 +1,7 @@
-export type PublicService = { madv: number; tendv: string; mota?: string; gia: number | string | null; thoiluong?: number; anhdichvu?: string; category_name?: string | null };
+export type PublicService = { madv: number; tendv: string; mota?: string; gia: number | string | null; thoiluong?: number; anhdichvu?: string; category_name?: string | null;
+  regular_price?: number | string; discount_percent?: number | string; discount_ends_at?: string; discount_label?: string };
 export const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-export function price(value: PublicService['gia']) {
+export function price(value: PublicService['gia'] | undefined) {
   return value === null || value === undefined || value === '' || !Number.isFinite(Number(value))
     ? 'Liên hệ' : new Intl.NumberFormat('vi-VN', {style:'currency',currency:'VND'}).format(Number(value));
 }
@@ -12,11 +13,16 @@ export function serviceCard(service: PublicService, category = service.category_
     <div class="service-content">${category ? `<span class="service-category">${escapeHtml(category)}</span>` : ''}
     <h3 class="service-name"><a href="/services/${id}">${name}</a></h3>
     <p class="service-description">${escapeHtml(service.mota || '')}</p>
-    <div class="service-meta"><span class="service-price">${price(service.gia)}</span>${service.thoiluong ? `<span class="service-duration">${Number(service.thoiluong)} phút</span>` : ''}</div>
+    <div class="service-meta"><span class="service-price">${servicePrice(service)}</span>${service.thoiluong ? `<span class="service-duration">${Number(service.thoiluong)} phút</span>` : ''}</div>
     <div class="service-actions"><a class="btn btn-primary" href="/appointments/create?service=${id}" aria-label="Đặt lịch ${name}">Đặt lịch</a><a class="btn btn-outline" href="/services/${id}" aria-label="Chi tiết ${name}">Chi tiết</a></div>
     </div></article>`;
 }
 
+export function servicePrice(service: PublicService) {
+  const discounted = Number(service.discount_percent) > 0 && service.regular_price != null;
+  return `${discounted ? `<del class="service-original-price">${price(service.regular_price)}</del> ` : ''}<strong>${price(service.gia)}</strong>${discounted ? `<small class="service-discount-label">${escapeHtml(service.discount_label || 'Giảm giá')} · -${escapeHtml(service.discount_percent)}%</small>` : ''}`;
+}
+
 declare global {
-  interface Window { CustomerCatalog?: { serviceCard: typeof serviceCard; escapeHtml: typeof escapeHtml; price: typeof price } }
+  interface Window { CustomerCatalog?: { serviceCard: typeof serviceCard; servicePrice: typeof servicePrice; escapeHtml: typeof escapeHtml; price: typeof price } }
 }

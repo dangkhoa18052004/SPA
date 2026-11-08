@@ -58,7 +58,8 @@ def create_invoice_from_appointment(appointment_id):
         billable = [d for d in appointment.chitiet if d.dichvu and d.madv not in covered]
         if not billable:
             return jsonify({'msg':'Lịch hẹn đã được thanh toán bằng liệu trình; không cần hóa đơn mới'}), 400
-        total_price = sum(detail.dichvu.gia for detail in billable)
+        from ..services.service_pricing import booked_price, booked_quote
+        total_price = sum(booked_price(detail) for detail in billable)
         # pyrefly: ignore [unexpected-keyword]
         new_invoice = HoaDon(makh=appointment.makh, manv=staff.manv, tongtien=total_price, trangthai='Chưa thanh toán', malh=appointment_id)
         db.session.add(new_invoice)
@@ -66,7 +67,8 @@ def create_invoice_from_appointment(appointment_id):
         for detail in billable:
             if detail.dichvu:
                 # pyrefly: ignore [unexpected-keyword]
-                new_invoice_detail = ChiTietHoaDon(mahd=new_invoice.mahd, madv=detail.madv, soluong=1, dongia=detail.dichvu.gia, thanhtien=detail.dichvu.gia)
+                new_invoice_detail = ChiTietHoaDon(mahd=new_invoice.mahd, madv=detail.madv, soluong=1,
+                    dongia=booked_price(detail), thanhtien=booked_price(detail), price_snapshot=booked_quote(detail))
                 db.session.add(new_invoice_detail)
         db.session.commit()
         return jsonify({"msg": "Tạo hóa đơn thành công!", "invoice_id": new_invoice.mahd}), 201

@@ -5,7 +5,7 @@ declare global {
     CustomerRecommendations?: { track: (action: string, target: { madv: number }) => Promise<void> };
   }
 }
-export class CustomerApiError extends Error { constructor(message: string, public status: number) { super(message); } }
+export class CustomerApiError extends Error { constructor(message: string, public status: number, public code = '') { super(message); } }
 export async function customerApi<T>(path: string, options: RequestInit = {}): Promise<T> {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -25,7 +25,7 @@ export async function customerApi<T>(path: string, options: RequestInit = {}): P
       const authFailure = window.CustomerAuth.isAuthFailure
         ? await window.CustomerAuth.isAuthFailure(response, data) : response.status === 401;
       if (authFailure) window.CustomerAuth.redirectToLogin('Vui lòng đăng nhập lại để tiếp tục.');
-      throw new CustomerApiError(data.message || data.msg || 'Không thể thực hiện yêu cầu.', response.status);
+      throw new CustomerApiError(data.message || data.msg || 'Không thể thực hiện yêu cầu.', response.status, data.code || '');
     }
     return data as T;
   } catch (e) {

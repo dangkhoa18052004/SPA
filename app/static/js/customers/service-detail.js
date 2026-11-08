@@ -12,7 +12,7 @@ async function loadServiceDetail() {
     try {
         showDetailSkeleton();
         
-        const response = await fetch(`/api/services/${serviceId}`);
+        const response = await (window.CustomerAuth ? window.CustomerAuth.fetch : fetch)(`/api/services/${serviceId}`, {credentials:'same-origin'});
         const data = await response.json();
         
         if (data.success) {
@@ -62,7 +62,7 @@ function displayServiceDetail(service) {
             <div class="service-info-section">
                 <span class="service-category-badge">${categoryLabel}</span>
                 <h1 class="service-detail-name">${esc(service.tendv)}</h1>
-                <div class="service-detail-price">${formatPrice(service.gia)}</div>
+                <div class="service-detail-price">${window.CustomerCatalog?.servicePrice ? window.CustomerCatalog.servicePrice(service) : `${service.regular_price ? `<del class="service-original-price">${formatPrice(service.regular_price)}</del> ` : ''}${formatPrice(service.gia)}`}</div>
                 
                 <div class="service-meta-info">
                     ${service.thoiluong ? `

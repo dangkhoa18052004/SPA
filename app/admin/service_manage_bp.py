@@ -5,8 +5,41 @@ from ..decorators import roles_required
 import base64
 from ..services.upload_service import read_validated_image, InvalidUploadError
 from ..services import commission_service
+from ..services.service_pricing import validate_rules
 
 service_manage_bp = Blueprint("service_manage", __name__)
+
+
+@service_manage_bp.get('/service-prices')
+@roles_required('admin', 'manager', 'letan', 'staff')
+def customer_prices():
+    from ..models import KhachHang
+    from ..services import service_pricing
+    from ..services.recommendation_service import serialize_service
+    try:
+        customer_id = int(request.args.get('makh', ''))
+        if not 0 < customer_id <= 2147483647:
+            raise ValueError()
+    except ValueError:
+        return jsonify(msg='Chọn khách hàng để tính giá'), 400
+    if g.current_user.role == 'staff':
+        from ..models import LichHen
+        appointment_id = request.args.get('malh', type=int)
+        appointment = db.session.get(LichHen, appointment_id) if appointment_id else None
+        if not appointment or appointment.manv != g.current_user.manv or appointment.makh != customer_id:
+            return jsonify(msg='Không có quyền xem giá cho khách hàng này'), 403
+    customer = db.session.get(KhachHang, customer_id)
+    if not customer or customer.trangthai != 'active':
+        return jsonify(msg='Khách hàng không tồn tại hoặc đã ngừng hoạt động'), 404
+    ctx = service_pricing.context(customer_id)
+    rows = [serialize_service(s, ctx) for s in DichVu.query.filter_by(active=True).all()]
+    if g.current_user.role == 'staff':
+        for row in rows:
+            row.pop('discount_label', None)  # The quote need not disclose the customer's rank.
+    response = jsonify(services=rows)
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['Vary'] = 'Authorization, Cookie'
+    return response
 
 
 @service_manage_bp.route('/service-categories', methods=['GET'])
@@ -44,6 +77,7 @@ def get_services_admin():
             "category_id": s.category_id,
             "anhdichvu": base64.b64encode(s.anhdichvu).decode('utf-8') if s.anhdichvu else None,
             **({
+                "discount_rules": s.discount_rules or [],
                 "commission_percent": str(s.commission_percent) if s.commission_percent is not None else None,
                 "commission_fixed": str(s.commission_fixed) if s.commission_fixed is not None else None,
             } if can_see_commission else {}),
@@ -85,7 +119,8 @@ def create_service():
             post_care_instructions=post_care_instructions or None,
             commission_percent=commission_percent,
             commission_fixed=commission_fixed,
-            active=True
+            active=True,
+            discount_rules=validate_rules(request.form.get('discount_rules', '[]'))
         )
 
         # Xử lý ảnh nếu có
@@ -115,6 +150,8 @@ def update_service(madv):
         return jsonify({"msg": "Không tìm thấy dịch vụ"}), 404
 
     try:
+        if 'discount_rules' in request.form:
+            service.discount_rules = validate_rules(request.form['discount_rules'])
         # Sử dụng request.form
         if 'category_id' in request.form:
             service.category_id = category_value(request.form['category_id'])

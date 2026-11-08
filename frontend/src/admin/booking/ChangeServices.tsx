@@ -15,6 +15,8 @@ export function ChangeServices({ malh, canUseTreatments, services, onClose, onSa
   const { message } = App.useApp();
   const [detail, setDetail] = useState<AppointmentDetail>();
   const [treatments, setTreatments] = useState<Treatment[]>([]);
+  const [priced, setPriced] = useState<AdminService[]>([]);
+  const [pricingReady, setPricingReady] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<number[]>([]);
   const [packages, setPackages] = useState<Map<number, string>>(new Map());
@@ -24,12 +26,16 @@ export function ChangeServices({ malh, canUseTreatments, services, onClose, onSa
   useEffect(() => {
     let active = true;
     setDetail(undefined); setError(''); setSaveError(''); setSearch(''); setPackages(new Map()); setTreatments([]);
+    setPriced([]); setPricingReady(false);
     if (malh === null) return;
     (async () => {
       try {
         const data = (await api<{ appointment: AppointmentDetail }>(`/api/admin/appointments/${malh}`)).appointment;
         if (!active) return;
         setDetail(data); setSelected(data.services.map(s => s.madv));
+        const prices = await api<{services: AdminService[]}>(`/api/admin/service-prices?makh=${data.khachhang?.makh}&malh=${malh}`);
+        if (!active) return;
+        setPriced(prices.services); setPricingReady(true);
         if (canUseTreatments && data.khachhang) {
           const t = await api<{ treatments: Treatment[] }>(`/api/admin/appointments/customers/${data.khachhang.makh}/treatments`).catch(() => ({ treatments: [] }));
           if (active) setTreatments(t.treatments);
@@ -40,7 +46,11 @@ export function ChangeServices({ malh, canUseTreatments, services, onClose, onSa
   }, [malh, canUseTreatments]);
 
   const current = useMemo(() => new Map((detail?.services || []).map(s => [s.madv, s])), [detail]);
-  const catalogue = useMemo(() => services.filter(s => s.active !== false || current.has(s.madv)), [services, current]);
+  const catalogue = useMemo(() => {
+    const prices = new Map(priced.map(s => [s.madv, s]));
+    return services.filter(s => s.active !== false || current.has(s.madv)).map(s => ({...s, ...prices.get(s.madv),
+      gia: current.get(s.madv)?.gia ?? prices.get(s.madv)?.gia ?? s.gia}));
+  }, [services, current, priced]);
   const day = detail?.ngaygio.slice(0, 10) || '';
   const coveredBefore = new Set([...current.values()].filter(s => s.coverage).map(s => s.madv));
   const coveredAfter = new Set([...selected.filter(id => coveredBefore.has(id)), ...[...packages.keys()].filter(id => selected.includes(id))]);
@@ -58,14 +68,14 @@ export function ChangeServices({ malh, canUseTreatments, services, onClose, onSa
     setPackages(map => { if (!map.has(id)) return map; const next = new Map(map); next.delete(id); return next; });
   }
   async function save() {
-    if (!malh || busy || !selected.length) return;
+    if (!malh || busy || !pricingReady || !selected.length) return;
     setBusy(true); setSaveError('');
     const usages = [...packages].filter(([id]) => selected.includes(id)).map(([madv, value]) => {
       const [mathe, item] = value.split(':').map(Number);
       return { mathe, the_item_id: item, madv, quantity: 1 };
     });
     try {
-      const result = await put<{ msg: string; end_time: string }>(`/api/admin/appointments/${malh}/services`, { madv_list: selected, package_usages: usages });
+      const result = await put<{ msg: string; end_time: string }>(`/api/admin/appointments/${malh}/services`, { madv_list: selected, package_usages: usages, expected_prices: Object.fromEntries(catalogue.filter(s => selected.includes(s.madv)).map(s => [String(s.madv),String(s.gia)])) });
       message.success(`${result.msg}. Dự kiến kết thúc ${result.end_time}.`);
       onSaved(); onClose();
     } catch (e) {
@@ -87,7 +97,7 @@ export function ChangeServices({ malh, canUseTreatments, services, onClose, onSa
       </div>
       {saveError && <Alert type="error" showIcon message={saveError} style={{ textAlign: 'left', marginBottom: 12 }} />}
       {!selected.length && <Alert type="warning" showIcon message="Cần giữ ít nhất một dịch vụ." style={{ textAlign: 'left', marginBottom: 12 }} />}
-      <Space><Button onClick={onClose} disabled={busy}>Quay lại</Button><Button type="primary" onClick={save} loading={busy} disabled={!selected.length || !changed}>Lưu thay đổi</Button></Space>
+      <Space><Button onClick={onClose} disabled={busy}>Quay lại</Button><Button type="primary" onClick={save} loading={busy} disabled={!pricingReady || !selected.length || !changed}>Lưu thay đổi</Button></Space>
     </div>}>
     {error ? <Alert type="error" showIcon message={error} /> : !detail ? <Skeleton active /> : <>
       <p className="muted">{detail.khachhang?.hoten || 'Khách'} · {dateTime(detail.ngaygio)} · Nhân viên {detail.nhanvien?.hoten || 'chưa gán'}</p>

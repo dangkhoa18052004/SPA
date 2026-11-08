@@ -19,6 +19,7 @@ def main():
     parser.add_argument('--port', type=int, default=5088)
     parser.add_argument('--all-ui', action='store_true', help='Enable all UI modules in the disposable review fixture.')
     parser.add_argument('--payments',action='store_true',help='Only offline test account/SQLite transactions; browser intercepts QR image.')
+    parser.add_argument('--discounts', action='store_true', help='Seed isolated Gold/Silver service-discount browser fixtures.')
     args = parser.parse_args()
     fixture = conftest.app.__wrapped__()
     app = next(fixture)
@@ -110,6 +111,18 @@ def main():
             loyalty_service.redeem_reward(customer_id, reward.id, 'qa-'+kind)
             if args.payments and kind=='voucher_percent':
                 loyalty_service.redeem_reward(customer_id,reward.id,'qa-voucher-desktop')
+        discount_fixture = None
+        if args.discounts:
+            from werkzeug.security import generate_password_hash
+            config = loyalty_service.get_config(); config.tier_count_adjustments = False; db.session.add(config)
+            demo = DichVu(tendv='Dịch vụ A ưu đãi', gia=200000, thoiluong=45, active=True)
+            silver = KhachHang(hoten='Khách hạng Bạc',taikhoan='qa-silver',matkhau=generate_password_hash('password'),trangthai='active')
+            db.session.add_all([demo,silver]); db.session.flush()
+            for cid,points in [(customer_id,500),(silver.makh,250)]:
+                wallet = loyalty_service.get_wallet(cid)
+                loyalty_service.post(wallet,points,'earn','service_invoice',99999,f'qa-discount-tier-{cid}','Isolated fixture qualifying points')
+            app.config['TEST_SILVER_ID'] = silver.makh
+            discount_fixture = dict(service_id=demo.madv, day=day.isoformat(), gold_customer=customer_id, silver_customer=silver.makh)
         db.session.commit()
 
     @app.route('/__qa/login/<role>')
@@ -117,8 +130,8 @@ def main():
         session.clear()
         if role == 'guest':
             return jsonify(success=True)
-        kind = 'customer' if role == 'customer' else 'staff'
-        key = 'TEST_CUSTOMER_ID' if kind=='customer' else f'TEST_{role.upper()}_ID'
+        kind = 'customer' if role in ('customer', 'silver') else 'staff'
+        key = 'TEST_SILVER_ID' if role == 'silver' else 'TEST_CUSTOMER_ID' if kind=='customer' else f'TEST_{role.upper()}_ID'
         uid = app.config[key]
         session.update(user_id=uid,user_type=kind)
         if kind=='staff':
@@ -145,7 +158,7 @@ def main():
 
     @app.route('/__qa/ping')
     def ping():
-        return jsonify(success=True, environment='isolated-sqlite', services=25, packages=25)
+        return jsonify(success=True, environment='isolated-sqlite', services=25, packages=25, discounts=discount_fixture)
 
     @app.route('/__qa/pages')
     def pages():

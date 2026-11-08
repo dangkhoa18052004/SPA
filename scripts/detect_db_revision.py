@@ -52,6 +52,9 @@ MARKERS = [
     ("20261104_0027", "table", "rfid_enrollment", None),
     ("20261107_0028", "column", "thelieutrinhitem", "gift_request_key"),
     ("20261107_0028", "index", "thelieutrinhitem", "uq_thelieutrinhitem_gift_request_key"),
+    ("20261108_0031", "column", "dichvu", "discount_rules"),
+    ("20261108_0031", "column", "chitietlichhen", "price_snapshot"),
+    ("20261108_0031", "column", "chitiethoadon", "price_snapshot"),
 ]
 
 
@@ -85,17 +88,23 @@ def detect(engine):
         return column in columns[table]
 
     retired = {'staff_mfa', 'staff_recovery_code', 'staff_step_up', 'staff_security_audit'}
+    pricing_markers = [m for m in MARKERS if m[0] == '20261108_0031']
+    pricing_signs = [has(k, t, c) for _, k, t, c in pricing_markers]
+    if any(pricing_signs) and retired.intersection(tables):
+        return 'unknown', None
     later = [m for m in MARKERS if m[0] > '20261015_0023']
     if not retired.intersection(tables) and any(has(k, t, c) for _, k, t, c in later):
         # A schema after 0023 with all factors removed is only recognizable as
         # 0030 if every remaining marker and the 0029 baseline repair are present.
-        remaining = [m for m in MARKERS if m[0] != '20261015_0023']
+        remaining = [m for m in MARKERS if m[0] not in ('20261015_0023', '20261108_0031')]
         repaired = {i['name']: i for i in insp.get_indexes('lichhen')}
         correct_indexes = all(name in repaired and repaired[name]['column_names'] == cols
                               and not repaired[name]['unique'] for name, cols in
                               {'ix_lichhen_manv': ['manv'], 'ix_lichhen_ngaygio': ['ngaygio']}.items())
         if all(has(k, t, c) for _, k, t, c in remaining) and correct_indexes:
-            return 'legacy', '20261108_0030'
+            if any(pricing_signs) and not all(pricing_signs):
+                return 'unknown', None
+            return 'legacy', '20261108_0031' if all(pricing_signs) else '20261108_0030'
         return 'unknown', None
 
     revision = BASELINE

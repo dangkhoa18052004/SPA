@@ -1,3 +1,4 @@
+from ..services.service_pricing import booked_price, booked_quote
 from ..time_utils import vn_iso
 import os
 from datetime import datetime, timedelta
@@ -90,6 +91,7 @@ def create_appointment():
             source="web",
             package_usages=data.get('package_usages', []),
             prepay=payment_option == "prepay",
+            expected_prices=data.get('expected_prices'),
         )
         return jsonify(result), 201
 
@@ -108,7 +110,7 @@ def create_appointment():
         }), 409
 
     except AppointmentValidationError as e:
-        return jsonify({"success": False, "message": e.message}), 400
+        return jsonify({"success": False, "message": e.message, **e.extra}), e.status_code
 
     except AppointmentServiceError as e:
         return jsonify({"success": False, "message": e.message}), e.status_code
@@ -173,7 +175,7 @@ def get_my_appointments():
                 "malh": apt.malh,
                 "ngaygio": vn_iso(apt.ngaygio),
                 "dichvu": ", ".join(services) if services else "Không có dịch vụ",
-                "services": [dict(madv=d.madv, tendv=d.dichvu.tendv, gia=str(d.dichvu.gia),
+                "services": [dict(madv=d.madv, tendv=d.dichvu.tendv, gia=str(booked_price(d)),
                                   thoiluong=d.dichvu.thoiluong, package=d.madv in covered)
                              for d in apt.chitiet if d.dichvu],
                 "can_cancel": editable,
@@ -242,7 +244,7 @@ def change_my_appointment_services(malh):
     try:
         result = appointment_service.change_appointment_services(
             malh, data.get("madv_list"), user_id=user_id, role="customer",
-            package_usages=data.get("package_usages"))
+            package_usages=data.get("package_usages"), expected_prices=data.get('expected_prices'))
         return jsonify(result), 200
     except AppointmentConflictError as e:
         return jsonify({"success": False, "message": e.message}), 409
