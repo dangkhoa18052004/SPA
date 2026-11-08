@@ -2,7 +2,7 @@
 
 Kế hoạch: [2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md). Nhánh `cleanup-v1`. Cập nhật ngày **08/11/2026**. Các checkpoint cũ, bao gồm trạng thái đã bị thay thế, được giữ ở [progress-history-2026-11-07.md](progress-history-2026-11-07.md).
 
-**Quyết định mới 08/11/2026:** chủ dự án xác nhận DB hiện tại là demo, chọn **FIX-03b phương án A: backup bằng pg_dump → tạo DB mới → upgrade 0029 → nhập lại demo qua app → kiểm doanh thu theo ngày VN**. [Checklist](release-and-rollback.md#fix-03b--checklist-phương-án-a-chốt-ngày-08112026): **bước 1–2 đã xong theo xác nhận của chủ dự án; bước 3 đã báo chạy xong, chờ output xác nhận revision 0029**. Backup `Spa1-20261108-144818.dump` đã được agent kiểm archive local đọc được, đúng DB `Spa1` (chưa thử restore); chủ dự án báo đã tạo `Spa1_demo_v2` tại `localhost:5432` và chạy lệnh migration. Agent chưa kết nối kiểm tra DB mới. Bước 4–5 chờ chủ dự án tự làm/duyệt từng bước; agent chưa tạo DB, migrate hay đổi kết nối. Không viết migration backfill; không còn chờ chọn A/B hoặc tìm nguồn giờ của demo cũ.
+**Quyết định mới nhất 08/11/2026:** chủ dự án yêu cầu import `Spa1` sang `Spa1_demo_v2`, chọn **giữ dữ liệu DB mới và gộp dữ liệu cũ**, thay cho bước bỏ dữ liệu cũ/nhập lại demo qua app của phương án A ban đầu. Đã backup cả hai DB, restore vào bản tạm, thử gộp rồi thêm **2.512 dòng** vào DB mới trong một transaction. Đối chiếu nội dung cả **70 bảng** đạt; revision đích `20261107_0029`, `/health/ready` 200. Giữ admin/mật khẩu mới; admin cũ ID 3 được gộp vào admin mới ID 1, chức vụ cũ ID 1 đổi thành 4 cùng toàn bộ FK. Không ghi vào `Spa1`, không sửa `.env`, không backfill/cộng/trừ giờ. **Giờ dữ liệu cũ được giữ nguyên, chưa chứng minh đúng ngày VN**; FIX-03b còn chờ đối soát/chốt cách giữ lịch sử. [Checklist và bằng chứng](release-and-rollback.md#fix-03b--checklist-phương-án-a-chốt-ngày-08112026).
 
 **Đã hoàn thành phần code/dọn dẹp và QA local sau khi nghỉ hưu renderer admin/khách.** Full backend **1.125 đạt, 0 fail/skip**; frontend/Node/build và tất cả suite browser canonical đạt. Các thay đổi cũ đã được commit theo nhóm trước khi làm tiếp. Chỉ commit local; **chưa push, chưa merge main, chưa deploy**, không đổi cấu hình production và không sửa DB đang chạy. Các mục chờ được ghi riêng cuối file, không đánh dấu toàn kế hoạch/hosted release đã nghiệm thu.
 
@@ -18,7 +18,7 @@ Kế hoạch: [2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2026-11
 | FIX-01 | Đã kiểm local | Logger state/fixture AbortController/skin flag; các fail baseline đã xử lý |
 | FIX-02 | Đã kiểm local | Khách vẫn tra cứu được khi schema RFID chưa có; không làm hỏng transaction |
 | FIX-03a | Đã triển khai và kiểm local | Writer/reader/comparator/serializer mới dùng VN theo [time-cutover.md](time-cutover.md); JWT/TOTP giữ epoch, aware giữ instant |
-| FIX-03b | **Đã báo chạy migration — chờ log revision và nhập demo** | Archive local đã kiểm đọc được và đúng nguồn Spa1; chưa thử restore. Chủ dự án xác nhận đã tạo Spa1_demo_v2 và chạy xong lệnh migration; chưa cung cấp output db current xác nhận 0029, agent chưa kiểm DB mới. Bước 4–5 chưa thực hiện; không backfill, không tự sửa DB thật |
+| FIX-03b | **Đã gộp dữ liệu theo yêu cầu mới — chờ đối soát lịch sử** | Giữ dữ liệu mới, thêm 2.512 dòng; 70 bảng khớp bản gộp thử, DB mới ở 0029, health ready 200. Giữ nguyên giờ cũ; chưa nghiệm thu doanh thu/ngày VN. DB cũ và .env giữ nguyên |
 | FIX-04 | Đã kiểm local | KTV xem dịch vụ/gói của khách có lịch với mình, không contact/tặng/thu tiền; lễ tân/quản lý/admin tặng |
 | FIX-05 | Đã kiểm local; DDL vận hành chưa áp dụng | Gift key: mới 201, replay 200, conflict 409; retry giữ key/payload và chỉ một quà; concurrency PostgreSQL |
 | FIX-06 | Đã được duyệt, đã kiểm local | Chủ dự án đã duyệt nội dung hiện tại. `/terms`, `/privacy`; nguồn `app/templates/customer/terms.html`, `privacy.html`. Giữ consent và quy tắc khách bị khóa |
@@ -55,6 +55,6 @@ Sau đó: `e89cbab` FIX-03a đồng bộ code giờ VN; `2cc4a30` tách FIX-03b 
 
 ## Việc giữ ngoài thao tác local
 
-1. **FIX-03b đã chọn A, chờ thực thi/nghiệm thu checklist.** Không còn chờ quyết định nguồn giờ; không cộng/trừ giờ lịch sử. Chủ dự án tự làm hoặc duyệt riêng từng bước, chưa có thao tác DB thật trong lần cập nhật này.
+1. **FIX-03b đã gộp dữ liệu vào DB mới theo yêu cầu cập nhật; chờ nghiệm thu lịch sử/báo cáo.** Nguồn giờ cũ vẫn chưa rõ; dữ liệu cũ giữ nguyên, không cộng/trừ giờ. Chưa chốt cách xử lý ngày báo cáo lịch sử, không coi import thành công là hoàn tất cutover thời gian.
 2. Hosted CI trên commit cuối chờ được phép push. Hiện giữ nguyên yêu cầu **chưa push/merge**.
-3. Backup/kiểm restore, upgrade trên **DB mới** tới 0029, nhập demo và chuyển kết nối/rollout/pilot cần được chủ dự án tự làm hoặc duyệt theo checklist. Không upgrade hay ghi đè DB cũ đang chạy; xem [release-and-rollback.md](release-and-rollback.md).
+3. Backup/restore thử và gộp vào **DB mới** ở 0029 đã thực hiện theo yêu cầu; chuyển kết nối/rollout/pilot còn cần được chủ dự án duyệt theo checklist. Không upgrade hay ghi đè DB cũ đang chạy; xem [release-and-rollback.md](release-and-rollback.md).

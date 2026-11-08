@@ -56,7 +56,7 @@ Gói migration chỉ được thử trên DB riêng. Chưa áp dụng lên DB đ
 
 Code mới đã đồng bộ clock VN theo nhóm, giữ epoch JWT/TOTP và aware instant; xem [time-cutover.md](time-cutover.md) và progress.md cho kiểm thử ranh giới ngày, doanh thu, deadline và bảo mật.
 
-**FIX-03b đã chọn A ngày 08/11/2026:** DB hiện tại là demo; backup pg_dump, tạo DB mới ở 0029, nhập demo qua app và kiểm báo cáo doanh thu theo ngày VN. Không có migration backfill/cộng/trừ 7h. Checklist đã soạn, chưa thực hiện; chủ dự án tự làm hoặc duyệt từng bước, không có thao tác DB thật trong lần cập nhật tài liệu này.
+**FIX-03b cập nhật 08/11/2026:** sau phương án A ban đầu, chủ dự án yêu cầu gộp dữ liệu cũ và giữ dữ liệu DB mới. Đã backup hai DB, gộp 2.512 dòng vào `Spa1_demo_v2` ở 0029 và đối chiếu cả 70 bảng đạt. Không drop bảng, không sửa DB nguồn/`.env`, không cộng/trừ giờ; dữ liệu giờ cũ giữ nguyên, còn chờ đối soát lịch sử/báo cáo VN. Chi tiết ở checklist phát hành.
 
 ## Quyết định đã chốt — quyền KTV ở liệu trình
 
