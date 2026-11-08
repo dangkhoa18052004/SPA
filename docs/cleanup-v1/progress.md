@@ -2,6 +2,8 @@
 
 Kế hoạch: [2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md). Nhánh `cleanup-v1`. Cập nhật ngày **08/11/2026**. Các checkpoint cũ, bao gồm trạng thái đã bị thay thế, được giữ ở [progress-history-2026-11-07.md](progress-history-2026-11-07.md).
 
+**Yêu cầu bổ sung đã hoàn thành 08/11:** gỡ Bảo mật tài khoản/MFA khỏi UI, API, config và source; backup/restore thử rồi áp dụng migration `20261108_0030` xóa đúng 4 bảng bảo mật trên `Spa1_demo_v2`. 65 bảng nghiệp vụ còn lại và sequence giữ nguyên; DB cũ không sửa. Source hiện có **267 API, 50 route ngoài API, 65 model tables**. Kiểm thử backend/frontend/browser đạt; xem [biên bản gỡ tính năng](staff-security-retirement-2026-11-08.md). App với DB mới ready 200; server 5000 vẫn giữ env kết nối `Spa1`, cần khởi động lại từ terminal mới. Không tự mở worker/provider.
+
 **Quyết định mới nhất 08/11/2026:** chủ dự án yêu cầu import `Spa1` sang `Spa1_demo_v2`, chọn **giữ dữ liệu DB mới và gộp dữ liệu cũ**, thay cho bước bỏ dữ liệu cũ/nhập lại demo qua app của phương án A ban đầu. Đã backup cả hai DB, restore vào bản tạm, thử gộp rồi thêm **2.512 dòng** vào DB mới trong một transaction. Đối chiếu nội dung cả **70 bảng** đạt; revision đích `20261107_0029`, `/health/ready` 200. Giữ admin/mật khẩu mới; admin cũ ID 3 được gộp vào admin mới ID 1, chức vụ cũ ID 1 đổi thành 4 cùng toàn bộ FK. Không ghi vào `Spa1`, không sửa `.env`, không backfill/cộng/trừ giờ. **Giờ dữ liệu cũ được giữ nguyên, chưa chứng minh đúng ngày VN**; FIX-03b còn chờ đối soát/chốt cách giữ lịch sử. [Checklist và bằng chứng](release-and-rollback.md#fix-03b--checklist-phương-án-a-chốt-ngày-08112026).
 
 **Đã hoàn thành phần code/dọn dẹp và QA local sau khi nghỉ hưu renderer admin/khách.** Full backend **1.125 đạt, 0 fail/skip**; frontend/Node/build và tất cả suite browser canonical đạt. Các thay đổi cũ đã được commit theo nhóm trước khi làm tiếp. Chỉ commit local; **chưa push, chưa merge main, chưa deploy**, không đổi cấu hình production và không sửa DB đang chạy. Các mục chờ được ghi riêng cuối file, không đánh dấu toàn kế hoạch/hosted release đã nghiệm thu.
@@ -13,8 +15,8 @@ Kế hoạch: [2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2026-11
 | INV-01 | Đã kiểm local | Baseline và working tree đã chia commit; cache/runtime không track |
 | QUICK-01 | Đã kiểm local | Xóa asset chết đã xác minh, sửa avatar fallback; không đụng upload/backup |
 | INV-02 | Đã kiểm kê và cập nhật bản cuối | 51 route ngoài API; [UI renderer](ui-renderers.md), [kiến trúc](architecture-and-retirement.md) |
-| INV-03 | Đã kiểm kê; giữ contract chưa có bằng chứng xóa | 269 API; [consumer matrix](api-consumers.md). Provider/worker/IoT không bị xóa vì thiếu literal frontend |
-| INV-04 / DB-03 | Đã đối chiếu chỉ đọc; giữ toàn bộ bảng | 69 bảng nghiệp vụ, không thiếu/thừa bảng; không có bảng/cột đủ căn cứ drop. [Schema](schema-matrix.md) |
+| INV-03 | Đã cập nhật sau khi gỡ MFA | 267 API; [consumer matrix](api-consumers.md). Hai contract MFA gỡ theo yêu cầu chủ dự án; provider/worker/IoT giữ nguyên |
+| INV-04 / DB-03 | Đã gỡ 4 bảng MFA theo yêu cầu | 65 bảng nghiệp vụ còn lại khớp model; dữ liệu/sequence giữ nguyên. Snapshot 07/11 trong [schema](schema-matrix.md), biên bản 08/11 ghi rõ 0030 |
 | FIX-01 | Đã kiểm local | Logger state/fixture AbortController/skin flag; các fail baseline đã xử lý |
 | FIX-02 | Đã kiểm local | Khách vẫn tra cứu được khi schema RFID chưa có; không làm hỏng transaction |
 | FIX-03a | Đã triển khai và kiểm local | Writer/reader/comparator/serializer mới dùng VN theo [time-cutover.md](time-cutover.md); JWT/TOTP giữ epoch, aware giữ instant |

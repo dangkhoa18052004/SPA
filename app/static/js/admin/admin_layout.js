@@ -75,7 +75,7 @@ function isTokenValid() {
 function logout() {
     console.log('🚪 Logging out...');
     const token = getAdminAuthToken();
-    if (token && window.BINSPA_FEATURES?.staffSecurity) {
+    if (token) {
         fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true,
             headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
     }
@@ -114,7 +114,6 @@ function hasRole(allowedRoles) {
  */
 // Sắp theo tần suất dùng: việc hằng ngày trước, danh mục/nhân sự/chăm sóc theo nhóm, trang cá nhân cuối.
 const MENU_ITEMS = {
-    security: { title: 'Bảo mật tài khoản', href: '/admin/security', icon: 'fa-shield-halved' },
     reports: { title: 'Báo cáo & vận hành', href: '/admin/reports', icon: 'fa-chart-line' },
     crm: { title: 'Chăm sóc khách hàng', href: '/admin/crm', icon: 'fa-heart' },
     attendance: { title: 'Chấm công GPS', href: '/employee/attendance', icon: 'fa-location-dot' },
@@ -183,7 +182,6 @@ const MENU_CONFIG = {
     ]
 };
 
-for (const role of ['admin', 'manager', 'letan', 'staff']) MENU_CONFIG[role].push(menuItem('security'));
 
 for (const role of ['admin', 'manager', 'letan']) {
     const index = MENU_CONFIG[role].findIndex(item => item.key === 'customers');
@@ -214,7 +212,6 @@ function buildSidebar() {
 
     // Lấy menu items cho role
     const menuItems = (MENU_CONFIG[role] || []).filter(item =>
-        (item.key !== 'security' || window.BINSPA_FEATURES?.staffSecurity) &&
         (item.key !== 'reports' || window.BINSPA_FEATURES?.bi) &&
         (item.key !== 'crm' || window.BINSPA_FEATURES?.crm) &&
         (!['attendance', 'operations', 'my_appointments'].includes(item.key) || window.BINSPA_FEATURES?.employeePortal));

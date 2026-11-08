@@ -2,6 +2,8 @@
 
 Source hiện hành của đợt cleanup v1; trạng thái kiểm chứng ở [progress.md](progress.md), đối tượng đã xóa ở [removal-manifest.md](removal-manifest.md).
 
+**08/11 — gỡ tính năng theo yêu cầu demo:** Bảo mật tài khoản/MFA, hộp thoại step-up và API/CLI tương ứng đã gỡ hoàn toàn. Migration 0030 đã xóa bốn bảng bảo mật trên DB demo mới sau backup; đăng nhập/mật khẩu/phân quyền giữ nguyên. Xem [biên bản và kiểm chứng](staff-security-retirement-2026-11-08.md).
+
 ## Renderer chính và vị trí source
 
 | Nhóm | Source hiện hành | Quyết định |

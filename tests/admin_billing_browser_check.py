@@ -24,7 +24,7 @@ from admin_browser import Harness
 
 artifacts = ROOT / '.test-tmp' / ('admin-billing-browser-' + uuid4().hex[:8])
 artifacts.mkdir(parents=True)
-app = create_app(dict(TESTING=True, APP_ENV='testing', STAFF_SECURITY_ENABLED=False, SQLALCHEMY_DATABASE_URI='sqlite://',
+app = create_app(dict(TESTING=True, APP_ENV='testing', SQLALCHEMY_DATABASE_URI='sqlite://',
     SECRET_KEY='browser-test', JWT_SECRET_KEY='admin-billing-browser-only-at-least-32-characters',
     BUSINESS_PORTAL_ENABLED=True, ADMIN_BOOKING_REACT_ENABLED=True, ADMIN_BILLING_REACT_ENABLED=True, EMPLOYEE_PORTAL_ENABLED=False,
     CRM_ENABLED=False, BI_REPORTS_ENABLED=False, AI_CHAT_JOBS_ENABLED=False, GEMINI_API_KEY='', SEPAY_POLL_ENABLED=False,

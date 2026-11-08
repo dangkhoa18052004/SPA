@@ -52,6 +52,10 @@ Theo phương án A đã duyệt trong mục 6.1 kế hoạch: **không tạo/x�
 
 Gói migration chỉ được thử trên DB riêng. Chưa áp dụng lên DB đang phục vụ, chưa deploy. Trước khi đưa code mới vào phục vụ phải backup/kiểm restore và áp dụng migration theo quy trình phát hành đã duyệt; không khởi động bản code mới với schema 0027.
 
+## Bổ sung 08/11 — Bảo mật tài khoản
+
+Theo yêu cầu chủ dự án: gỡ `app/security_models.py`, `app/routes/staff_security_bp.py`, `app/services/staff_security_service.py`, `frontend/src/{Security,StepUpGate}.tsx`, `security.css`, test/harness tính năng cũ. Gỡ menu/nút/thông báo/guards MFA và hai biến config; giữ đăng nhập/mật khẩu/roles. Migration `20261108_0030` đã xóa `staff_mfa`, `staff_recovery_code`, `staff_step_up`, `staff_security_audit` trên DB demo mới sau backup/restore thử. Giữ migration 0023 lịch sử và regression migration; không xóa bảng/cột nhân viên. [Bằng chứng](staff-security-retirement-2026-11-08.md).
+
 ## FIX-03a đã triển khai / FIX-03b đã chọn A
 
 Code mới đã đồng bộ clock VN theo nhóm, giữ epoch JWT/TOTP và aware instant; xem [time-cutover.md](time-cutover.md) và progress.md cho kiểm thử ranh giới ngày, doanh thu, deadline và bảo mật.

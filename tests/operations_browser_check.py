@@ -32,7 +32,7 @@ from app.services import attendance_service as att, payroll_service as pay
 
 artifacts = ROOT / '.test-tmp' / ('operations-browser-' + uuid4().hex[:8])
 artifacts.mkdir(parents=True)
-app = create_app(dict(TESTING=True, APP_ENV='testing', STAFF_SECURITY_ENABLED=False, SQLALCHEMY_DATABASE_URI='sqlite://',
+app = create_app(dict(TESTING=True, APP_ENV='testing', SQLALCHEMY_DATABASE_URI='sqlite://',
     SECRET_KEY='browser-test', JWT_SECRET_KEY='operations-browser-only-at-least-32-characters',
     ATTENDANCE_ENABLED=True, PAYROLL_V2_ENABLED=True, EMPLOYEE_PORTAL_ENABLED=True,
     GEMINI_API_KEY='', SEPAY_POLL_ENABLED=False))

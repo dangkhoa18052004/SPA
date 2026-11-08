@@ -23,7 +23,7 @@ async page => {
   const ops = ['dashboard', 'attendance', 'adjustments', 'payroll', 'branches', 'audit'].map(p => '/admin/operations/' + p);
   const paths = role === 'guest' ? [...publicPages, '/auth/login', '/auth/register', '/auth/forgot-password', '/auth/verify-otp', '/auth/reset-password', '/admin/login']
     : role === 'customer' ? [...publicPages, ...['info','appointments','treatments','invoices','loyalty','reviews','communication','edit','password'].map(p=>'/profile#'+p)]
-    : role === 'staff' ? ['/employee', ...employee, '/admin/dashboard', '/admin/packages', '/admin/profile', '/admin/chat', '/admin/security']
+    : role === 'staff' ? ['/employee', ...employee, '/admin/dashboard', '/admin/packages', '/admin/profile', '/admin/chat']
     : role === 'letan' ? ['dashboard','appointments','customers','invoices','package-sales','my-schedule','register-shift','loyalty','chat','crm','profile','security'].map(p=>'/admin/'+p)
     : role === 'manager' ? [...admin.filter(p=>!['/admin/staff','/admin/roles'].includes(p)), '/admin/operations', ...ops]
     : [...admin, '/admin/operations', ...ops];

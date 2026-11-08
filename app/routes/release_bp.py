@@ -46,7 +46,7 @@ def ready():
         healthy = healthy and all(portal_assets(source) for source in (
             'src/main.tsx', 'src/booking-main.tsx', 'src/customer-account-main.tsx'))
         for flag, source in [('EMPLOYEE_PORTAL_ENABLED', 'src/main.tsx'),
-                ('CRM_ENABLED', 'src/main.tsx'), ('STAFF_SECURITY_ENABLED', 'src/main.tsx'),
+                ('CRM_ENABLED', 'src/main.tsx'),
                 ('BI_REPORTS_ENABLED', 'src/main.tsx')]:
             if current_app.config.get(flag):
                 assets = portal_assets(source)
@@ -119,7 +119,6 @@ def release_check(production):
         checks.update(production_environment=current_app.config.get('APP_ENV') == 'production',
             secure_cookies=bool(current_app.config.get('SESSION_COOKIE_SECURE')),
             authentication_limits=bool(current_app.config.get('AUTH_RATE_LIMIT_ENABLED')),
-            staff_sensitive_action_mfa=bool(current_app.config.get('STAFF_SECURITY_ENABLED')),
             observability=bool(current_app.config.get('OBSERVABILITY_ENABLED')),
             debug_disabled=not current_app.debug)
     for name, passed in checks.items(): click.echo(f'{"PASS" if passed else "FAIL"} {name}')

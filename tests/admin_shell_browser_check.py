@@ -2,7 +2,7 @@
 
 Run after frontend build: python tests/admin_shell_browser_check.py
 Uses an isolated in-memory database; no payments, SMTP or external services.
-Covers: one shell for dashboard/CRM/reports/security/operations/profile per role, in-app navigation
+Covers: one shell for dashboard/CRM/reports/operations/profile per role, in-app navigation
 without reload, Back, filters kept in the URL, expired session → login → same screen, responsive widths.
 """
 import base64
@@ -30,7 +30,7 @@ from app.models import ChucVu, NhanVien
 
 artifacts = ROOT / '.test-tmp' / ('admin-shell-browser-' + uuid4().hex[:8])
 artifacts.mkdir(parents=True)
-app = create_app(dict(TESTING=True, APP_ENV='testing', STAFF_SECURITY_ENABLED=False, SQLALCHEMY_DATABASE_URI='sqlite://',
+app = create_app(dict(TESTING=True, APP_ENV='testing', SQLALCHEMY_DATABASE_URI='sqlite://',
     SECRET_KEY='browser-test', JWT_SECRET_KEY='admin-shell-browser-only-at-least-32-characters',
     ATTENDANCE_ENABLED=True, PAYROLL_V2_ENABLED=True, EMPLOYEE_PORTAL_ENABLED=True, BUSINESS_PORTAL_ENABLED=True,
     CRM_ENABLED=True, BI_REPORTS_ENABLED=True, GEMINI_API_KEY='', SEPAY_POLL_ENABLED=False))
@@ -203,6 +203,7 @@ try:
         app.config['BROWSER_ROLE'] = role
         browser.navigate('/admin/profile')
         browser.wait(shell + " && document.querySelector('.profile-head')")
+        assert not browser.js("document.querySelector('a[href=\"/admin/security\"]') || document.body.textContent.includes('xác minh hai bước')")
         # Collapsed groups do not render their links; open every group to compare.
         browser.js("document.querySelectorAll('.admin-sidebar .ant-menu-submenu:not(.ant-menu-submenu-open) > .ant-menu-submenu-title').forEach(e=>e.click())")
         time.sleep(.4)

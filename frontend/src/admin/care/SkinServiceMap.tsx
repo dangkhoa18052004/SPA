@@ -44,7 +44,7 @@ function Editor() {
     const base = saved;
     inFlight.current = true; setBusy('proposal'); setError('');
     try {
-      const result = await api<Proposal>('/api/admin/skin-service-map/proposal', { method: 'POST', body: '{}' }, false, 30000);
+      const result = await api<Proposal>('/api/admin/skin-service-map/proposal', { method: 'POST', body: '{}' }, 30000);
       if (!mounted.current) return;
       const next: Mapping = Object.fromEntries(Object.keys(base.types).map(code => [code, []]));
       const descriptions: Record<string, string> = {};

@@ -18,14 +18,6 @@ from app.models import (
 )
 
 
-@pytest.fixture(autouse=True)
-def staff_security_requires_test_opt_in(monkeypatch):
-    # Custom app factories must not inherit an enabled local .env feature flag.
-    # MFA tests enable it explicitly with their own encryption key.
-    from app.config import Config
-    monkeypatch.setattr(Config, 'STAFF_SECURITY_ENABLED', False)
-
-
 @pytest.fixture()
 def app():
     upload_folder = os.path.join(os.getcwd(), "tests", "runtime_uploads")
@@ -71,8 +63,6 @@ def app():
         "OBSERVABILITY_ENABLED": False,
         "AUTH_RATE_LIMIT_ENABLED": False,
         "AI_CHAT_JOBS_ENABLED": False,
-        "STAFF_SECURITY_ENABLED": False,
-        "STAFF_MFA_ENCRYPTION_KEY": "",
     })
 
     with application.app_context():

@@ -20,7 +20,7 @@ def main():
     args = parser.parse_args()
     fixture = conftest.app.__wrapped__()
     app = next(fixture)
-    app.config.update(STAFF_SECURITY_ENABLED=False, SESSION_COOKIE_SECURE=False,
+    app.config.update(SESSION_COOKIE_SECURE=False,
         BUSINESS_PORTAL_ENABLED=args.react, ADMIN_CARE_REACT_ENABLED=args.react)
     with app.app_context():
         services = [DichVu(tendv=name, gia=250000, active=True, mota='Làm sạch da nhẹ nhàng.')

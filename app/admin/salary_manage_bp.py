@@ -1,5 +1,4 @@
 from ..time_utils import vn_now
-from ..services.staff_security_service import step_up_required
 from flask import Blueprint, request, jsonify, current_app, render_template, make_response
 from ..extensions import db
 from ..models import Luong, NhanVien, CaLam, nhanvien_calam, BangLuongChiTiet, ChucVu
@@ -29,7 +28,6 @@ def protect_legacy_payroll():
 
 @salary_manage_bp.route("/salaries/calculate", methods=["POST"])
 @roles_required('admin', 'manager')
-@step_up_required
 def calculate_salaries():
     """ Tổng hợp lương ca, hoa hồng, thưởng và khấu trừ vào Bảng Lương Tháng. """
     data = request.get_json()
@@ -161,7 +159,6 @@ def get_all_salaries():
 # === API MỚI: ĐIỀU CHỈNH LƯƠNG/THƯỞNG/PHẠT CỦA CA (NGÀY) ===
 @salary_manage_bp.route("/salaries/daily/<int:id_chitiet>", methods=["PUT"])
 @roles_required('admin', 'manager')
-@step_up_required
 def adjust_daily_salary(id_chitiet):
     """ API mới để sửa thưởng/phạt cho một bản ghi lương chi tiết. """
     
@@ -208,7 +205,6 @@ def adjust_daily_salary(id_chitiet):
 # === API CŨ: ĐIỀU CHỈNH LƯƠNG THÁNG (GIỮ NGUYÊN) ===
 @salary_manage_bp.route("/salaries/<int:maluong>", methods=["PUT"])
 @roles_required('admin', 'manager')
-@step_up_required
 def adjust_monthly_salary(maluong):
     """ Hàm này chỉ điều chỉnh Thưởng/Khấu trừ ở cấp độ Tháng (ghi đè). """
     salary = Luong.query.get(maluong)
@@ -234,7 +230,6 @@ def adjust_monthly_salary(maluong):
 # === API XUẤT PDF (CẬP NHẬT) ===
 @salary_manage_bp.route("/salaries/export-pdf", methods=["GET"])
 @roles_required('admin', 'manager')
-@step_up_required
 def export_salaries_pdf():
     try:
         filter_type = request.args.get('filter_type', 'month')

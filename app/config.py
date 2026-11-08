@@ -21,12 +21,6 @@ def _is_truthy(value):
 
 def validate_production_config(config):
     """Fail fast when production is missing security-critical settings."""
-    if config.get('STAFF_SECURITY_ENABLED'):
-        from cryptography.fernet import Fernet
-        try:
-            Fernet(str(config.get('STAFF_MFA_ENCRYPTION_KEY') or '').encode())
-        except (ValueError, TypeError):
-            raise RuntimeError('STAFF_MFA_ENCRYPTION_KEY phải là khóa Fernet hợp lệ khi bật bảo mật nhân viên.')
     is_production = (
         str(config.get("APP_ENV", "")).lower() == "production"
         or _is_truthy(config.get("RENDER"))
@@ -48,8 +42,6 @@ def validate_production_config(config):
         )
 
 class Config:
-    STAFF_SECURITY_ENABLED = _is_truthy(os.getenv('STAFF_SECURITY_ENABLED', 'false'))
-    STAFF_MFA_ENCRYPTION_KEY = os.getenv('STAFF_MFA_ENCRYPTION_KEY', '')
     AI_CHAT_JOBS_ENABLED = _is_truthy(os.getenv('AI_CHAT_JOBS_ENABLED', 'false'))
     ATTENDANCE_ENABLED = _is_truthy(os.getenv('ATTENDANCE_ENABLED', 'false'))
     ATTENDANCE_SIMPLE_MODE = _is_truthy(os.getenv('ATTENDANCE_SIMPLE_MODE', 'false'))

@@ -17,7 +17,7 @@ def main():
     logging.disable(logging.CRITICAL)
     try:
         app=create_app(dict(TESTING=True,APP_ENV='testing',RENDER=False,
-            STAFF_SECURITY_ENABLED=False,AUTH_RATE_LIMIT_ENABLED=False,OBSERVABILITY_ENABLED=False,
+            AUTH_RATE_LIMIT_ENABLED=False,OBSERVABILITY_ENABLED=False,
             RECOMMENDATION_METRICS_ENABLED=False,SEPAY_POLL_ENABLED=False,GEMINI_API_KEY='',
             MAIL_SUPPRESS_SEND=True))
         def readonly():

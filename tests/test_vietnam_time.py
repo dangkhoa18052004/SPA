@@ -52,16 +52,11 @@ def test_explicit_source_and_aware_instants():
     assert billing.timestamp(None) is None
 
 
-def test_protocol_epoch_and_totp_are_not_shifted(monkeypatch):
-    from app.services import staff_security_service as security
-    # UTC epoch 59 seconds is 07:00:59 VN, TOTP counter 1 in both representations.
+def test_protocol_epoch_is_not_shifted():
     instant = datetime(1970, 1, 1, 0, 0, 59, tzinfo=timezone.utc)
     wall = datetime(1970, 1, 1, 7, 0, 59)
     assert unix_seconds(instant) == unix_seconds(wall) == 59
     assert vn_from_timestamp(59) == wall
-    monkeypatch.setattr(security, 'now', lambda: wall)
-    secret = 'JBSWY3DPEHPK3PXP'  # public test-only secret
-    assert security.matching_counter(secret, security.otp_at(secret, 1)) == 1
     assert vn_iso(instant) == '1970-01-01T07:00:59+07:00'
     assert datetime.fromisoformat(vn_iso(instant)).timestamp() == instant.timestamp()
 
