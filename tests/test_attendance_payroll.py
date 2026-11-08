@@ -185,6 +185,11 @@ def test_correction_preserves_events_and_requires_separate_review(app, client, s
         shift_assignment_id=ops['shift'], proposed_start='2026-10-14T09:00:00+07:00',
         proposed_end='2026-10-14T17:00:00+07:00', reason='Quên chấm ra, quản lý có mặt đối chiếu'))
     assert response.status_code == 201, response.json
+    pending = client.get('/api/admin/attendance-adjustments', headers=admin_auth_headers).json['items'][0]
+    assert pending['proposed_start'] == pending['planned_start'] == '2026-10-14T09:00:00+07:00'
+    assert pending['proposed_end'] == pending['planned_end'] == '2026-10-14T17:00:00+07:00'
+    assert pending['actual_start'] == '2026-10-14T10:00:00+07:00'
+    assert pending['actual_end'] is None
     r = client.post(f"/api/admin/attendance-adjustments/{response.json['id']}/decide", headers=admin_auth_headers,
         json=dict(decision='approve', reason='Đã đối chiếu lịch và xác nhận'))
     assert r.status_code == 200, r.json

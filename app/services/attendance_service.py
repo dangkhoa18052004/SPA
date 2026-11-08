@@ -425,8 +425,14 @@ def request_adjustment(actor, data):
 
 def adjustment_data(item):
     staff = db.session.get(NhanVien, item.staff_id)
+    shift = db.session.get(CaLam, item.shift_id)
+    planned_start, planned_end = shift_bounds(shift) if shift else (None, None)
+    session = AttendanceSession.query.filter_by(staff_id=item.staff_id, shift_id=item.shift_id).first()
     return dict(id=item.id, session_id=item.session_id, staff_id=item.staff_id,
         staff_name=staff.hoten if staff else '', shift_id=item.shift_id, branch_id=item.branch_id,
+        planned_start=iso(planned_start), planned_end=iso(planned_end),
+        actual_start=iso(session.actual_start) if session else None,
+        actual_end=iso(session.actual_end) if session else None,
         proposed_start=iso(item.proposed_start), proposed_end=iso(item.proposed_end),
         request_kind=item.request_kind,
         reason=item.reason, status=item.status, decision_reason=item.decision_reason,
