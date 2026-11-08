@@ -1,6 +1,8 @@
 # Tiến độ ổn định và dọn dẹp v1
 
-Kế hoạch: [2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md). Nhánh `cleanup-v1`. Cập nhật ngày **07/11/2026**. Các checkpoint cũ, bao gồm trạng thái đã bị thay thế, được giữ ở [progress-history-2026-11-07.md](progress-history-2026-11-07.md).
+Kế hoạch: [2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md). Nhánh `cleanup-v1`. Cập nhật ngày **08/11/2026**. Các checkpoint cũ, bao gồm trạng thái đã bị thay thế, được giữ ở [progress-history-2026-11-07.md](progress-history-2026-11-07.md).
+
+**Quyết định mới 08/11/2026:** chủ dự án xác nhận DB hiện tại là demo, chọn **FIX-03b phương án A: backup bằng pg_dump → tạo DB mới → upgrade 0029 → nhập lại demo qua app → kiểm doanh thu theo ngày VN**. Đã soạn [checklist](release-and-rollback.md#fix-03b--checklist-phương-án-a-chốt-ngày-08112026); chưa thực hiện bước nào. Chủ dự án tự làm hoặc duyệt từng bước; agent không tự thao tác DB thật, không viết migration backfill. Không còn chờ chọn A/B hoặc tìm nguồn giờ của demo cũ; phần thực thi/nghiệm thu vẫn chờ.
 
 **Đã hoàn thành phần code/dọn dẹp và QA local sau khi nghỉ hưu renderer admin/khách.** Full backend **1.125 đạt, 0 fail/skip**; frontend/Node/build và tất cả suite browser canonical đạt. Các thay đổi cũ đã được commit theo nhóm trước khi làm tiếp. Chỉ commit local; **chưa push, chưa merge main, chưa deploy**, không đổi cấu hình production và không sửa DB đang chạy. Các mục chờ được ghi riêng cuối file, không đánh dấu toàn kế hoạch/hosted release đã nghiệm thu.
 
@@ -16,7 +18,7 @@ Kế hoạch: [2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2026-11
 | FIX-01 | Đã kiểm local | Logger state/fixture AbortController/skin flag; các fail baseline đã xử lý |
 | FIX-02 | Đã kiểm local | Khách vẫn tra cứu được khi schema RFID chưa có; không làm hỏng transaction |
 | FIX-03a | Đã triển khai và kiểm local | Writer/reader/comparator/serializer mới dùng VN theo [time-cutover.md](time-cutover.md); JWT/TOTP giữ epoch, aware giữ instant |
-| FIX-03b | **chờ xác định nguồn dữ liệu** | Tạm dừng theo yêu cầu chủ dự án. Không migration cộng/trừ 7h, không sửa DB đang chạy. A: tạo lại demo sau backup / B: mốc cutover giữ lịch sử — chưa chọn/thực hiện |
+| FIX-03b | **Đã chọn A — chờ chủ dự án thực hiện/duyệt từng bước** | DB hiện tại là demo; backup, DB mới ở 0029, nhập lại qua app và đối soát doanh thu ngày VN. Checklist đã soạn; chưa thực thi/nghiệm thu. Không migration backfill, không tự sửa DB thật |
 | FIX-04 | Đã kiểm local | KTV xem dịch vụ/gói của khách có lịch với mình, không contact/tặng/thu tiền; lễ tân/quản lý/admin tặng |
 | FIX-05 | Đã kiểm local; DDL vận hành chưa áp dụng | Gift key: mới 201, replay 200, conflict 409; retry giữ key/payload và chỉ một quà; concurrency PostgreSQL |
 | FIX-06 | Đã được duyệt, đã kiểm local | Chủ dự án đã duyệt nội dung hiện tại. `/terms`, `/privacy`; nguồn `app/templates/customer/terms.html`, `privacy.html`. Giữ consent và quy tắc khách bị khóa |
@@ -30,7 +32,7 @@ Kế hoạch: [2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md](../../plans/2026-11
 | CLEAN-01 | Đã dọn và kiểm local | Renderer/flag/query admin và khách cũ đã bỏ; 74 file nghỉ hưu trong các batch mới, ngoài QUICK-01 trước đó. [Manifest](removal-manifest.md) |
 | CLEAN-02 | Đã gom đường chạy và catalog | 17 Python suite, 53 Playwright script, 5 preview; manual ghi riêng. Bỏ track 70 QA artifact cũ (giữ bản local), không còn runtime/cache được Git track. Bỏ direct dependency pytz hết caller/dependency parent; startup chặn pytz vẫn đăng ký đủ 321 route. Dev `run.py`, prod `wsgi:app` |
 | QA-01 | Đạt local trên source cuối | Backend **1.125**, Vitest **73**, Node **39**, build; browser customer **9/9**, CI **8/8**, admin **6/6**, cleanup **2/2**, skin-map **1/1** đạt. Không cộng các nhóm trùng thành số ca duy nhất |
-| QA-02 | Tài liệu đã cập nhật; hosted CI chưa chạy | Chưa push/merge theo yêu cầu. Không coi local xanh là hosted CI xanh. Áp dụng DB/deploy và lựa chọn lịch sử là bước phát hành riêng |
+| QA-02 | Tài liệu đã cập nhật; hosted CI chưa chạy | Chưa push/merge theo yêu cầu. Không coi local xanh là hosted CI xanh. Phương án dữ liệu đã chốt A; thực thi checklist và chuyển DB/deploy chờ chủ dự án tự làm/duyệt |
 
 ## Kiểm chứng mới nhất
 
@@ -53,6 +55,6 @@ Sau đó: `e89cbab` FIX-03a đồng bộ code giờ VN; `2cc4a30` tách FIX-03b 
 
 ## Việc giữ ngoài thao tác local
 
-1. **FIX-03b: chờ xác định nguồn dữ liệu.** Chưa chọn A/B; không cộng/trừ giờ lịch sử.
+1. **FIX-03b đã chọn A, chờ thực thi/nghiệm thu checklist.** Không còn chờ quyết định nguồn giờ; không cộng/trừ giờ lịch sử. Chủ dự án tự làm hoặc duyệt riêng từng bước, chưa có thao tác DB thật trong lần cập nhật này.
 2. Hosted CI trên commit cuối chờ được phép push. Hiện giữ nguyên yêu cầu **chưa push/merge**.
-3. Backup/restore dữ liệu môi trường đích, áp dụng 0028/0029, rollout và pilot thật cần gói phát hành/môi trường/thời điểm được duyệt. Không có thao tác đó trong đợt source cleanup này; xem [release-and-rollback.md](release-and-rollback.md).
+3. Backup/kiểm restore, upgrade trên **DB mới** tới 0029, nhập demo và chuyển kết nối/rollout/pilot cần được chủ dự án tự làm hoặc duyệt theo checklist. Không upgrade hay ghi đè DB cũ đang chạy; xem [release-and-rollback.md](release-and-rollback.md).

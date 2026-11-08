@@ -52,11 +52,11 @@ Theo phương án A đã duyệt trong mục 6.1 kế hoạch: **không tạo/x�
 
 Gói migration chỉ được thử trên DB riêng. Chưa áp dụng lên DB đang phục vụ, chưa deploy. Trước khi đưa code mới vào phục vụ phải backup/kiểm restore và áp dụng migration theo quy trình phát hành đã duyệt; không khởi động bản code mới với schema 0027.
 
-## FIX-03a ?? tri?n khai / FIX-03b t?m d?ng
+## FIX-03a đã triển khai / FIX-03b đã chọn A
 
-Code m?i ?? ??ng b? clock VN theo nh?m, gi? epoch JWT/TOTP v? aware instant; xem [time-cutover.md](time-cutover.md) v? progress.md cho c?c ca ranh gi?i ng?y, doanh thu, deadline v? b?o m?t. ??y kh?ng ph?i vi?c ??i format ??n l?.
+Code mới đã đồng bộ clock VN theo nhóm, giữ epoch JWT/TOTP và aware instant; xem [time-cutover.md](time-cutover.md) và progress.md cho kiểm thử ranh giới ngày, doanh thu, deadline và bảo mật.
 
-**FIX-03b: ch? x?c ??nh ngu?n d? li?u.** Kh?ng c? migration c?ng/tr? 7h ho?c UPDATE gi? l?ch s?. C?c m? t? source UTC/mixed tr??c tri?n khai n?m trong h? s? l?ch s?, kh?ng ph?i l?nh backfill hi?n h?nh. A t?o l?i demo sau backup / B cutover gi? l?ch s? ch?a ???c ch?n.
+**FIX-03b đã chọn A ngày 08/11/2026:** DB hiện tại là demo; backup pg_dump, tạo DB mới ở 0029, nhập demo qua app và kiểm báo cáo doanh thu theo ngày VN. Không có migration backfill/cộng/trừ 7h. Checklist đã soạn, chưa thực hiện; chủ dự án tự làm hoặc duyệt từng bước, không có thao tác DB thật trong lần cập nhật tài liệu này.
 
 ## Quyết định đã chốt — quyền KTV ở liệu trình
 
