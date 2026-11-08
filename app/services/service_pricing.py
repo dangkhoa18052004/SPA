@@ -30,8 +30,9 @@ def validate_rules(raw):
             if not percent.is_finite() or not 0 < percent < 100 or percent != percent.quantize(Decimal('0.01')):
                 raise ValueError()
             start = vn_naive(datetime.fromisoformat(str(rule['starts_at'])))
-            end = vn_naive(datetime.fromisoformat(str(rule['ends_at'])))
-            if end <= start:
+            raw_end = rule.get('ends_at')
+            end = vn_naive(datetime.fromisoformat(str(raw_end))) if raw_end is not None else None
+            if end is not None and end <= start:
                 raise ValueError()
         except (KeyError, ValueError, TypeError, InvalidOperation, OverflowError):
             raise ValueError('Mức giảm phải lớn hơn 0 và nhỏ hơn 100%; thời gian kết thúc phải sau bắt đầu')
@@ -41,7 +42,7 @@ def validate_rules(raw):
                 or any(not isinstance(c, str) or c not in codes for c in selected)
                 or len(set(selected)) != len(selected)):
             raise ValueError('Chọn ít nhất một hạng thành viên hợp lệ')
-        result.append(dict(percent=str(percent), starts_at=vn_iso(start), ends_at=vn_iso(end),
+        result.append(dict(percent=str(percent), starts_at=vn_iso(start), ends_at=vn_iso(end) if end is not None else None,
                            tier_codes=selected))
     return result
 
@@ -89,9 +90,9 @@ def quote(service, customer=None, at=None):
     valid = []
     for rule in service.discount_rules or []:
         start = vn_naive(datetime.fromisoformat(rule['starts_at']))
-        end = vn_naive(datetime.fromisoformat(rule['ends_at']))
+        end = vn_naive(datetime.fromisoformat(rule['ends_at'])) if rule.get('ends_at') is not None else None
         eligible = rule['tier_codes'] is None or tier and tier['code'] in rule['tier_codes']
-        if eligible and start <= at < end:
+        if eligible and start <= at and (end is None or at < end):
             valid.append(rule)
     rule = max(valid, key=lambda r: (Decimal(r['percent']), r['tier_codes'] is not None), default=None)
     regular = _money(service.gia)
@@ -99,7 +100,7 @@ def quote(service, customer=None, at=None):
     # Whole VND discount, consistent with percentage vouchers.
     discount = (regular * percent / 100).quantize(Decimal(1), rounding=ROUND_DOWN)
     return dict(regular_price=str(regular), unit_price=str(regular - discount),
-                discount_percent=str(percent), discount_ends_at=rule['ends_at'] if rule else None,
+                discount_percent=str(percent), discount_ends_at=rule.get('ends_at') if rule else None,
                 discount_scope=('tier' if rule['tier_codes'] is not None else 'public') if rule else None,
                 tier_code=tier['code'] if rule and rule['tier_codes'] is not None else None,
                 tier_name=tier['name'] if rule and rule['tier_codes'] is not None else None,

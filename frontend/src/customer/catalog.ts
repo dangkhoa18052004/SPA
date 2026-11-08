@@ -1,5 +1,5 @@
 export type PublicService = { madv: number; tendv: string; mota?: string; gia: number | string | null; thoiluong?: number; anhdichvu?: string; category_name?: string | null;
-  regular_price?: number | string; discount_percent?: number | string; discount_ends_at?: string; discount_label?: string };
+  regular_price?: number | string; discount_percent?: number | string; discount_ends_at?: string | null; discount_label?: string };
 export const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 export function price(value: PublicService['gia'] | undefined) {
   return value === null || value === undefined || value === '' || !Number.isFinite(Number(value))

@@ -44,10 +44,13 @@ def test_public_discount_starts_inclusive_ends_exclusive(app, client, promotion)
     assert ended['gia'] == '200000.00' and 'discount_percent' not in ended
 
 
-def test_exact_tier_only_no_leak_and_no_client_tier_override(app, client, customer_auth_headers, promotion):
+@pytest.mark.parametrize('unlimited',[False,True])
+def test_exact_tier_only_no_leak_and_no_client_tier_override(app, client, customer_auth_headers, promotion, unlimited):
     with app.app_context():
         service = db.session.get(DichVu, promotion['service'])
         rules = promotion['rules']; rules[0]['tier_codes'] = ['gold']
+        if unlimited:
+            rules[0]['ends_at'] = None
         service.discount_rules = pricing.validate_rules(rules)
         config = loyalty.get_config(); config.tier_count_adjustments = True; db.session.add(config)
         loyalty.admin_adjust_points(promotion['customer'], 500, 'Test tier', app.config['TEST_ADMIN_ID'], 'gold')
@@ -71,7 +74,12 @@ def test_catalog_filter_and_sort_use_effective_price(client, promotion):
 
 
 @pytest.mark.parametrize('prepay', [False, True])
-def test_booking_freezes_discount_across_expiry_and_price_edits(app, client, customer_auth_headers, admin_auth_headers, promotion, prepay):
+@pytest.mark.parametrize('unlimited',[False,True])
+def test_booking_freezes_discount_across_expiry_and_price_edits(app, client, customer_auth_headers, admin_auth_headers, promotion, prepay, unlimited):
+    if unlimited:
+        with app.app_context():
+            db.session.get(DichVu,promotion['service']).discount_rules = pricing.validate_rules([dict(promotion['rules'][0],ends_at=None)])
+            db.session.commit()
     result = book(client, customer_auth_headers, promotion, prepay, {str(promotion['service']): '180000.00'})
     assert result.status_code == 201, result.json
     malh = result.json['appointment']['malh']
@@ -171,3 +179,30 @@ def test_service_change_preserves_old_quotes_and_prices_only_new_items(app, clie
     with app.app_context():
         assert db.session.get(ChiTietLichHen,(malh,promotion['service'])).price_snapshot['unit_price']=='180000.00'
         assert db.session.get(ChiTietLichHen,(malh,promotion['other_service'])).price_snapshot['unit_price']=='150000.00'
+
+
+def test_optional_end_date_can_be_added_or_removed(app, client, admin_auth_headers, promotion):
+    url=f"/api/admin/services/{promotion['service']}"
+    detail=f"/api/services/{promotion['service']}"
+    forever=dict(promotion['rules'][0],ends_at=None)
+    assert client.put(url,headers=admin_auth_headers,data={'discount_rules':json.dumps([forever])}).status_code==200
+    with app.app_context():
+        assert db.session.get(DichVu,promotion['service']).discount_rules[0]['ends_at'] is None
+    promotion['clock'][0]-=timedelta(seconds=1)
+    assert client.get(detail).json['service']['gia']=='200000.00'
+    promotion['clock'][0]+=timedelta(days=3650,seconds=1)
+    active=client.get(detail).json['service']
+    assert active['gia']=='180000.00' and active['discount_ends_at'] is None
+    assert client.put(url,headers=admin_auth_headers,data={'discount_rules':json.dumps(promotion['rules'])}).status_code==200
+    assert client.get(detail).json['service']['gia']=='200000.00'
+    assert client.put(url,headers=admin_auth_headers,data={'discount_rules':json.dumps([forever])}).status_code==200
+    assert client.get(detail).json['service']['gia']=='180000.00'
+
+
+def test_omitted_end_is_normalized_but_empty_or_invalid_end_is_rejected(app,promotion):
+    with app.app_context():
+        rule=dict(promotion['rules'][0]);rule.pop('ends_at')
+        assert pricing.validate_rules([rule])[0]['ends_at'] is None
+        for end in ('',False,promotion['rules'][0]['starts_at']):
+            with pytest.raises(ValueError):
+                pricing.validate_rules([dict(rule,ends_at=end)])
