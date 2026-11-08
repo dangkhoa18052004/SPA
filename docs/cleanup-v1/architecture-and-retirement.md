@@ -29,7 +29,7 @@ Sáu flag admin (BUSINESS + năm ADMIN) và ba flag UI khách đã bỏ khỏi C
 
 ## Clock và schema
 
-Contract code mới theo [time-cutover.md](time-cutover.md): naive nghiệp vụ VN, ISO +07; JWT/TOTP epoch và aware instant giữ nguyên. **FIX-03b: chờ xác định nguồn dữ liệu**. Không backfill giờ cũ hoặc chạy bản mới vào DB legacy để thử.
+Contract code mới theo [time-cutover.md](time-cutover.md): naive nghiệp vụ VN, ISO +07; JWT/TOTP epoch và aware instant giữ nguyên. **FIX-03b đã chọn A ngày 08/11/2026:** DB hiện tại là demo, backup rồi tạo DB mới ở 0029 và nhập lại qua app. Chờ chủ dự án tự làm/duyệt từng bước trong checklist phát hành; không backfill hoặc chạy bản mới vào DB cũ để thử.
 
 69 bảng nghiệp vụ được giữ. Model khớp ràng buộc/index lịch sử; gói 0028 gift key và 0029 repair baseline indexes đã thử trên DB cô lập. DB cấu hình vẫn 0027, còn đúng 4 delta đã ghi trong schema matrix, chưa DDL vận hành.
 

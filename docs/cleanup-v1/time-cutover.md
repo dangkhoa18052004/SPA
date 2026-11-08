@@ -1,12 +1,12 @@
 # FIX-03a / FIX-03b — giờ Việt Nam và dữ liệu lịch sử
 
-## Quyết định ngày 07/11/2026
+## Quyết định cập nhật ngày 08/11/2026
 
 **FIX-03a làm ngay:** code mới ghi, đọc, so sánh và hiển thị theo VN. JWT/TOTP giữ nguyên epoch; cột timezone-aware giữ nguyên thời điểm thực. Code và kiểm thử đã triển khai ở `e89cbab`, không thay DB đang chạy.
 
-**FIX-03b: chờ xác định nguồn dữ liệu.** Tạm dừng theo yêu cầu chủ dự án. Không viết migration cộng/trừ 7h cho dữ liệu cũ. A (tạo lại demo sau backup) hoặc B (mốc cutover, giữ nguyên lịch sử) chưa được chọn/thực hiện. Việc này không chặn INV/API/UI/CLEAN.
+**FIX-03b đã chọn phương án A:** chủ dự án xác nhận DB hiện tại là demo. Backup bằng pg_dump, tạo DB mới, upgrade 0029, nhập lại demo qua app và kiểm doanh thu theo ngày VN. Không viết migration backfill/cộng/trừ 7h. **Chờ chủ dự án thực hiện hoặc duyệt từng bước**, chưa thực thi/nghiệm thu; xem [checklist phát hành](release-and-rollback.md). Việc này không chặn INV/API/UI/CLEAN.
 
-Contract dưới đây áp dụng cho dữ liệu mới do code mới tạo. Trước phát hành vào DB vận hành phải chốt cách xử lý lịch sử và kiểm tương thích theo A/B; chưa dùng bản mới trên DB legacy để thử.
+Contract dưới đây áp dụng cho dữ liệu mới do code mới tạo. Với phương án A, demo cũ được giữ trong DB cũ/backup, không chuyển timestamp sang DB mới. Chỉ chuyển dịch vụ sau khi DB mới và kết quả nhập/đối soát đã được chủ dự án duyệt; chưa dùng bản mới trên DB legacy để thử.
 
 ## Contract code mới
 
@@ -15,7 +15,7 @@ Contract dưới đây áp dụng cho dữ liệu mới do code mới tạo. Tr�
 - `unix_seconds()` / `vn_from_timestamp()` chuyển giữa representation VN và epoch chuẩn. JWT NumericDate và TOTP counter không cộng/trừ 7h.
 - Cột aware công/lương/GPS vẫn lưu cùng instant. Serializer trình bày VN; ranh giới ngày VN được chuyển thành aware UTC khi truy vấn các cột này. SQLite trả naive của cột aware được helper công/lương gắn UTC trước khi format, không nhầm sang naive VN nghiệp vụ.
 - Client dùng `Asia/Ho_Chi_Minh`, giữ offset đã có; không nối thêm `Z` hoặc `+07:00` vào ISO đã có offset.
-- Default SQL `now()` trong schema cũ không đổi bằng DDL. ORM gửi giá trị VN tường minh; nguồn SQL/import ngoài ứng dụng phải khai báo timezone khi mở lại FIX-03b.
+- Default SQL `now()` trong schema cũ không đổi bằng DDL. ORM gửi giá trị VN tường minh; demo mới của phương án A nhập qua app, không dùng SQL/import timestamp cũ.
 
 ## Nhóm đã chuyển đồng bộ
 
@@ -38,8 +38,8 @@ Contract dưới đây áp dụng cho dữ liệu mới do code mới tạo. Tr�
 - Epoch 59 vẫn là VN 07:00:59 ngày 01/01/1970 và TOTP counter 1. Booking nhận ISO UTC, lưu wall time VN và trả cùng instant. Attendance trả `+07:00` và giữ timestamp UTC gốc.
 - Fixture từng dùng UTC được sửa theo contract mới; giữ assertions tiền, quyền, deadline, idempotency và cạnh tranh. Hai fixture đổi dịch vụ dùng ngày mai lúc 10:00 để không vô tình vượt cuối ca khi chạy test ban đêm.
 
-## FIX-03b đang tạm dừng
+## FIX-03b — quyết định đã chốt, thực thi đang chờ
 
-Checkpoint chỉ đọc trước đây: 52 bảng có timestamp, 91 cột đang có dữ liệu; 63 hóa đơn, 44 thanh toán, 14 purchase, 6 liệu trình, 7 item và 109 notification job. Chủ dự án chưa rõ nguồn ứng dụng/import/SQL. Không dùng giờ trong ngày để suy đoán UTC/VN.
+Checkpoint chỉ đọc ngày 07/11: 52 bảng có timestamp, 91 cột đang có dữ liệu; 63 hóa đơn, 44 thanh toán, 14 purchase, 6 liệu trình, 7 item và 109 notification job. Ngày 08/11, chủ dự án xác nhận đây là dữ liệu demo và chọn tạo lại. Không cần phân loại nguồn UTC/VN để backfill; cũng không suy đoán nguồn giờ từ giờ trong ngày.
 
-Khi mở lại: chốt A/B và manifest nguồn; backup/restore trên bản sao, đối chiếu row count, tiền/điểm/buổi/hoa hồng và deadline; sau đó mới soạn gói chuyển đổi cần thiết để duyệt. Không có migration thời gian hoặc thay đổi DB vận hành trong FIX-03a. Migration 0028/0029 là schema gift/index, không chuyển timestamp.
+Thực hiện theo checklist trong release-and-rollback.md khi chủ dự án tự làm/duyệt từng bước. Backup cũ chỉ dùng để lưu/khôi phục, không restore/copy vào DB demo mới; dữ liệu mới nhập qua UI/API của app và đối soát với giao dịch mới theo ngày VN, không yêu cầu bằng tổng demo cũ. Chưa chạy backup/tạo DB/upgrade/nhập demo/chuyển kết nối trên DB thật. Migration 0028/0029 là schema gift/index, không chuyển timestamp.
