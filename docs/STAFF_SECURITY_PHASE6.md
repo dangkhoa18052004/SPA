@@ -1,5 +1,7 @@
 # Xác thực hai bước cho thao tác nhạy cảm
 
+**Tài liệu lịch sử — tính năng đã gỡ ngày 08/11/2026 theo yêu cầu chủ dự án cho bản demo DATN.** Source/UI/API/CLI và bốn bảng MFA trên DB demo mới đã được xóa bằng migration 0030 sau backup. Các hướng dẫn dưới đây không còn áp dụng cho bản hiện tại; xem [biên bản gỡ](cleanup-v1/staff-security-retirement-2026-11-08.md).
+
 Triển khai tiếp SEC-01 của `BinSpa_KeHoach_NangCap_GPS_ChamCong_UI_Refactor.docx`, giai đoạn 6. Bản này bổ sung xác minh bằng ứng dụng Authenticator trước thao tác nhạy cảm. Không đánh dấu hoàn tất toàn bộ Word hoặc nghiệm thu production.
 
 ## Sử dụng

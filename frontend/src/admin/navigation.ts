@@ -64,9 +64,8 @@ export function adminMenu(me: Me): NavGroup[] {
   return groups.filter(group => group.items.length);
 }
 
-export function accountMenu(me: Me): NavItem[] {
-  return [{ href: '/admin/profile', label: 'Trang cá nhân' },
-    ...(me.features.staff_security ? [{ href: '/admin/security', label: 'Bảo mật tài khoản' }] : [])];
+export function accountMenu(_me: Me): NavItem[] {
+  return [{ href: '/admin/profile', label: 'Trang cá nhân' }];
 }
 
 /** Screens this React entry renders. Others are server pages and need a full page load. */
@@ -82,7 +81,7 @@ export function isAppPath(href: string, me: Me) {
     '/admin/services': !!f.admin_catalog, '/admin/packages': !!f.admin_catalog,
     '/admin/staff': !!f.admin_people, '/admin/roles': !!f.admin_people, '/admin/shifts': !!f.admin_people, '/admin/approve-shifts': !!f.admin_people,
     '/admin/my-schedule': !!f.admin_people, '/admin/register-shift': !!f.admin_people, '/admin/salary': !!f.admin_people && !!f.payroll,
-    '/admin/crm': !!f.crm, '/admin/reports': !!f.bi, '/admin/security': !!f.staff_security,
+    '/admin/crm': !!f.crm, '/admin/reports': !!f.bi,
     '/admin/loyalty': !!f.admin_care, '/admin/reviews': !!f.admin_care, '/admin/chat': !!f.admin_care, '/admin/skin-service-map': !!f.admin_care,
   } as Record<string, boolean>)[path] ?? false;
 }

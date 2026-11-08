@@ -94,14 +94,35 @@ def test_current_unmanaged_schema_is_detected_stamped_and_upgraded(db_url, make_
         with engine.begin() as connection:
             connection.execute(text('DROP TABLE alembic_version'))
         detector = _load_detector()
-        # 0029 only repairs baseline indexes, so it has no unique schema marker.
-        # Conservatively stamp 0028 and replay the idempotent repair.
-        assert detector.detect(engine) == ('legacy', '20261107_0028')
-        _cli(application, 'stamp', '20261107_0028')
+        # 0030 removes all four MFA tables; require every other marker and
+        # repaired baseline indexes before recognizing an unmanaged copy.
+        assert detector.detect(engine) == ('legacy', '20261108_0030')
+        _cli(application, 'stamp', '20261108_0030')
         _cli(application, 'upgrade')
         assert detector.detect(engine) == ('managed', _head())
     finally:
         engine.dispose()
+
+
+def test_unmanaged_pre_retirement_schema_still_detects_0028(tmp_path, make_app):
+    engine = create_engine(f"sqlite:///{(tmp_path / 'before-retirement.db').as_posix()}")
+    application = make_app(engine.url.render_as_string(hide_password=False))
+    _cli(application, 'upgrade', '20261107_0029')
+    with engine.begin() as c:
+        c.execute(text('DROP TABLE alembic_version'))
+    assert _load_detector().detect(engine) == ('legacy', '20261107_0028')
+    engine.dispose()
+
+
+def test_partial_retirement_requires_manual_review(tmp_path, make_app):
+    engine = create_engine(f"sqlite:///{(tmp_path / 'partial-retirement.db').as_posix()}")
+    application = make_app(engine.url.render_as_string(hide_password=False))
+    _cli(application, 'upgrade', '20261107_0029')
+    with engine.begin() as c:
+        c.execute(text('DROP TABLE alembic_version'))
+        c.execute(text('DROP TABLE staff_mfa'))
+    assert _load_detector().detect(engine) == ('unknown', None)
+    engine.dispose()
 
 
 def test_partial_rfid_schema_is_not_reported_as_complete(tmp_path, make_app):

@@ -5,7 +5,6 @@ import viVN from 'antd/locale/vi_VN';
 import { ResourceState, useResource } from './components';
 import type { Me } from './types';
 import './style.css';
-import { StepUpGate } from './StepUpGate';
 import { useLocation } from './router';
 import { AdminShell } from './admin/AdminShell';
 import { normalizePath } from './admin/navigation';
@@ -27,7 +26,6 @@ const Audit = React.lazy(() => import('./Manager').then(m => ({ default: m.Audit
 const BusinessDashboard = React.lazy(() => import('./BusinessDashboard'));
 const CRM = React.lazy(() => import('./CRM'));
 const Reports = React.lazy(() => import('./Reports'));
-const Security = React.lazy(() => import('./Security'));
 const Profile = React.lazy(() => import('./admin/Profile'));
 const Login = React.lazy(() => import('./admin/Login'));
 const AdminAppointments = React.lazy(() => import('./admin/booking/Appointments').then(m => ({ default: m.AppointmentsGate })));
@@ -62,7 +60,7 @@ function adminScreen(me: Me, path: string): React.ReactNode {
   }
   if (me.features.admin_catalog && path.startsWith('/admin/packages/')) return <AdminPackagePage me={me} path={path} />;
   return ({ '/admin/dashboard': <BusinessDashboard me={me} />, '/admin/crm': <CRM me={me} />, '/admin/reports': <Reports me={me} />,
-    '/admin/security': <Security me={me} />, '/admin/profile': <Profile me={me} />,
+    '/admin/profile': <Profile me={me} />,
     ...(me.features.admin_care ? { '/admin/loyalty': <AdminLoyalty me={me} />, '/admin/reviews': <AdminReviews me={me} />, '/admin/chat': <AdminChat me={me} />, '/admin/skin-service-map': <AdminSkinServiceMap me={me} /> } : {}),
     ...(me.features.admin_booking ? { '/admin/appointments': <AdminAppointments me={me} />, '/admin/customers': <AdminCustomers me={me} /> } : {}),
     ...(me.features.admin_billing ? { '/admin/invoices': <AdminInvoices me={me} />, '/admin/package-sales': <AdminPackageSales me={me} /> } : {}),
@@ -88,7 +86,6 @@ function EmployeePortal({ me, path }: { me: Me; path: string }) {
         <Button className="employee-logout" onClick={()=>{void logout();}}>Đăng xuất</Button>
         <Dropdown trigger={['click']} placement="bottomRight" menu={{items:[
           {key:'profile',label:<a href="/admin/profile">Trang cá nhân</a>},
-          ...(me.features.staff_security?[{key:'security',label:<a href="/admin/security">Bảo mật tài khoản</a>}]:[]),
           {type:'divider' as const},{key:'logout',label:'Đăng xuất',danger:true,onClick:()=>{void logout();}}
         ]}}><Button className="employee-account-menu" aria-label="Tài khoản nhân viên">Tài khoản ▾</Button></Dropdown>
         {(canManage || (me.user.role === 'letan' && me.features.business_portal)) && <a href={adminHome}>Về trang quản trị</a>}</div></header>
@@ -140,4 +137,4 @@ createRoot(document.getElementById('root')!).render(<React.StrictMode><ConfigPro
     borderRadius: 10, fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif', fontSize: 15,
     controlHeight: 44, colorError: '#b42318' }, components: { Button: { primaryShadow: 'none' }, Card: { boxShadow: 'none' },
     Menu: { itemHeight: 44, itemSelectedBg: '#e9f3ef', itemSelectedColor: '#16675b', subMenuItemBg: '#fff' } }
-}}><App><ScreenBoundary><Root /><StepUpGate /></ScreenBoundary></App></ConfigProvider></React.StrictMode>);
+}}><App><ScreenBoundary><Root /></ScreenBoundary></App></ConfigProvider></React.StrictMode>);

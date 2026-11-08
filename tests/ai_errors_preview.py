@@ -15,7 +15,7 @@ def main():
     fixture = conftest.app.__wrapped__()
     app = next(fixture)
     app.config.update(BUSINESS_PORTAL_ENABLED=True, ADMIN_CARE_REACT_ENABLED=True,
-        STAFF_SECURITY_ENABLED=False, SESSION_COOKIE_SECURE=False, GEMINI_API_KEY='fake-preview-key',
+        SESSION_COOKIE_SECURE=False, GEMINI_API_KEY='fake-preview-key',
         AI_CHAT_JOBS_ENABLED=False, SKIN_ANALYSIS_ENABLED=True, SKIN_RECOMMENDATIONS_ENABLED=True,
         SKIN_SERVICE_MAP={}, MAIL_SUPPRESS_SEND=True)
     skin.call_ai = lambda *args: ai_result()

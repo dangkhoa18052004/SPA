@@ -35,7 +35,7 @@ class ReportBrowser(Browser):
 
 def main():
     artifacts = ROOT / '.test-tmp' / ('phase6-browser-' + uuid4().hex[:8]); artifacts.mkdir(parents=True)
-    app = create_app(dict(TESTING=True, APP_ENV='testing', STAFF_SECURITY_ENABLED=False, SQLALCHEMY_DATABASE_URI='sqlite://',
+    app = create_app(dict(TESTING=True, APP_ENV='testing', SQLALCHEMY_DATABASE_URI='sqlite://',
         SECRET_KEY='phase6-session', JWT_SECRET_KEY='phase6-browser-only-secret-at-least-32-characters',
         BI_REPORTS_ENABLED=True, OBSERVABILITY_ENABLED=True, AUTH_RATE_LIMIT_ENABLED=False,
         AI_CHAT_JOBS_ENABLED=False,

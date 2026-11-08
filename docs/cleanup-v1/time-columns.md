@@ -92,11 +92,6 @@ Generated from model metadata plus explicitly reviewed business fields. This is 
 | `skin_analysis.consent_at` | naive | - | Explicit writer; inspect security/job/business clock and historical origin | FIX-03a new-code contract; no historical backfill applied |
 | `skin_analysis.created_at` | naive | vn_now | New application writes: VN wall time; historical origin unknown (FIX-03b paused) | FIX-03a new-code contract; no historical backfill applied |
 | `skin_service_map.approved_at` | naive | vn_now | New application writes: VN wall time; historical origin unknown (FIX-03b paused) | FIX-03a new-code contract; no historical backfill applied |
-| `staff_mfa.pending_expires_at` | naive | - | Explicit writer; inspect security/job/business clock and historical origin | FIX-03a new-code contract; no historical backfill applied |
-| `staff_mfa.enabled_at` | naive | - | Explicit writer; inspect security/job/business clock and historical origin | FIX-03a new-code contract; no historical backfill applied |
-| `staff_recovery_code.used_at` | naive | - | Explicit writer; inspect security/job/business clock and historical origin | FIX-03a new-code contract; no historical backfill applied |
-| `staff_security_audit.created_at` | naive | vn_now | New application writes: VN wall time; historical origin unknown (FIX-03b paused) | FIX-03a new-code contract; no historical backfill applied |
-| `staff_step_up.expires_at` | naive | - | Explicit writer; inspect security/job/business clock and historical origin | FIX-03a new-code contract; no historical backfill applied |
 | `thanhtoan.ngaythanhtoan` | naive | vn_now | New application writes: VN wall time; historical origin unknown (FIX-03b paused) | FIX-03a new-code contract; no historical backfill applied |
 | `thelieutrinh.purchased_at` | naive | - | New service writes: VN wall time; preserve imported history pending FIX-03b | FIX-03a new-code contract; no historical backfill applied |
 | `thelieutrinh.activated_at` | naive | - | New service writes: VN wall time; preserve imported history pending FIX-03b | FIX-03a new-code contract; no historical backfill applied |

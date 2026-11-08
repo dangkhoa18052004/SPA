@@ -55,5 +55,4 @@ jobs:
             .test-tmp/booking-catalog-*/*.png
             .test-tmp/phase6-browser-*/*.png
             .test-tmp/ai-chat-navigation-*/*.png
-            .test-tmp/staff-security-browser-*/*.png
             .test-tmp/admin-care-browser-*/*.png

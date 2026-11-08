@@ -74,9 +74,6 @@ def create_app(config_overrides=None):
     app.register_blueprint(dashboard_api_bp, url_prefix='/api/dashboard')
     app.register_blueprint(customer_bp, url_prefix='/')
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
-    from .routes.staff_security_bp import staff_security_bp, register_commands as register_security_commands
-    app.register_blueprint(staff_security_bp)
-    register_security_commands(app)
     app.register_blueprint(profile_bp, url_prefix="/api/profile")
     app.register_blueprint(chat_bp, url_prefix="/api/chat")
     app.register_blueprint(service_bp, url_prefix="/api/services")

@@ -82,7 +82,6 @@ function ChangePassword() {
       ({ getFieldValue }) => ({ validator: (_, value) => !value || value === getFieldValue('next') ? Promise.resolve() : Promise.reject(new Error('Mật khẩu nhập lại chưa khớp')) })]}>
       <Input.Password autoComplete="new-password" /></Form.Item>
     {error && <Alert role="alert" type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
-    <p className="muted">Sau khi đổi mật khẩu, các phiên xác minh hai bước đang có hiệu lực sẽ bị hủy.</p>
     <Button type="primary" htmlType="submit" loading={busy}>Đổi mật khẩu</Button>
   </Form>;
 }
@@ -108,7 +107,7 @@ export default function Profile({ me }: { me: Me }) {
             { key: 'email', label: 'Email', children: profile.email || 'Chưa có' },
             { key: 'address', label: 'Địa chỉ', children: profile.diachi || 'Chưa có', span: 2 }]} />
           <Space wrap><Button type="primary" onClick={() => setEditing(true)}>Sửa thông tin</Button>
-            {me.features.staff_security && <Button href="/admin/security">Bảo mật tài khoản</Button>}</Space>
+            </Space>
           <EditProfile key={editing ? 'open' : 'closed'} profile={profile} open={editing} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); resource.reload(); }} />
         </> },
         { key: 'password', label: 'Đổi mật khẩu', children: <ChangePassword /> }]} />

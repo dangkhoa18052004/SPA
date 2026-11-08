@@ -151,9 +151,6 @@ def change_password():
     
     try:
         user.matkhau = generate_password_hash(new_password)
-        if user_type == 'staff':
-            from ..services.staff_security_service import revoke_elevations
-            revoke_elevations(user.manv)
         db.session.commit()
         return jsonify({"success": True, "message": "Đổi mật khẩu thành công!"}), 200
     except Exception as e:

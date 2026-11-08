@@ -6,7 +6,7 @@ Source và commit theo nhóm ở [progress.md](progress.md). [Kiến trúc](arch
 
 - Admin và khách đã chốt renderer; không còn UI rollout flag/query để quay lại implementation cũ. Build thiếu của màn React trả 503. Public Jinja vẫn có enhancement/fallback đọc được.
 - Clock code mới naive nghiệp vụ VN, ISO +07; JWT/TOTP giữ epoch, aware giữ instant. **FIX-03b cập nhật 08/11/2026:** sau phương án A ban đầu, chủ dự án yêu cầu gộp dữ liệu `Spa1` vào DB mới, giữ dữ liệu mới. Đã gộp; giờ cũ giữ nguyên, không backfill, còn chờ đối soát lịch sử.
-- Source schema head `20261107_0029`. Tại checkpoint READ ONLY ngày 07/11, DB cấu hình ở `20261104_0027`; 69 bảng nghiệp vụ đủ, có 4 delta. Đây là bằng chứng lịch sử, chưa đọc lại hoặc DDL/UPDATE DB thật trong lần soạn checklist 08/11.
+- Source schema head hiện tại `20261108_0030`: theo yêu cầu chủ dự án đã gỡ MFA và xóa bốn bảng bảo mật trên DB demo mới sau backup/restore thử; 65 bảng còn lại giữ nguyên nội dung/sequence. [Biên bản và rollback](staff-security-retirement-2026-11-08.md). Checkpoint 07/11 ở 0027 với 69 bảng/4 delta là bằng chứng lịch sử, không phải trạng thái DB mới hiện nay.
 - `0028_gift_request_key`: thêm một cột nullable và unique index theo hướng idempotency đã được chủ dự án duyệt; không backfill key giả hoặc đổi dòng quà cũ.
 - `0029_restore_appointment_indexes`: sửa hai index đã thuộc baseline nhưng thiếu ở một số DB import/stamp: `ix_lichhen_manv`, `ix_lichhen_ngaygio`. Kiểm tên/cột/unique trước DDL, chỉ tạo cái thiếu, giữ composite index và toàn bộ baseline index khi downgrade. Đây là gói repair để review trước áp dụng vận hành.
 - Model giữ FK/CASCADE/unique và composite index từ migration lịch sử. Không sửa migration cũ hoặc tự động drop constraint/index từ autogenerate.
@@ -22,6 +22,8 @@ Source và commit theo nhóm ở [progress.md](progress.md). [Kiến trúc](arch
 Hosted CI `.github/workflows/quality.yml` dùng cùng build/backend/frontend/Node và tám suite browser qua dispatcher. **Chưa có hosted CI trên commit cuối vì chưa push theo yêu cầu**; không suy từ local sang hosted xanh. Các probe manual còn giữ được ghi riêng trong catalog, không tính là đã rerun nếu không có log mới.
 
 ## FIX-03b — checklist phương án A (chốt ngày 08/11/2026)
+
+Checkpoint gộp bên dưới hoàn thành ở 0029. Sau đó yêu cầu riêng gỡ MFA đã nâng DB mới lên **0030**; dữ liệu nghiệp vụ không đổi, xem biên bản ở trên. Mục đối soát thời gian lịch sử vẫn mở.
 
 **Quyết định thay thế ngày 08/11:** chủ dự án yêu cầu import từ `Spa1`, sau đó chọn **giữ dữ liệu DB mới, gộp dữ liệu cũ**. Quyết định này thay bước chỉ nhập lại qua app/không đưa dữ liệu cũ vào DB mới của phương án A ban đầu. Đã backup, gộp thử trên bản restore cô lập, gộp vào `Spa1_demo_v2` và kiểm nội dung; chưa đổi `.env`, kết nối dịch vụ, worker/provider hay deploy. Không sửa `Spa1` hoặc backfill giờ cũ. Ngày VN của dữ liệu cũ chưa được xác minh, nên FIX-03b chưa hoàn tất.
 
@@ -40,7 +42,7 @@ Gộp dữ liệu DB mới đã được chủ dự án yêu cầu và đã th�
 1. Hoàn thành đối soát ở trên; dữ liệu cũ đã được gộp nguyên giờ vào DB mới theo yêu cầu cập nhật. Chưa được coi lịch sử đã theo contract VN; không backfill đoán.
 2. Đọc schema/revision đích ở READ ONLY. Nếu khác baseline đã kiểm, đối chiếu riêng; không stamp đoán hoặc chạy autogenerate remove.
 3. Hai backup trước gộp đã thử restore trên đích cô lập và đối chiếu merge đạt. Nếu cần rollback dữ liệu, dùng backup đích trước gộp, sau khi được duyệt và đã giữ các giao dịch phát sinh sau backup; không restore vào DB nguồn. Bản backup sau gộp chưa được thử restore riêng.
-4. Sau khi gói schema/môi trường/thời điểm và DB demo mới được duyệt, chuyển code + toàn bộ build/manifest tương ứng cùng kết nối DB theo quy trình phát hành. Với phương án A, không upgrade DB cũ đang chạy; DB mới phải sẵn sàng ở 0029 trước khi chuyển dịch vụ.
+4. Sau khi gói schema/môi trường/thời điểm và DB demo mới được duyệt, chuyển code + toàn bộ build/manifest tương ứng cùng kết nối DB theo quy trình phát hành. Không upgrade DB cũ đang chạy; DB mới phải ở head hiện tại **0030** trước khi chuyển dịch vụ. Server cổng 5000 đang giữ env `Spa1` cũ; cần dừng và chạy lại từ terminal mới để nạp `.env` trỏ DB demo mới, không tự mở worker/provider.
 5. Smoke đa vai trò, gift retry chỉ một dòng, doanh thu theo ngày VN, thanh toán và công/lương; chỉ mở worker/provider sau đối soát. QR hiển thị hoặc dialog đóng không chứng minh đã thanh toán. Pilot thật/device/provider và đối soát nhiều kỳ thuộc kế hoạch vận hành riêng.
 
 ## Rollback

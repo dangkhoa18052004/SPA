@@ -41,6 +41,9 @@ MARKERS = [
     ("20261015_0021", "table", "report_export_audit", None),
     ("20261015_0022", "table", "ai_chat_job", None),
     ("20261015_0023", "table", "staff_mfa", None),
+    ("20261015_0023", "table", "staff_recovery_code", None),
+    ("20261015_0023", "table", "staff_step_up", None),
+    ("20261015_0023", "table", "staff_security_audit", None),
     ("20261021_0024", "table", "skin_analysis", None),
     ("20261023_0025", "column", "loyalty_reward", "allow_points_redemption"),
     ("20261023_0025", "column", "loyalty_reward_redemption", "issuance_source"),
@@ -80,6 +83,20 @@ def detect(engine):
         if table not in columns:
             columns[table] = {c["name"] for c in insp.get_columns(table)}
         return column in columns[table]
+
+    retired = {'staff_mfa', 'staff_recovery_code', 'staff_step_up', 'staff_security_audit'}
+    later = [m for m in MARKERS if m[0] > '20261015_0023']
+    if not retired.intersection(tables) and any(has(k, t, c) for _, k, t, c in later):
+        # A schema after 0023 with all factors removed is only recognizable as
+        # 0030 if every remaining marker and the 0029 baseline repair are present.
+        remaining = [m for m in MARKERS if m[0] != '20261015_0023']
+        repaired = {i['name']: i for i in insp.get_indexes('lichhen')}
+        correct_indexes = all(name in repaired and repaired[name]['column_names'] == cols
+                              and not repaired[name]['unique'] for name, cols in
+                              {'ix_lichhen_manv': ['manv'], 'ix_lichhen_ngaygio': ['ngaygio']}.items())
+        if all(has(k, t, c) for _, k, t, c in remaining) and correct_indexes:
+            return 'legacy', '20261108_0030'
+        return 'unknown', None
 
     revision = BASELINE
     for rev, markers in groupby(MARKERS, key=lambda row: row[0]):

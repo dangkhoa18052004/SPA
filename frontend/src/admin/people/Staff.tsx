@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Rate, Result, Select, Space, Statistic, Switch, Table, Tag } from 'antd';
+import { App, Button, Card, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Rate, Result, Select, Space, Statistic, Switch, Table, Tag } from 'antd';
 import { api, del, post, put } from '../../api';
 import { ResourceState, useResource } from '../../components';
 import { useQuery } from '../../router';
@@ -15,7 +15,6 @@ import '../catalog/catalog.css';
 type StaffValues = { hoten: string; taikhoan: string; matkhau?: string; email?: string; sdt?: string; macv: number; role: string; trangthai: boolean };
 const roleTag = (role: string) => <Tag color={roleLabels[role]?.color}>{roleLabels[role]?.label || role}</Tag>;
 const statusTag = (active: boolean) => <Tag color={active ? 'green' : 'default'}>{active ? 'Đang hoạt động' : 'Đã vô hiệu'}</Tag>;
-const STEP_UP_NOTE = 'Thay đổi tài khoản, vai trò và trạng thái nhân viên cần xác minh hai bước; dữ liệu đang nhập được giữ trong lúc xác minh.';
 
 function StaffForm({ editing, positions, onClose, onSaved }: { editing: StaffMember | 'new' | null; positions: Position[]; onClose: () => void; onSaved: () => void }) {
   const [form] = Form.useForm<StaffValues>();
@@ -39,7 +38,6 @@ function StaffForm({ editing, positions, onClose, onSaved }: { editing: StaffMem
     if (file) body.append('anhnhanvien', file);
     setBusy(true);
     try {
-      // The API asks for step-up verification; api() shows the dialog and resends this same form.
       const result = await api<{ msg: string }>(isNew ? '/api/admin/staff/add' : `/api/admin/staff/${current!.manv}`, { method: isNew ? 'POST' : 'PUT', body });
       message.success(result.msg); onSaved();
     } catch (e) { message.error((e as Error).message); } finally { setBusy(false); }
@@ -48,7 +46,6 @@ function StaffForm({ editing, positions, onClose, onSaved }: { editing: StaffMem
     macv: current.macv ?? positions.find(p => p.tencv === current.chucvu)?.macv, role: current.role, trangthai: current.trangthai } : { trangthai: true, role: 'staff' };
   return <Drawer open={editing !== null} onClose={close} width={560} destroyOnHidden maskClosable={!busy} title={isNew ? 'Thêm nhân viên' : `Sửa nhân viên #${current?.manv}`}
     footer={<Space><Button onClick={close} disabled={busy}>Hủy</Button><Button type="primary" loading={busy} onClick={() => form.submit()} data-testid="staff-save">Lưu</Button></Space>}>
-    <Alert type="info" showIcon message={STEP_UP_NOTE} style={{ marginBottom: 16 }} />
     <Form form={form} layout="vertical" initialValues={initial} onFinish={save} disabled={busy}>
       <Form.Item label="Ảnh đại diện"><div className="catalog-image-field"><img src={preview} alt="" style={{ borderRadius: '50%', width: 90 }} />
         <FilePick accept="image/jpeg,image/png,image/webp" label="Ảnh nhân viên" onPick={f => { if (!f) return; const e = imageError(f); if (e) { message.error(e); return; } setFile(f); setPreview(URL.createObjectURL(f)); }} /></div></Form.Item>
@@ -158,7 +155,7 @@ function PositionForm({ editing, onClose, onSaved }: { editing: Position | 'new'
   return <Modal open={editing !== null} title={current ? `Sửa chức vụ #${current.macv}` : 'Thêm chức vụ'} onCancel={() => { if (!busy) onClose(); }} footer={null} destroyOnHidden>
     <Form form={form} layout="vertical" onFinish={save} disabled={busy} initialValues={current ? { tencv: current.tencv, dongiagio: Number(current.dongiagio) } : undefined}>
       <Form.Item label="Tên chức vụ" name="tencv" rules={[{ required: true, whitespace: true, message: 'Nhập tên chức vụ' }, { min: 2, max: 50 }]}><Input placeholder="Ví dụ: Kỹ thuật viên chính" /></Form.Item>
-      <Form.Item label="Đơn giá theo giờ (VNĐ)" name="dongiagio" rules={[{ required: true, message: 'Nhập đơn giá' }]} extra="Dùng cho bảng lương theo giờ công đã duyệt. Thay đổi cần xác minh hai bước.">
+      <Form.Item label="Đơn giá theo giờ (VNĐ)" name="dongiagio" rules={[{ required: true, message: 'Nhập đơn giá' }]} extra="Dùng cho bảng lương theo giờ công đã duyệt.">
         <InputNumber<number> min={0} max={10000000} step={1000} precision={0} style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')} parser={v => Number((v || '').replace(/\./g, ''))} /></Form.Item>
       <Space><Button onClick={onClose} disabled={busy}>Hủy</Button><Button type="primary" htmlType="submit" loading={busy} data-testid="position-save">Lưu</Button></Space>
     </Form>

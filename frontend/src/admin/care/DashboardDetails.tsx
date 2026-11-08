@@ -17,7 +17,7 @@ function AiPanel({ from, to }: { from: string; to: string }) {
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   async function generate() {
     if (inFlight.current) return; inFlight.current = true; setBusy(true); setError(''); setResult(undefined);
-    try { const value = await api<AiSummary>('/api/ai/business-summary', { method: 'POST', body: JSON.stringify({ from, to }) }, false, 30000); if (active.current) setResult(value); }
+    try { const value = await api<AiSummary>('/api/ai/business-summary', { method: 'POST', body: JSON.stringify({ from, to }) }, 30000); if (active.current) setResult(value); }
     catch (e) { if (active.current) setError((e as Error).message); } finally { inFlight.current = false; if (active.current) setBusy(false); }
   }
   return <Card className="care-section" id="ai-summary-panel" title="Tóm tắt kinh doanh bằng AI"><p>AI nhận số liệu tổng hợp của khoảng ngày đang xem. Các con số do hệ thống tính; nhận xét và gợi ý cần được kiểm tra trước khi áp dụng.</p><ResourceState {...state} />

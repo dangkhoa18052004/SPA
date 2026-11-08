@@ -3,7 +3,7 @@ import type { Me } from '../types';
 import { adminMenu, findPage, isAppPath, normalizePath } from './navigation';
 
 const me = (role: string, features: Partial<Me['features']> = {}): Me => ({ user: { id: 1, name: 'An', role }, branches: [], managed_branch_ids: [],
-  features: { attendance: true, payroll: true, employee_portal: true, business_portal: true, crm: true, bi: true, staff_security: true, ...features } });
+  features: { attendance: true, payroll: true, employee_portal: true, business_portal: true, crm: true, bi: true, ...features } });
 const hrefs = (value: Me) => adminMenu(value).flatMap(g => g.items.map(i => i.href));
 
 describe('shared admin menu', () => {

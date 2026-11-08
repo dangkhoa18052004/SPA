@@ -34,7 +34,7 @@ class ChatBrowser(Browser):
 
 def main():
     artifacts = ROOT / '.test-tmp' / ('ai-chat-navigation-' + uuid4().hex[:8]); artifacts.mkdir(parents=True)
-    app = create_app(dict(TESTING=True, APP_ENV='testing', STAFF_SECURITY_ENABLED=False, SQLALCHEMY_DATABASE_URI='sqlite:///' + (artifacts / 'test.db').as_posix(),
+    app = create_app(dict(TESTING=True, APP_ENV='testing', SQLALCHEMY_DATABASE_URI='sqlite:///' + (artifacts / 'test.db').as_posix(),
         SECRET_KEY='chat-navigation-session', JWT_SECRET_KEY='chat-navigation-private-at-least-32-chars',
         AI_CHAT_JOBS_ENABLED=True, GEMINI_API_KEY='mock-only', AUTH_RATE_LIMIT_ENABLED=False, OBSERVABILITY_ENABLED=False,
         ATTENDANCE_ENABLED=False, CUSTOMER_BOOKING_REACT_ENABLED=True, RECOMMENDATION_METRICS_ENABLED=False, SEPAY_POLL_ENABLED=False))

@@ -30,7 +30,7 @@ from app.services import package_service as ps, appointment_service, email_servi
 
 artifacts = ROOT / '.test-tmp' / ('phase4-browser-' + uuid4().hex[:8])
 artifacts.mkdir(parents=True)
-app = create_app(dict(TESTING=True, APP_ENV='testing', STAFF_SECURITY_ENABLED=False, SQLALCHEMY_DATABASE_URI='sqlite://',
+app = create_app(dict(TESTING=True, APP_ENV='testing', SQLALCHEMY_DATABASE_URI='sqlite://',
     AI_CHAT_JOBS_ENABLED=False,
     SECRET_KEY='phase4-only-session-secret', JWT_SECRET_KEY='phase4-only-jwt-secret-at-least-32-chars',
     BUSINESS_PORTAL_ENABLED=True, CUSTOMER_BOOKING_REACT_ENABLED=True, EMPLOYEE_PORTAL_ENABLED=True,

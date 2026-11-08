@@ -315,7 +315,7 @@ def file_app(tmp_path, monkeypatch):
     application = create_app(dict(TESTING=True, APP_ENV='testing', SQLALCHEMY_DATABASE_URI=url,
                                   SQLALCHEMY_ENGINE_OPTIONS=dict(connect_args={'timeout': 30}),
                                   SECRET_KEY='rfid-concurrency', JWT_SECRET_KEY='rfid-concurrency-at-least-32-characters!',
-                                  IOT_DEVICE_KEYS=f'{DEVICE}={KEY}', STAFF_SECURITY_ENABLED=False))
+                                  IOT_DEVICE_KEYS=f'{DEVICE}={KEY}', ))
     monkeypatch.setattr(rfid_service, 'vn_now', lambda: NOW)
     with application.app_context():
         db.create_all()

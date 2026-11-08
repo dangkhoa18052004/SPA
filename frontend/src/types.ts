@@ -1,5 +1,5 @@
 export type Me = { user: { id: number; name: string; role: string }; branches: Branch[];
-  managed_branch_ids: number[]; features: { attendance: boolean; payroll: boolean; simple_attendance?: boolean; employee_portal?: boolean; business_portal?: boolean; admin_booking?: boolean; admin_billing?: boolean; admin_catalog?: boolean; admin_people?: boolean; admin_care?: boolean; crm?: boolean; recommendation_metrics?: boolean; bi?: boolean; observability?: boolean; staff_security?: boolean } };
+  managed_branch_ids: number[]; features: { attendance: boolean; payroll: boolean; simple_attendance?: boolean; employee_portal?: boolean; business_portal?: boolean; admin_booking?: boolean; admin_billing?: boolean; admin_catalog?: boolean; admin_people?: boolean; admin_care?: boolean; crm?: boolean; recommendation_metrics?: boolean; bi?: boolean; observability?: boolean } };
 export type Branch = { id: number; name: string; address: string; active: boolean;
   policy?: Policy & { id: number; version: number }; members?: { staff_id: number; can_manage: boolean; name: string }[] };
 export type Policy = { latitude: number; longitude: number; radius_m: number; max_accuracy_m: number;

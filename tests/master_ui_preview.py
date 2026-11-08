@@ -25,7 +25,7 @@ def main():
     app.config.update(CUSTOMER_PUBLIC_UI_ENABLED=True, CUSTOMER_ACCOUNT_REACT_ENABLED=True,
         CUSTOMER_BOOKING_REACT_ENABLED=True, EMPLOYEE_PORTAL_ENABLED=True, BUSINESS_PORTAL_ENABLED=True,
         ADMIN_CARE_REACT_ENABLED=True, ADMIN_BOOKING_REACT_ENABLED=True, ADMIN_PEOPLE_REACT_ENABLED=True,
-        STAFF_SECURITY_ENABLED=False, MAIL_SUPPRESS_SEND=True, SESSION_COOKIE_SECURE=False,
+        MAIL_SUPPRESS_SEND=True, SESSION_COOKIE_SECURE=False,
         SEPAY_API_KEY='', VIETQR_BANK_BIN='', VIETQR_ACCOUNT_NO='', GEMINI_API_KEY='')
     app.jinja_env.auto_reload = True
     # sqlite:// shares one connection; serialize browser requests so parallel
@@ -44,7 +44,7 @@ def main():
     if args.all_ui:
         app.config.update(ADMIN_BILLING_REACT_ENABLED=True, ADMIN_CATALOG_REACT_ENABLED=True,
             CRM_ENABLED=True, BI_REPORTS_ENABLED=True, ATTENDANCE_ENABLED=True,
-            PAYROLL_V2_ENABLED=True, STAFF_SECURITY_ENABLED=True)
+            PAYROLL_V2_ENABLED=True)
     if args.payments:
         app.config.update(VIETQR_BANK_ID='970407',VIETQR_ACCOUNT_NO='000000000000',VIETQR_ACCOUNT_NAME='QA NOT A REAL ACCOUNT')
     # app/config.py loads .env, so the real Resend key is in this process. Remove it (any missed path then

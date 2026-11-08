@@ -16,7 +16,6 @@ from ..models import NhanVien, CaLam, LichHen, ChiTietLichHen, KhachHang, Appoin
 from ..operations_models import (Branch, BranchMembership, BranchGeoPolicy, AttendanceEvent,
     AttendanceSession, AttendanceAdjustment, AttendancePeriod, PayrollPeriod, PayrollLine, OperationsAudit)
 from ..services import attendance_service as att, payroll_service as payroll
-from ..services.staff_security_service import step_up_required
 
 operations_bp = Blueprint('operations', __name__)
 
@@ -95,7 +94,6 @@ def me():
         branches=[branch_data(b) for b in Branch.query.filter(Branch.id.in_(att.allowed_branches(actor)))],
         managed_branch_ids=att.allowed_branches(actor, True),
         features=dict(attendance=bool(current_app.config.get('ATTENDANCE_ENABLED')),
-            staff_security=bool(current_app.config.get('STAFF_SECURITY_ENABLED')),
             bi=bool(current_app.config.get('BI_REPORTS_ENABLED')), observability=bool(current_app.config.get('OBSERVABILITY_ENABLED')),
             crm=bool(current_app.config.get('CRM_ENABLED')), recommendation_metrics=bool(current_app.config.get('RECOMMENDATION_METRICS_ENABLED')),
             employee_portal=bool(current_app.config.get('EMPLOYEE_PORTAL_ENABLED')),
@@ -274,11 +272,6 @@ def branches():
     if actor.role != 'admin':
         raise att.OperationsError('Chỉ admin được tạo cơ sở', 403)
     # Creating a location also creates its GPS/payroll policy.
-    if current_app.config.get('STAFF_SECURITY_ENABLED'):
-        from ..services.staff_security_service import require_elevation
-        blocked = require_elevation(actor)
-        if blocked is not None:
-            return blocked
     if att.simple_mode():
         raise att.OperationsError('Chấm công đang dùng một địa điểm cố định; không cần thêm cơ sở', 409)
     data = body()
@@ -296,7 +289,6 @@ def branches():
 
 @operations_bp.post('/api/admin/branches/<int:branch_id>/policy')
 @staff_api(admin=True)
-@step_up_required
 def policy(branch_id):
     data = body()
     item = att.save_policy(g.current_user, branch_id, data.get('settings'), data.get('reason'))
@@ -306,7 +298,6 @@ def policy(branch_id):
 
 @operations_bp.put('/api/admin/branches/<int:branch_id>/members/<int:staff_id>')
 @staff_api(admin=True)
-@step_up_required
 def membership(branch_id, staff_id):
     if att.simple_mode():
         raise att.OperationsError('Nhân viên được dùng địa điểm cố định tự động; không cần phân cơ sở', 409)
@@ -384,7 +375,6 @@ def missing_attendance():
 
 @operations_bp.post('/api/admin/attendance/<int:session_id>/approve')
 @staff_api(manage=True)
-@step_up_required
 def approve_attendance(session_id):
     item = att.approve_session(g.current_user, get_item(AttendanceSession, session_id), body())
     db.session.commit()
@@ -393,7 +383,6 @@ def approve_attendance(session_id):
 
 @operations_bp.post('/api/admin/attendance/exceptions')
 @staff_api(manage=True)
-@step_up_required
 def attendance_exception():
     item = att.record_exception(g.current_user, body())
     db.session.commit()
@@ -410,7 +399,6 @@ def pending_adjustments():
 
 @operations_bp.post('/api/admin/attendance-adjustments/<int:item_id>/decide')
 @staff_api(manage=True)
-@step_up_required
 def decide_adjustment(item_id):
     item = att.decide_adjustment(g.current_user, get_item(AttendanceAdjustment, item_id), body())
     db.session.commit()
@@ -431,7 +419,6 @@ def attendance_periods():
 
 @operations_bp.post('/api/admin/attendance-periods/<int:period_id>/lock')
 @staff_api(manage=True)
-@step_up_required
 def lock_attendance(period_id):
     item = payroll.lock_attendance_period(g.current_user, get_item(AttendancePeriod, period_id), body().get('reason'))
     db.session.commit()
@@ -452,7 +439,6 @@ def payroll_periods():
     return jsonify(page(PayrollPeriod.query.filter(PayrollPeriod.branch_id.in_(att.allowed_branches(g.current_user, True))).order_by(PayrollPeriod.from_date.desc()), payroll.period_data))
 
 
-@step_up_required
 def create_payroll_period():
     require_payroll()
     period = payroll.build_payroll(g.current_user, get_item(AttendancePeriod,
@@ -473,7 +459,6 @@ def payroll_detail(period_id):
 
 @operations_bp.post('/api/admin/payroll-periods/<int:period_id>/reconcile')
 @staff_api(manage=True)
-@step_up_required
 def reconcile_payroll(period_id):
     require_payroll()
     item = payroll.reconcile_draft(g.current_user, get_item(PayrollPeriod, period_id), body())
@@ -483,7 +468,6 @@ def reconcile_payroll(period_id):
 
 @operations_bp.post('/api/admin/payroll-lines/<int:line_id>/adjust')
 @staff_api(manage=True)
-@step_up_required
 def payroll_adjust(line_id):
     require_payroll()
     item = payroll.adjust_line(g.current_user, get_item(PayrollLine, line_id), body())
@@ -494,7 +478,6 @@ def payroll_adjust(line_id):
 @operations_bp.post('/api/admin/payroll-periods/<int:period_id>/approve')
 @operations_bp.post('/api/admin/payroll-periods/<int:period_id>/lock')
 @staff_api(manage=True)
-@step_up_required
 def payroll_transition(period_id):
     require_payroll()
     item = payroll.transition(g.current_user, get_item(PayrollPeriod, period_id), body(), request.path.rsplit('/', 1)[1])
@@ -504,7 +487,6 @@ def payroll_transition(period_id):
 
 @operations_bp.get('/api/admin/payroll-periods/<int:period_id>/export.csv')
 @staff_api(manage=True)
-@step_up_required
 def payroll_export(period_id):
     period = get_item(PayrollPeriod, period_id)
     att.require_branch(g.current_user, period.branch_id, True)
