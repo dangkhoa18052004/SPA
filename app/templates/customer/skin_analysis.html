@@ -2,121 +2,259 @@
 
 {% block body_class %}is-subpage{% endblock %}
 
-{% block title %}{{ 'Chi tiết kết quả soi da' if analysis_id else 'Soi da bằng AI' }} - Bin Spa{% endblock %}
+{% block title %}{{ 'Chi tiết kết quả soi da' if analysis_id else 'Soi da chuyên sâu bằng AI' }} - Bin Spa{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/customers/skin-analysis.css', v='3.0') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/customers/skin-analysis.css', v='4.0') }}">
 {% endblock %}
 
 {% block content %}
-<div class="skin-page" data-analysis-id="{{ analysis_id or '' }}">
-    <header class="skin-head">
-        <h1 class="page-title">{{ 'Chi tiết kết quả soi da' if analysis_id else 'Soi da bằng AI' }}</h1>
+<!-- Hero Header chuẩn nhận diện thương hiệu Bin Spa -->
+<section class="services-header skin-hero-header">
+    <div class="container">
+        <h1>{{ 'Chi tiết kết quả soi da' if analysis_id else 'Soi da chuyên sâu bằng AI' }}</h1>
+        <p class="skin-hero-sub">
+            {{ 'Hồ sơ soi da và tình trạng các vùng da được lưu trữ an toàn trong tài khoản của bạn.' if analysis_id else 'Công nghệ AI phân tích tình trạng da, đánh giá mật độ bít tắc & điểm sưng viêm và đề xuất liệu trình chăm sóc tối ưu nhất từ Bin Spa.' }}
+        </p>
         {% if analysis_id %}
-        <p class="skin-lead">Toàn bộ điểm AI tìm thấy, sắp xếp theo độ tin cậy cao đến thấp.</p>
-        <a class="skin-btn skin-btn-ghost" href="{{ url_for('skin.page', analysis=analysis_id) }}">Quay lại kết quả nổi bật</a>
-        <p class="skin-status" id="skinStatus" role="status" aria-live="polite"></p>
-        {% else %}
-        <p class="skin-lead">Chụp hoặc tải ảnh khuôn mặt, AI sẽ đánh dấu các điểm mụn nổi bật để bạn tham khảo.</p>
+        <div class="skin-hero-action">
+            <a class="btn btn-outline" style="color: #fff; border-color: rgba(255,255,255,0.7);" href="{{ url_for('skin.page', analysis=analysis_id) }}">
+                <i class="fas fa-arrow-left"></i> Quay lại kết quả nổi bật
+            </a>
+        </div>
         {% endif %}
-    </header>
+    </div>
+</section>
 
-    <section class="skin-card skin-capture" id="skinCapture" aria-labelledby="skin-capture-title" {% if analysis_id %}hidden{% endif %}>
-        <h2 id="skin-capture-title">Ảnh mới</h2>
-        <form id="skinForm" class="skin-capture-grid" novalidate>
-            <label class="skin-drop" for="skinFile">
-                <img id="skinPreview" alt="Ảnh đã chọn" hidden>
-                <span class="skin-drop-icon" id="skinDropIcon" aria-hidden="true"><i class="fas fa-camera"></i></span>
-                <span id="skinDropText">Chọn hoặc chụp ảnh khuôn mặt</span>
-            </label>
-            <input type="file" id="skinFile" accept="image/jpeg,image/png,image/webp" class="visually-hidden">
+<div class="container skin-main-container" data-analysis-id="{{ analysis_id or '' }}">
 
-            <div class="skin-capture-side">
-                <details class="skin-tips">
-                    <summary>Mẹo chụp ảnh để AI nhận diện tốt hơn</summary>
-                    <ul>
-                        <li>Chụp chính diện, cả khuôn mặt nằm trong khung, mặt chiếm phần lớn ảnh.</li>
-                        <li>Ánh sáng ban ngày chiếu đều, không đèn flash, không bộ lọc làm đẹp.</li>
-                        <li>Giữ máy chắc tay; nên dùng camera sau hoặc nhờ người chụp.</li>
-                    </ul>
-                </details>
-
-                <label class="skin-consent">
-                    <input type="checkbox" id="skinConsent" value="{{ consent_version }}">
-                    <span>Tôi đồng ý cho Bin Spa lưu ảnh khuôn mặt và kết quả phân tích này vào tài khoản của tôi để theo dõi tình trạng da. Ảnh chỉ tôi xem được và tôi có thể xóa bất cứ lúc nào.</span>
-                </label>
-
-                <button type="submit" class="skin-btn skin-submit" id="skinSubmit" disabled>Phân tích</button>
-                {% if not analysis_id %}<p class="skin-status" id="skinStatus" role="status" aria-live="polite"></p>{% endif %}
-            </div>
-        </form>
-    </section>
-
-    <section class="skin-card skin-result" id="skinResult" aria-labelledby="skin-result-title" hidden>
-        <div class="skin-section-head">
-            <h2 id="skin-result-title">{{ 'Toàn bộ kết quả' if analysis_id else 'Kết quả nổi bật' }}</h2>
-            <button type="button" class="skin-btn skin-btn-ghost" id="skinAgain" {% if analysis_id %}hidden{% endif %}>Phân tích ảnh khác</button>
+    <!-- CARD 1: KHUNG CHỤP ẢNH & TẢI ẢNH -->
+    <section class="skin-card skin-capture-card" id="skinCaptureCard" aria-labelledby="capture-title" {% if analysis_id %}hidden{% endif %}>
+        <div class="skin-card-header">
+            <h2 id="capture-title"><i class="fas fa-camera"></i> Chọn hoặc chụp ảnh khuôn mặt</h2>
+            <p class="skin-card-desc">Chụp ảnh trực tiếp với khung căn chỉnh khuôn mặt hoặc tải ảnh từ điện thoại/máy tính.</p>
         </div>
-        <div class="skin-banner" id="skinBanner" hidden></div>
 
-        <div id="skinResultBody">
-            <p class="skin-note">{{ 'Chọn số điểm để đối chiếu vị trí trên ảnh.' if analysis_id else 'Hiển thị tối đa 8 điểm có độ tin cậy cao nhất trong ảnh. Mở chi tiết để xem toàn bộ kết quả.' }}</p>
-            <div class="skin-result-grid">
-                <figure class="skin-figure" id="skinFigure">
-                    <div class="skin-stage">
-                        <img id="skinImage" alt="Ảnh khuôn mặt đã phân tích">
-                        <svg id="skinBoxes" aria-hidden="true"></svg>
+        <!-- Tab chuyển đổi giữa Camera và Upload -->
+        <div class="skin-input-tabs" role="tablist">
+            <button type="button" class="skin-tab-btn active" id="tabCamera" role="tab" aria-selected="true" data-mode="camera">
+                <i class="fas fa-video"></i> Chụp trực tiếp
+            </button>
+            <button type="button" class="skin-tab-btn" id="tabUpload" role="tab" aria-selected="false" data-mode="upload">
+                <i class="fas fa-cloud-upload-alt"></i> Tải ảnh từ máy
+            </button>
+        </div>
+
+        <!-- 1.1 Khối Camera trực tiếp -->
+        <div class="skin-mode-panel active" id="cameraPanel">
+            <div class="camera-stage" id="cameraStage">
+                <video id="skinVideo" autoplay playsinline muted></video>
+                <canvas id="calcCanvas" width="64" height="64" style="display:none;"></canvas>
+
+                <!-- Khung Oval căn chỉnh khuôn mặt -->
+                <div class="face-guide-overlay" id="faceGuide">
+                    <svg viewBox="0 0 400 480" class="face-oval-svg" aria-hidden="true">
+                        <ellipse cx="200" cy="240" rx="130" ry="170" class="face-oval-line"></ellipse>
+                    </svg>
+                    <div class="guide-instruction-badge" id="guideBadge">
+                        <i class="fas fa-user-circle"></i> Đưa khuôn mặt vào trong khung oval
                     </div>
-                    <figcaption class="skin-coverage" id="skinCoverage"></figcaption>
-                </figure>
-                <div class="skin-highlights">
-                    <div id="skinHighlights"></div>
-                    <a class="skin-btn skin-detail-link" id="skinDetailLink" hidden>Xem chi tiết</a>
+                </div>
+
+                <!-- Cảnh báo ánh sáng môi trường thời gian thực -->
+                <div class="lighting-banner is-good" id="lightingBanner">
+                    <i class="fas fa-sun" id="lightingIcon"></i>
+                    <span id="lightingText">Đang kiểm tra ánh sáng...</span>
                 </div>
             </div>
 
-            <div class="skin-detail" id="skinDetail" hidden>
-                <div class="skin-detail-head">
-                    <p>Sắp xếp theo độ tin cậy cao → thấp; điểm chưa có mức đánh giá nằm cuối.</p>
-                    <label class="skin-switch"><input type="checkbox" id="skinShowAll"> Hiện tất cả điểm trên ảnh</label>
+            <!-- Bộ nút chọn góc chụp -->
+            <div class="angle-picker-wrap">
+                <span class="angle-label"><i class="fas fa-arrows-spin"></i> Góc chụp hiện tại:</span>
+                <div class="angle-buttons" id="angleBtns">
+                    <button type="button" class="angle-btn active" data-angle="Chính diện">
+                        <i class="fas fa-user"></i> Chính diện
+                    </button>
+                    <button type="button" class="angle-btn" data-angle="Nghiêng trái">
+                        <i class="fas fa-arrow-turn-down"></i> Nghiêng trái
+                    </button>
+                    <button type="button" class="angle-btn" data-angle="Nghiêng phải">
+                        <i class="fas fa-arrow-turn-up"></i> Nghiêng phải
+                    </button>
                 </div>
-                <table class="skin-table">
-                    <caption class="visually-hidden">Chi tiết từng điểm AI tìm thấy</caption>
-                    <thead><tr><th scope="col">Điểm</th><th scope="col">Loại</th><th scope="col">Độ tin cậy của AI</th><th scope="col">Khả năng khác</th></tr></thead>
-                    <tbody id="skinTable"></tbody>
-                </table>
-                <div class="skin-more">
-                    <span id="skinPageInfo"></span>
-                    <button type="button" class="skin-btn skin-btn-ghost" id="skinMore">Xem thêm</button>
+            </div>
+
+            <!-- Nút bấm chụp -->
+            <div class="shutter-control">
+                <button type="button" class="shutter-trigger" id="shutterBtn" aria-label="Bấm chụp ảnh">
+                    <span class="shutter-circle"><i class="fas fa-camera"></i></span>
+                </button>
+                <p class="shutter-hint">Bấm nút tròn để chụp góc đã chọn</p>
+            </div>
+        </div>
+
+        <!-- 1.2 Khối Tải ảnh (Upload) -->
+        <div class="skin-mode-panel" id="uploadPanel" hidden>
+            <label class="skin-dropzone" for="skinFileInput" id="dropzoneLabel">
+                <input type="file" id="skinFileInput" accept="image/jpeg,image/png,image/webp" multiple class="visually-hidden">
+                <div class="dropzone-inner">
+                    <div class="dropzone-icon"><i class="fas fa-images"></i></div>
+                    <h3>Bấm để chọn ảnh hoặc kéo thả vào đây</h3>
+                    <p>Hỗ trợ JPG, PNG, WebP (Có thể chọn nhiều ảnh các góc mặt)</p>
+                </div>
+            </label>
+        </div>
+
+        <!-- Khay ảnh đã chụp / đã tải lên (Photo Tray Gallery) -->
+        <div class="captured-gallery-wrap" id="capturedGallery" hidden>
+            <div class="gallery-title-bar">
+                <h3><i class="fas fa-layer-group"></i> Ảnh đã chụp / tải lên (<span id="photoCount">0</span>)</h3>
+                <small class="text-muted">Chọn ảnh chính để phân tích</small>
+            </div>
+            <div class="photo-tray" id="photoTray"></div>
+        </div>
+
+        <!-- Điều khoản đồng ý & nút phân tích -->
+        <div class="skin-action-footer">
+            <label class="skin-consent-checkbox">
+                <input type="checkbox" id="skinConsent" value="{{ consent_version }}">
+                <span>Tôi đồng ý cho Bin Spa phân tích ảnh, lưu trữ vào hồ sơ cá nhân và nhận gợi ý liệu trình chăm sóc da từ AI. Ảnh chỉ tôi và chuyên viên Bin Spa xem được, tôi có thể xóa bất kỳ lúc nào.</span>
+            </label>
+
+            <button type="button" class="btn btn-primary btn-lg skin-submit-cta" id="btnAnalyze" disabled>
+                <i class="fas fa-wand-magic-sparkles"></i> Bắt đầu phân tích da & nhận gợi ý
+            </button>
+            <div class="skin-status-banner" id="skinStatus" role="status" aria-live="polite"></div>
+        </div>
+    </section>
+
+    <!-- CARD 2: KẾT QUẢ PHÂN TÍCH TÌNH TRẠNG DA -->
+    <section class="skin-card skin-result-card" id="skinResultCard" aria-labelledby="result-title" hidden>
+        <div class="skin-card-header skin-flex-between">
+            <div>
+                <h2 id="result-title"><i class="fas fa-magnifying-glass-chart"></i> Bản đồ tình trạng da & Điểm cần chăm sóc</h2>
+                <p class="skin-card-desc">Đánh giá các vùng bít tắc lỗ chân lông và phản ứng viêm trên khuôn mặt.</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btnAgain" {% if analysis_id %}hidden{% endif %}>
+                <i class="fas fa-rotate-right"></i> Soi ảnh khác
+            </button>
+        </div>
+
+        <!-- Thẻ tổng quan tình trạng da -->
+        <div class="skin-health-overview" id="skinOverview">
+            <div class="overview-badge-row">
+                <div class="health-metric-card metric-inflamed">
+                    <div class="metric-icon"><i class="fas fa-fire-flame-curved"></i></div>
+                    <div class="metric-info">
+                        <span class="metric-label">Điểm sưng viêm / nhạy cảm</span>
+                        <strong class="metric-value" id="countInflamed">0</strong>
+                        <small class="metric-tip">Cần làm dịu & kháng khuẩn</small>
+                    </div>
+                </div>
+
+                <div class="health-metric-card metric-clogged">
+                    <div class="metric-icon"><i class="fas fa-circle-dot"></i></div>
+                    <div class="metric-info">
+                        <span class="metric-label">Điểm bít tắc / mụn cám, mụn ẩn</span>
+                        <strong class="metric-value" id="countClogged">0</strong>
+                        <small class="metric-tip">Cần làm sạch sâu & thanh lọc</small>
+                    </div>
+                </div>
+
+                <div class="health-metric-card metric-total">
+                    <div class="metric-icon"><i class="fas fa-shield-halved"></i></div>
+                    <div class="metric-info">
+                        <span class="metric-label">Tổng số điểm cần lưu ý</span>
+                        <strong class="metric-value" id="countTotal">0</strong>
+                        <small class="metric-tip" id="densityLabel">Mật độ nhẹ</small>
+                    </div>
+                </div>
+            </div>
+            <div class="overview-summary-callout" id="overviewSummaryText"></div>
+        </div>
+
+        <!-- Khu vực hiển thị ảnh & Bảng vùng da -->
+        <div class="skin-result-body">
+            <div class="skin-result-grid">
+                <!-- Cột trái: Ảnh khuôn mặt và các Pin định vị -->
+                <div class="skin-photo-col">
+                    <figure class="skin-stage-figure">
+                        <div class="skin-stage-box" id="skinStageBox">
+                            <img id="skinResultImg" alt="Khuôn mặt đã phân tích">
+                            <svg id="skinPinSvg" aria-hidden="true"></svg>
+                        </div>
+                        <figcaption class="skin-stage-caption" id="skinPinCaption"></figcaption>
+                    </figure>
+                </div>
+
+                <!-- Cột phải: Phân tích theo Vùng da (Zones) & Danh sách điểm -->
+                <div class="skin-info-col">
+                    <div class="zone-breakdown-card">
+                        <h3><i class="fas fa-map-location-dot"></i> Phân tích theo vùng khuôn mặt</h3>
+                        <div class="zone-list">
+                            <div class="zone-item">
+                                <div class="zone-icon"><i class="fas fa-t"></i></div>
+                                <div class="zone-content">
+                                    <strong>Vùng chữ T (Trán, Mũi, Cằm)</strong>
+                                    <p id="zoneTDesc">Tập trung tuyến bã nhờn, dễ xuất hiện mụn đầu đen và bít tắc.</p>
+                                </div>
+                            </div>
+                            <div class="zone-item">
+                                <div class="zone-icon"><i class="fas fa-u"></i></div>
+                                <div class="zone-content">
+                                    <strong>Vùng chữ U (Hai bên gò má)</strong>
+                                    <p id="zoneUDesc">Vùng da mỏng nhạy cảm, dễ kích ứng hoặc phát sinh mụn sưng viêm.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="focus-points-card">
+                        <div class="focus-points-head">
+                            <h3><i class="fas fa-list-check"></i> Các điểm cần chăm sóc</h3>
+                            <small class="text-muted">Bấm vào điểm để xem trên ảnh</small>
+                        </div>
+                        <div class="focus-points-scroll" id="focusPointsList"></div>
+                    </div>
                 </div>
             </div>
         </div>
-        <p class="skin-disclaimer" id="skinStatement" hidden></p>
-        <p class="skin-disclaimer">Kết quả AI mang tính tham khảo, không thay thế đánh giá chuyên môn.</p>
+
+        <p class="skin-disclaimer-note">
+            <i class="fas fa-circle-info"></i> Kết quả phân tích mang tính chất tham khảo, giúp định hướng chăm sóc da tại Spa và không thay thế chẩn đoán y khoa.
+        </p>
     </section>
 
+    <!-- CARD 3: GỢI Ý LIỆU TRÌNH TỪ AI GEMINI (TỰ ĐỘNG) -->
     {% if recommendations_enabled %}
-    <section class="skin-card skin-recs" id="skinRecs" aria-labelledby="skin-recs-title"
-             data-consent-version="{{ recommendation_consent_version }}" hidden>
-        <h2 id="skin-recs-title">Dịch vụ gợi ý cho bạn</h2>
-        <div id="skinRecsBody" aria-live="polite"></div>
+    <section class="skin-card skin-recs-card" id="skinRecs" aria-labelledby="recs-title" hidden>
+        <div class="skin-recs-head">
+            <span class="gemini-pill"><i class="fas fa-sparkles"></i> AI Gemini Đề Xuất</span>
+            <h2 id="recs-title">Liệu trình Bin Spa khuyên dùng cho làn da của bạn</h2>
+            <p class="skin-recs-summary" id="recsSummary"></p>
+        </div>
+        <div class="skin-recs-grid" id="recsGrid"></div>
     </section>
     {% endif %}
 
-    <section class="skin-card skin-history" aria-labelledby="skin-history-title" {% if analysis_id %}hidden{% endif %}>
-        <div class="skin-section-head">
-            <h2 id="skin-history-title">Lịch sử phân tích</h2>
-            <button type="button" class="skin-btn skin-btn-ghost" id="skinHistoryToggle" aria-expanded="false" aria-controls="skinHistoryPanel">Xem lịch sử</button>
+    <!-- CARD 4: LỊCH SỬ SOI DA -->
+    <section class="skin-card skin-history-card" aria-labelledby="history-title" {% if analysis_id %}hidden{% endif %}>
+        <div class="skin-card-header skin-flex-between">
+            <h2 id="history-title"><i class="fas fa-clock-rotate-left"></i> Lịch sử soi da</h2>
+            <button type="button" class="btn btn-outline btn-sm" id="btnToggleHistory" aria-expanded="false" aria-controls="historyPanel">
+                <i class="fas fa-eye"></i> Xem lịch sử
+            </button>
         </div>
-        <div id="skinHistoryPanel" hidden>
-            <p class="skin-empty" id="skinEmpty">Chưa có lần phân tích nào.</p>
-            <ul id="skinHistory" class="skin-history-list"></ul>
+        <div id="historyPanel" hidden>
+            <p class="skin-empty-notice" id="historyEmpty">Chưa có lần phân tích nào.</p>
+            <ul class="skin-history-list" id="historyList"></ul>
         </div>
     </section>
+
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="{{ url_for('static', filename='js/customers/skin-analysis-view.js', v='2.0') }}"></script>
-<script src="{{ url_for('static', filename='js/customers/skin-analysis.js', v='20261107.3') }}"></script>
+<script src="{{ url_for('static', filename='js/customers/skin-analysis-view.js', v='4.0') }}"></script>
+<script src="{{ url_for('static', filename='js/customers/skin-analysis.js', v='4.0') }}"></script>
 {% endblock %}

@@ -109,7 +109,6 @@ def create_app(config_overrides=None):
     # Đăng ký blueprints admin
     from .admin.staff_manage_bp import staff_manage_bp
     from .admin.service_manage_bp import service_manage_bp
-    from .admin.skin_service_map_bp import skin_service_map_bp
     from .admin.shift_manage_bp import shift_manage_bp
     from .admin.role_manage_bp import role_manage_bp
     from .admin.salary_manage_bp import salary_manage_bp
@@ -122,7 +121,6 @@ def create_app(config_overrides=None):
     app.register_blueprint(admin_bp, url_prefix="/admin")    
     app.register_blueprint(staff_manage_bp, url_prefix="/api/admin")
     app.register_blueprint(service_manage_bp, url_prefix="/api/admin")
-    app.register_blueprint(skin_service_map_bp, url_prefix="/api/admin")
     app.register_blueprint(shift_manage_bp, url_prefix="/api/admin")
     app.register_blueprint(role_manage_bp, url_prefix="/api/admin")
     app.register_blueprint(salary_manage_bp, url_prefix="/api/admin")

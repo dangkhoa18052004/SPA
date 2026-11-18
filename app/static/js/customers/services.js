@@ -6,6 +6,7 @@ const catalogFetch=(url,options)=>window.CustomerAuth?window.CustomerAuth.fetch(
 document.addEventListener('DOMContentLoaded',()=>{
     setupCatalogFilterDrawer();
     restoreCatalogFilters();loadCategories();loadAllServices();
+    initSkinRecommendationsBanner();
     document.getElementById('searchInput').addEventListener('input',()=>{
         clearTimeout(catalogTimer);catalogController?.abort();++catalogRequest;
         catalogTimer=setTimeout(()=>filterServices(),300);
@@ -69,10 +70,14 @@ async function loadAllServices(){
     }finally{if(request===catalogRequest)root.setAttribute('aria-busy','false');}
 }
 function displayServices(services){
+    const skinRecs = getStoredSkinRecommendations();
+    const recommendedIds = skinRecs?.serviceIds || [];
     document.getElementById('servicesGrid').innerHTML=services.map(s=>{
         if(window.CustomerCatalog)return window.CustomerCatalog.serviceCard(s,s.category_name||'Chưa phân loại');
         const id=Number(s.madv),name=catalogEsc(s.tendv);
-        return `<article class="service-card" data-service-id="${id}"><a class="service-image-container" href="/services/${id}" tabindex="-1" aria-hidden="true"><img class="service-image" src="${s.anhdichvu?'data:image/jpeg;base64,'+catalogEsc(s.anhdichvu):'/static/images/default-service.jpg'}" alt="" width="640" height="480" loading="lazy" onerror="this.onerror=null;this.src='/static/images/default-service.jpg'"></a><div class="service-content"><span class="service-category">${catalogEsc(s.category_name||'Chưa phân loại')}</span><h3 class="service-name"><a href="/services/${id}">${name}</a></h3><p class="service-description">${catalogEsc(s.mota)}</p><div class="service-meta"><span class="service-price">${s.regular_price ? `<del class="service-original-price">${formatPrice(s.regular_price)}</del> ` : ''}${formatPrice(s.gia)}</span><span>${Number(s.thoiluong)||0} phút</span></div><div class="service-actions"><a class="btn btn-primary" href="/appointments/create?service=${id}">Đặt lịch</a><a class="btn btn-outline" href="/services/${id}">Chi tiết</a></div></div></article>`;
+        const isMatched = recommendedIds.includes(id);
+        const skinBadge = isMatched ? `<span class="service-skin-badge"><i class="fas fa-sparkles"></i> Phù hợp với da bạn</span>` : '';
+        return `<article class="service-card ${isMatched ? 'is-skin-recommended' : ''}" data-service-id="${id}"><a class="service-image-container" href="/services/${id}" tabindex="-1" aria-hidden="true"><img class="service-image" src="${s.anhdichvu?'data:image/jpeg;base64,'+catalogEsc(s.anhdichvu):'/static/images/default-service.jpg'}" alt="" width="640" height="480" loading="lazy" onerror="this.onerror=null;this.src='/static/images/default-service.jpg'"></a><div class="service-content">${skinBadge}<span class="service-category">${catalogEsc(s.category_name||'Chưa phân loại')}</span><h3 class="service-name"><a href="/services/${id}">${name}</a></h3><p class="service-description">${catalogEsc(s.mota)}</p><div class="service-meta"><span class="service-price">${s.regular_price ? `<del class="service-original-price">${formatPrice(s.regular_price)}</del> ` : ''}${formatPrice(s.gia)}</span><span>${Number(s.thoiluong)||0} phút</span></div><div class="service-actions"><a class="btn btn-primary" href="/appointments/create?service=${id}">Đặt lịch</a><a class="btn btn-outline" href="/services/${id}">Chi tiết</a></div></div></article>`;
     }).join('');
 }
 function renderCatalogPagination(total){
@@ -85,3 +90,48 @@ function renderCatalogPagination(total){
 }
 function viewServiceDetail(id){location.href=`/services/${Number(id)}`;}
 function formatPrice(v){return v==null?'Liên hệ':new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'}).format(Number(v));}
+
+function getStoredSkinRecommendations() {
+    try {
+        const raw = localStorage.getItem('binspa_skin_recommendations');
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (Date.now() - (parsed.timestamp || 0) > 7 * 24 * 3600 * 1000) {
+            localStorage.removeItem('binspa_skin_recommendations');
+            return null;
+        }
+        return parsed;
+    } catch (_) { return null; }
+}
+
+function initSkinRecommendationsBanner() {
+    const data = getStoredSkinRecommendations();
+    const section = document.getElementById('skinRecsBannerSection');
+    const grid = document.getElementById('skinRecsCatalogGrid');
+    const summary = document.getElementById('skinRecsCatalogSummary');
+    if (!section || !grid || !data || !Array.isArray(data.recommendations) || data.recommendations.length === 0) {
+        if (section) section.hidden = true;
+        return;
+    }
+
+    section.hidden = false;
+    if (summary && data.summary) summary.textContent = data.summary;
+    grid.innerHTML = data.recommendations.map(s => {
+        const id = Number(s.madv);
+        return `
+            <div class="skin-recs-catalog-item">
+                <span class="catalog-item-badge"><i class="fas fa-sparkles"></i> Phù hợp với da bạn</span>
+                <h4>${catalogEsc(s.tendv)}</h4>
+                <div class="catalog-item-meta">
+                    <span class="catalog-item-price">${formatPrice(s.gia)}</span>
+                    <span>· ${Number(s.thoiluong) || 60} phút</span>
+                </div>
+                <p class="catalog-item-reason">${catalogEsc(s.reason)}</p>
+                <div class="catalog-item-actions">
+                    <a class="btn btn-outline" href="/services/${id}">Chi tiết</a>
+                    <a class="btn btn-primary" href="/appointments/create?service=${id}">Đặt lịch ngay</a>
+                </div>
+            </div>
+        `;
+    }).join('');
+}

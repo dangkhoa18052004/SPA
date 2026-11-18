@@ -14,8 +14,8 @@ AI contracts (both kept: saved results of either engine stay readable):
   prediction has a tier: 'A' = type (+ group, probability = chance the type shown is right), 'B' = group
   inflammatory / non_inflammatory (+ probability), 'C' = location only. warnings[] {code, message} never block;
   statement = the measured-accuracy sentence the page must show. Only tier A lesions are "reliable". Tier B / C
-  lesions may carry guess_type + guess_probability: the AI's uncertain top-1 type, shown as "AI đoán: ... (chưa
-  chắc)" with low_confidence, never counted as a type, highlighted or used for service suggestions.
+  lesions may carry guess_type + guess_probability: the AI's uncertain top-1 type, shown as "AI đoán: ..."
+  with low_confidence, never counted as a type, highlighted or used for service suggestions.
 - legacy (BinSpa_AI --engine legacy, AcnePipeline.analyze): predictions[] = bbox (pixels), detection_confidence,
   top3 [{type, probability}] and type_status 'confident' | 'uncertain'. A lesion is "reliable" only in an 'ok'
   result, with type_status 'confident' and a known type with a probability in [0, 1].
@@ -151,7 +151,7 @@ def tiered_lesions(result):
         else:
             label = LOCATION_LABEL
         if guess:  # the AI's uncertain top-1 type: shown as a guess, never a reliable type
-            label = (f'{label} · ' if grouped else '') + f'AI đoán: {TYPE_LABELS[guess]} (chưa chắc)'
+            label = (f'{label} · ' if grouped else '') + f'AI đoán: {TYPE_LABELS[guess]}'
         out.append(dict(id=i, bbox=_bbox(p.get('bbox')), tier='A' if typed else 'B' if grouped else 'C',
                         type=p['type'] if typed else None, group=p['group'] if grouped else None, label=label,
                         probability=probability if typed or grouped else guess_probability if guess else None,
@@ -229,6 +229,8 @@ def public_result(result):
     check = result.get('input_check') if isinstance(result.get('input_check'), dict) else {}
     retake = result.get('analysis_status') == 'retake_photo'
     statement = result.get('statement') if tiered and isinstance(result.get('statement'), str) else None
+    if statement:
+        statement = statement.replace('AI đoán (chưa chắc)', 'AI đoán')
     return dict(status=result.get('analysis_status'), engine='tiered' if tiered else 'legacy', message=result.get('message'),
                 reasons=_messages(result.get('warnings') if tiered and isinstance(result.get('warnings'), list) else check.get('reasons')),
                 image_size=result.get('image_size'), lesion_count=None if retake else len(items), lesions=items,

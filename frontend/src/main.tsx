@@ -45,7 +45,6 @@ const AdminLegacySalary = React.lazy(() => import('./admin/people/LegacySalary')
 const AdminLoyalty = React.lazy(() => import('./admin/care/Loyalty'));
 const AdminReviews = React.lazy(() => import('./admin/care/Reviews'));
 const AdminChat = React.lazy(() => import('./admin/care/Chat'));
-const AdminSkinServiceMap = React.lazy(() => import('./admin/care/SkinServiceMap'));
 
 const loading = <ResourceState loading error="" reload={() => {}} />;
 
@@ -61,7 +60,7 @@ function adminScreen(me: Me, path: string): React.ReactNode {
   if (me.features.admin_catalog && path.startsWith('/admin/packages/')) return <AdminPackagePage me={me} path={path} />;
   return ({ '/admin/dashboard': <BusinessDashboard me={me} />, '/admin/crm': <CRM me={me} />, '/admin/reports': <Reports me={me} />,
     '/admin/profile': <Profile me={me} />,
-    ...(me.features.admin_care ? { '/admin/loyalty': <AdminLoyalty me={me} />, '/admin/reviews': <AdminReviews me={me} />, '/admin/chat': <AdminChat me={me} />, '/admin/skin-service-map': <AdminSkinServiceMap me={me} /> } : {}),
+    ...(me.features.admin_care ? { '/admin/loyalty': <AdminLoyalty me={me} />, '/admin/reviews': <AdminReviews me={me} />, '/admin/chat': <AdminChat me={me} /> } : {}),
     ...(me.features.admin_booking ? { '/admin/appointments': <AdminAppointments me={me} />, '/admin/customers': <AdminCustomers me={me} /> } : {}),
     ...(me.features.admin_billing ? { '/admin/invoices': <AdminInvoices me={me} />, '/admin/package-sales': <AdminPackageSales me={me} /> } : {}),
     ...(me.features.admin_catalog ? { '/admin/services': <AdminServices me={me} />, '/admin/packages': <AdminPackages me={me} /> } : {}),

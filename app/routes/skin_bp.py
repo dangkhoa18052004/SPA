@@ -3,7 +3,8 @@ import io
 
 from flask import Blueprint, abort, current_app, g, jsonify, render_template, request, send_file
 
-from ..decorators import customer_required
+from ..decorators import customer_required, roles_required
+from ..models import KhachHang
 from ..services import skin_analysis_service as skin
 from ..services import skin_recommendation_service as recommender
 
@@ -44,9 +45,8 @@ def page():
 
 @skin_bp.get('/skin-analysis/<int:analysis_id>')
 def detail_page(analysis_id):
-    # This shell contains no private data; the customer-owned API authorizes every result/image read.
     return render_template('customer/skin_analysis.html', consent_version=skin.CONSENT_VERSION,
-                           analysis_id=analysis_id, recommendations_enabled=False)
+                           analysis_id=analysis_id, recommendations_enabled=bool(current_app.config.get('SKIN_RECOMMENDATIONS_ENABLED')))
 
 
 @skin_bp.post('/api/me/skin-analyses')
@@ -73,7 +73,6 @@ def detail(analysis_id):
 @skin_bp.get('/api/me/skin-analyses/<int:analysis_id>/image')
 @customer_required
 def image(analysis_id):
-    # Read into memory: an open file handle would block deleting the photo on Windows.
     with open(skin.image_path(active_customer().makh, analysis_id), 'rb') as f:
         return send_file(io.BytesIO(f.read()), mimetype='image/jpeg', max_age=0)
 
@@ -83,9 +82,7 @@ def image(analysis_id):
 def recommendations(analysis_id):
     if not current_app.config.get('SKIN_RECOMMENDATIONS_ENABLED'):
         abort(404)
-    body = request.get_json(silent=True)
-    consent = body.get('consent') if isinstance(body, dict) else None
-    return jsonify(success=True, data=recommender.recommend(active_customer().makh, analysis_id, consent))
+    return jsonify(success=True, data=recommender.recommend(active_customer().makh, analysis_id))
 
 
 @skin_bp.delete('/api/me/skin-analyses/<int:analysis_id>')
@@ -93,3 +90,63 @@ def recommendations(analysis_id):
 def remove(analysis_id):
     skin.delete(active_customer().makh, analysis_id)
     return jsonify(success=True)
+
+
+# --- Staff APIs: Quản lý xem ảnh và hồ sơ soi da của khách hàng ---
+
+@skin_bp.get('/api/admin/customers/<int:makh>/skin-analyses')
+@roles_required('admin', 'manager', 'letan')
+def admin_customer_skin_analyses(makh):
+    customer = KhachHang.query.get(makh)
+    if not customer:
+        abort(404, description="Khách hàng không tồn tại")
+    return jsonify(success=True, data=skin.history(makh))
+
+
+@skin_bp.get('/api/admin/customers/<int:makh>/skin-analyses/<int:analysis_id>')
+@roles_required('admin', 'manager', 'letan')
+def admin_customer_skin_detail(makh, analysis_id):
+    customer = KhachHang.query.get(makh)
+    if not customer:
+        abort(404, description="Khách hàng không tồn tại")
+    return jsonify(success=True, data=skin.serialize(skin.owned(makh, analysis_id)))
+
+
+@skin_bp.get('/api/admin/customers/<int:makh>/skin-analyses/<int:analysis_id>/image')
+def admin_customer_skin_image(makh, analysis_id):
+    customer = KhachHang.query.get(makh)
+    if not customer:
+        abort(404, description="Khách hàng không tồn tại")
+    
+    # Check access: allow Bearer token, ?token= param, or session
+    user = None
+    token = request.args.get('token')
+    if token:
+        try:
+            from flask_jwt_extended import decode_token
+            decoded = decode_token(token)
+            identity = decoded.get('sub')
+            if identity and identity.startswith('staff:'):
+                staff_id = int(identity.split(':', 1)[1])
+                user = NhanVien.query.get(staff_id)
+        except Exception:
+            user = None
+
+    if not user:
+        try:
+            from flask_jwt_extended import verify_jwt_in_request
+            verify_jwt_in_request()
+            from ..decorators import get_current_user
+            u, utype = get_current_user()
+            if utype == 'staff':
+                user = u
+        except Exception:
+            pass
+
+    from ..models import NhanVien
+    if not user or user.role not in ('admin', 'manager', 'letan'):
+        abort(403)
+
+    path = skin.image_path(makh, analysis_id)
+    with open(path, 'rb') as f:
+        return send_file(io.BytesIO(f.read()), mimetype='image/jpeg', max_age=0)

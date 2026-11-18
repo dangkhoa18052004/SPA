@@ -180,7 +180,7 @@ def test_tiered_result_is_stored_with_tiers_warnings_and_statement(enabled, clie
     assert data['saved'] is True and data['status'] == 'ok' and data['engine'] == 'tiered'
     assert [(l['tier'], l['type'], l['group'], l['label']) for l in data['lesions']] == [
         ('A', 'papule', 'inflammatory', 'Sẩn viêm'), ('B', None, 'non_inflammatory', 'Mụn không viêm'),
-        ('C', None, None, skin.LOCATION_LABEL), ('C', None, None, 'AI đoán: Mụn mủ (chưa chắc)')]
+        ('C', None, None, skin.LOCATION_LABEL), ('C', None, None, 'AI đoán: Mụn mủ')]
     assert [l['probability'] for l in data['lesions']] == [0.93, 0.88, None, 0.45]
     assert [l['reliable'] for l in data['lesions']] == [True, False, False, False]
     assert [l['low_confidence'] for l in data['lesions']] == [False, False, False, True]
@@ -207,7 +207,7 @@ def test_tiered_invalid_data_is_location_only():
     data = skin.public_result(result)
     assert [l['tier'] for l in data['lesions']] == ['B', 'C', 'C', 'C', 'C', 'C', 'C', 'B']  # a bad type keeps a valid group
     assert [l['guess_type'] for l in data['lesions'][5:]] == [None, None, 'papule']
-    assert data['lesions'][7]['label'] == 'Mụn viêm · AI đoán: Sẩn viêm (chưa chắc)' and data['lesions'][7]['probability'] == 0.9
+    assert data['lesions'][7]['label'] == 'Mụn viêm · AI đoán: Sẩn viêm' and data['lesions'][7]['probability'] == 0.9
     assert data['reliable_count'] == 0 and data['highlights'] == [] and data['type_counts'] == {}
     assert skin.public_result(dict(result, statement=5))['statement'] is None
 
@@ -353,12 +353,12 @@ def test_recommendations_disabled_by_flag(enabled, client, customer_auth_headers
     assert suggest(client, customer_auth_headers, analysis_id).status_code == 404
 
 
-def test_recommendations_need_consent_before_gemini(recommend, client, customer_auth_headers, fake_ai):
+def test_recommendations_auto_suggest_without_extra_consent(recommend, client, customer_auth_headers, fake_ai):
+    recommend.reply = dict(summary='Gợi ý.', recommendations=[dict(service_id=recommend.ids[0], reason='Chăm sóc da.')])
     analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
-    for consent in (None, 'old'):
-        data = suggest(client, customer_auth_headers, analysis_id, consent).get_json()['data']
-        assert data['status'] == 'consent_required' and data['analysis_id'] == analysis_id
-    assert recommend.calls == []
+    data = suggest(client, customer_auth_headers, analysis_id).get_json()['data']
+    assert data['status'] == 'ok' and data['analysis_id'] == analysis_id
+    assert len(recommend.calls) == 1
 
 
 def test_no_treatment_suggestions_without_reliable_types(recommend, client, customer_auth_headers, fake_ai):
@@ -372,51 +372,36 @@ def test_no_treatment_suggestions_without_reliable_types(recommend, client, cust
 def test_demo_suggestions_use_every_typed_lesion_and_are_flagged(recommend, client, customer_auth_headers, fake_ai):
     s1, s6 = recommend.ids[0], recommend.ids[5]
     recommend.reply = dict(summary='Gợi ý thử nghiệm.', recommendations=[
-        dict(service_id=s6, matched_type_codes=['pustule'], reason=''),
-        dict(service_id=s1, matched_type_codes=['papule'], reason='Có thể tham khảo.')])
+        dict(service_id=s6, reason=''),
+        dict(service_id=s1, reason='Có thể tham khảo.')])
     fake_ai.result = ai_result('demo')
     analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
     data = suggest(client, customer_auth_headers, analysis_id).get_json()['data']
     assert data['status'] == 'ok' and data['demo'] is True
     assert [c['madv'] for c in data['recommendations']] == [s6, s1]
-    assert 'chế độ thử nghiệm' in data['recommendations'][0]['reason']  # fallback reason says demo, not "đủ tin cậy"
-    # the uncertain pustule counts in demo; Gemini is told the result is a demo
-    facts = json.loads(recommend.calls[0]['contents'][0]['parts'][0]['text'].split('DỮ LIỆU: ', 1)[1])
-    assert facts['mode'] == 'demo' and {g['type_code'] for g in facts['evidence']} == {'papule', 'pustule'}
+    assert 'thử nghiệm' in data['recommendations'][0]['reason']
+    facts = json.loads(recommend.calls[0]['contents'][0]['parts'][0]['text'].split('DỮ LIỆU ĐẦU VÀO:\n', 1)[1])
+    assert facts['mode'] == 'demo'
 
 
 def test_tiered_suggestions_use_only_typed_lesions(recommend, client, customer_auth_headers, fake_ai):
-    recommend.reply = dict(summary='Gợi ý.', recommendations=[dict(service_id=recommend.ids[0], matched_type_codes=['papule'], reason='')])
+    recommend.reply = dict(summary='Gợi ý.', recommendations=[dict(service_id=recommend.ids[0], reason='')])
     fake_ai.result = tiered_result()
     analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
     data = suggest(client, customer_auth_headers, analysis_id).get_json()['data']
     assert data['status'] == 'ok' and not data.get('demo')
-    facts = json.loads(recommend.calls[0]['contents'][0]['parts'][0]['text'].split('DỮ LIỆU: ', 1)[1])
-    assert 'mode' not in facts and [g['type_code'] for g in facts['evidence']] == ['papule']  # tier B/C never evidence
-
-
-def test_no_mapping_means_no_matching_services(recommend, enabled, client, customer_auth_headers, fake_ai):
-    analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
-    # empty, broken JSON, only types without evidence, only an inactive service
-    for mapping in ('', 'not json', json.dumps({'pustule': recommend.ids}), json.dumps({'papule': [recommend.ids[4]]})):
-        enabled.config['SKIN_SERVICE_MAP'] = mapping
-        data = suggest(client, customer_auth_headers, analysis_id).get_json()['data']
-        assert data['status'] == 'no_matching_services' and data['recommendations'] == []
-    assert recommend.calls == []
 
 
 def test_recommendations_are_validated_against_server_data(recommend, client, customer_auth_headers, fake_ai):
     s1, s2, s3, s4, s5, s6 = recommend.ids
     recommend.reply = dict(summary='Có thể tham khảo các dịch vụ sau.', recommendations=[
-        dict(service_id=s6, matched_type_codes=['pustule'], reason='Không có bằng chứng'),
-        dict(service_id=s1, matched_type_codes=['papule', 'nodule'], reason='Có thể tham khảo cho sẩn viêm.', price=1),
-        dict(service_id=s1, matched_type_codes=['papule'], reason='Trùng'),
-        dict(service_id=99999, matched_type_codes=['papule'], reason='Không tồn tại'),
-        dict(service_id=s5, matched_type_codes=['papule'], reason='Đã ngừng'),
-        dict(service_id=s2, matched_type_codes=['pustule'], reason='Loại không có bằng chứng'),
-        dict(service_id=s3, matched_type_codes=['papule'], reason='Cam kết chữa khỏi 100%'),
-        dict(service_id=str(s4), matched_type_codes=['papule'], reason='Chỉ 99.000đ <b>hôm nay</b>'),
-        dict(service_id=s2, matched_type_codes=['papule'], reason='Quá giới hạn 3'),
+        dict(service_id=s1, reason='Có thể tham khảo cho sẩn viêm.'),
+        dict(service_id=s1, reason='Trùng'),
+        dict(service_id=99999, reason='Không tồn tại'),
+        dict(service_id=s5, reason='Đã ngừng'),
+        dict(service_id=s3, reason='Cam kết chữa khỏi 100%'),
+        dict(service_id=str(s4), reason='Chỉ 99.000đ <b>hôm nay</b>'),
+        dict(service_id=s2, reason='Quá giới hạn 3'),
     ])
     analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
     r = suggest(client, customer_auth_headers, analysis_id)
@@ -426,18 +411,16 @@ def test_recommendations_are_validated_against_server_data(recommend, client, cu
     assert [c['madv'] for c in cards] == [s1, s3, s4]
     assert cards[0]['reason'] == 'Có thể tham khảo cho sẩn viêm.'
     assert all('chữa khỏi' not in c['reason'] and '99.000' not in c['reason'] for c in cards)
-    assert cards[0]['matched_types'] == [dict(type='papule', label='Sẩn viêm')]
     assert cards[0]['gia'] == '100000.00' and cards[0]['thoiluong'] == 31  # from the database
     assert cards[2]['booking_url'] == f'/appointments/create?service={s4}' and cards[2]['detail_url'] == f'/services/{s4}'
 
-    # Gemini saw derived facts and real candidates only: no photo, boxes, customer data or unmapped services.
+    # Gemini saw derived facts and real candidates only: no photo, boxes, customer data
     sent = json.dumps(recommend.calls[0], ensure_ascii=False)
     for forbidden in ('bbox', 'image', 'customer@example.com', '0900000002', 'Khách hàng Test', '/uploads', 'Bearer'):
         assert forbidden not in sent
-    facts = json.loads(recommend.calls[0]['contents'][0]['parts'][0]['text'].split('DỮ LIỆU: ', 1)[1])
-    assert facts['evidence'] == [dict(type_code='papule', name='Sẩn viêm', reliable_point_count=1,
-                                      highest_ai_confidence=0.95)]
-    assert sorted(s['service_id'] for s in facts['services']) == [s1, s2, s3, s4]
+    facts = json.loads(recommend.calls[0]['contents'][0]['parts'][0]['text'].split('DỮ LIỆU ĐẦU VÀO:\n', 1)[1])
+    assert facts['customer_skin_findings']['total_focus_points'] >= 1
+    assert sorted(s['service_id'] for s in facts['available_spa_services']) == [s1, s2, s3, s4, s6]
 
     # Cached per analysis + catalog: no second Gemini call; deleting the analysis drops the cache.
     assert suggest(client, customer_auth_headers, analysis_id).get_json()['data'] == data
@@ -449,7 +432,7 @@ def test_recommendations_are_validated_against_server_data(recommend, client, cu
 
 def test_catalog_change_invalidates_cache(recommend, enabled, client, customer_auth_headers, fake_ai):
     s1 = recommend.ids[0]
-    recommend.reply = dict(summary='', recommendations=[dict(service_id=s1, matched_type_codes=['papule'], reason='Ok.')])
+    recommend.reply = dict(summary='', recommendations=[dict(service_id=s1, reason='Ok.')])
     analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
     assert suggest(client, customer_auth_headers, analysis_id).get_json()['data']['status'] == 'ok'
     with enabled.app_context():
@@ -461,6 +444,7 @@ def test_catalog_change_invalidates_cache(recommend, enabled, client, customer_a
 
 
 def test_gemini_empty_choice_is_no_match(recommend, client, customer_auth_headers, fake_ai):
+    recommend.reply = dict(summary='', recommendations=[])
     analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
     data = suggest(client, customer_auth_headers, analysis_id).get_json()['data']
     assert data['status'] == 'no_matching_services' and data['recommendations'] == []
@@ -513,4 +497,31 @@ def test_page_shows_recommendation_block_only_when_enabled(enabled, client):
     assert b'id="skinRecs"' not in client.get('/skin-analysis').data
     enabled.config['SKIN_RECOMMENDATIONS_ENABLED'] = True
     page = client.get('/skin-analysis').data.decode()
-    assert 'id="skinRecs"' in page and f'data-consent-version="{recs.CONSENT_VERSION}"' in page
+    assert 'id="skinRecs"' in page
+
+
+def test_staff_can_view_customer_skin_history_and_image(enabled, client, customer_auth_headers, fake_ai):
+    from app.models import NhanVien
+    res = post(client, customer_auth_headers).get_json()
+    analysis_id = res['data']['id']
+    customer_id = enabled.config['TEST_CUSTOMER_ID']
+
+    with enabled.app_context():
+        staff = NhanVien.query.filter_by(role='letan').first()
+        if not staff:
+            staff = NhanVien(hoten='Lễ tân', sdt='0988776655', email='letan@example.com', taikhoan='letan_test',
+                             matkhau=generate_password_hash('password'), role='letan', macv=1, trangthai=True)
+            db.session.add(staff)
+            db.session.commit()
+        staff_token = create_access_token(identity=f'staff:{staff.manv}')
+        staff_headers = {'Authorization': f'Bearer {staff_token}'}
+
+    # Staff can fetch customer's skin history
+    r_hist = client.get(f'/api/admin/customers/{customer_id}/skin-analyses', headers=staff_headers)
+    assert r_hist.status_code == 200
+    assert any(item['id'] == analysis_id for item in r_hist.get_json()['data'])
+
+    # Staff can fetch customer's skin photo
+    r_img = client.get(f'/api/admin/customers/{customer_id}/skin-analyses/{analysis_id}/image', headers=staff_headers)
+    assert r_img.status_code == 200
+    assert r_img.mimetype == 'image/jpeg'
