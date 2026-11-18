@@ -4,7 +4,7 @@ import io
 from flask import Blueprint, abort, current_app, g, jsonify, render_template, request, send_file
 
 from ..decorators import customer_required, roles_required
-from ..models import KhachHang
+from ..models import KhachHang, NhanVien
 from ..services import skin_analysis_service as skin
 from ..services import skin_recommendation_service as recommender
 
@@ -95,7 +95,7 @@ def remove(analysis_id):
 # --- Staff APIs: Quản lý xem ảnh và hồ sơ soi da của khách hàng ---
 
 @skin_bp.get('/api/admin/customers/<int:makh>/skin-analyses')
-@roles_required('admin', 'manager', 'letan')
+@roles_required('admin', 'manager', 'letan', 'staff')
 def admin_customer_skin_analyses(makh):
     customer = KhachHang.query.get(makh)
     if not customer:
@@ -104,7 +104,7 @@ def admin_customer_skin_analyses(makh):
 
 
 @skin_bp.get('/api/admin/customers/<int:makh>/skin-analyses/<int:analysis_id>')
-@roles_required('admin', 'manager', 'letan')
+@roles_required('admin', 'manager', 'letan', 'staff')
 def admin_customer_skin_detail(makh, analysis_id):
     customer = KhachHang.query.get(makh)
     if not customer:
@@ -129,7 +129,8 @@ def admin_customer_skin_image(makh, analysis_id):
             if identity and identity.startswith('staff:'):
                 staff_id = int(identity.split(':', 1)[1])
                 user = NhanVien.query.get(staff_id)
-        except Exception:
+        except Exception as e:
+            current_app.logger.warning('Failed to decode staff image token: %s', e)
             user = None
 
     if not user:
@@ -143,8 +144,7 @@ def admin_customer_skin_image(makh, analysis_id):
         except Exception:
             pass
 
-    from ..models import NhanVien
-    if not user or user.role not in ('admin', 'manager', 'letan'):
+    if not user or user.role not in ('admin', 'manager', 'letan', 'staff'):
         abort(403)
 
     path = skin.image_path(makh, analysis_id)
