@@ -12,28 +12,32 @@
 
 /* 1. Header Banner */
 .skin-hero-header {
-    background: linear-gradient(135deg, #25392B 0%, #3D5A45 60%, #527A5E 100%);
-    color: #fff;
-    padding: 120px 0 48px;
+    background: linear-gradient(135deg, #18281e 0%, #294432 60%, #3e634a 100%) !important;
+    color: #ffffff !important;
+    padding: 130px 0 52px !important;
     text-align: center;
     position: relative;
 }
 
 .skin-hero-header h1 {
-    font-family: var(--font-heading, 'Playfair Display', serif);
-    font-size: 2.4rem;
-    font-weight: 700;
-    margin-bottom: 12px;
-    color: #fff;
+    font-family: var(--font-heading, 'Playfair Display', serif) !important;
+    font-size: 2.5rem !important;
+    font-weight: 700 !important;
+    margin-bottom: 14px !important;
+    color: #ffffff !important;
     letter-spacing: -0.5px;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 }
 
-.skin-hero-sub {
-    font-size: 1.05rem;
-    color: rgba(255, 255, 255, 0.85);
-    max-width: 680px;
+.skin-hero-header .skin-hero-sub,
+.skin-hero-header p {
+    font-size: 1.15rem !important;
+    color: #f1f8f3 !important; /* Độ tương phản cao, dễ đọc trên nền xanh đậm */
+    max-width: 720px;
     margin: 0 auto;
-    line-height: 1.6;
+    line-height: 1.75 !important;
+    font-weight: 400;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
 .skin-hero-action {
@@ -121,16 +125,119 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
-/* 4. Live Camera Stage & Face Guide */
+/* 3. Màn hình chọn phương thức (Choice Screen) */
+.skin-choice-screen {
+    padding: 24px 16px 20px;
+    text-align: center;
+}
+
+.choice-intro {
+    margin-bottom: 24px;
+}
+
+.choice-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(61, 90, 69, 0.08);
+    color: var(--primary-green, #3D5A45);
+    border: 1px solid rgba(61, 90, 69, 0.2);
+    padding: 4px 14px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+.choice-intro h3 {
+    font-family: var(--font-heading, 'Playfair Display', serif);
+    font-size: 1.6rem;
+    color: var(--primary-green, #3D5A45);
+    margin-bottom: 6px;
+}
+
+.choice-intro p {
+    font-size: 0.95rem;
+    color: var(--text-light, #64748B);
+    max-width: 580px;
+    margin: 0 auto;
+    line-height: 1.55;
+}
+
+.choice-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+    max-width: 780px;
+    margin: 0 auto;
+}
+
+.choice-card {
+    background: #ffffff;
+    border: 1.5px solid #e8e2d8;
+    border-radius: var(--radius-md, 16px);
+    padding: 26px 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+}
+
+.choice-card:hover {
+    border-color: var(--gold-accent, #dfa13d);
+    transform: translateY(-4px);
+    box-shadow: 0 12px 28px rgba(61, 90, 69, 0.12);
+}
+
+.choice-card-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, rgba(61, 90, 69, 0.1) 0%, rgba(223, 161, 61, 0.18) 100%);
+    color: var(--primary-green, #3D5A45);
+    font-size: 1.7rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+}
+
+.choice-card-body h4 {
+    font-size: 1.18rem;
+    font-weight: 700;
+    color: var(--text-dark, #232725);
+    margin-bottom: 8px;
+}
+
+.choice-card-body p {
+    font-size: 0.88rem;
+    color: var(--text-light, #64748B);
+    line-height: 1.55;
+    margin-bottom: 20px;
+    min-height: 48px;
+}
+
+.choice-action-btn {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-weight: 600;
+}
+
+/* 4. Live Camera Stage & Face Guide (Native Mobile Docked) */
 .camera-stage {
     position: relative;
-    max-width: 460px;
-    aspect-ratio: 4/5;
-    margin: 0 auto 20px;
-    background: #111;
-    border-radius: var(--radius-md, 16px);
+    max-width: 480px;
+    height: min(540px, 72vh);
+    margin: 0 auto 16px;
+    background: #000;
+    border-radius: var(--radius-md, 20px);
     overflow: hidden;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
 }
 
 .camera-stage video {
@@ -138,17 +245,62 @@
     height: 100%;
     object-fit: cover;
     transform: scaleX(-1); /* Gương tự nhiên cho camera trước */
+    filter: none !important;
+    -webkit-filter: none !important;
 }
 
+/* Hiệu ứng chớp sáng khi chụp */
+.camera-flash-overlay {
+    position: absolute;
+    inset: 0;
+    background: #ffffff;
+    z-index: 10;
+    pointer-events: none;
+    animation: flashBlink 0.3s ease-out forwards;
+}
+
+@keyframes flashBlink {
+    0% { opacity: 0.95; }
+    100% { opacity: 0; }
+}
+
+/* Đếm ngược 3..2..1 */
+.countdown-badge {
+    position: absolute;
+    top: 40%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 8;
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.7);
+    border: 3px solid #dfa13d;
+    color: #ffffff;
+    font-family: var(--font-heading, 'Playfair Display', serif);
+    font-size: 3rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 25px rgba(223, 161, 61, 0.6);
+    animation: countPulse 0.9s infinite;
+}
+
+@keyframes countPulse {
+    0% { transform: translate(-50%, -50%) scale(0.9); }
+    50% { transform: translate(-50%, -50%) scale(1.18); }
+    100% { transform: translate(-50%, -50%) scale(0.9); }
+}
+
+/* Khung Oval căn chỉnh khuôn mặt */
 .face-guide-overlay {
     position: absolute;
     inset: 0;
     pointer-events: none;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    justify-content: space-between;
-    padding: 24px 20px 16px;
+    justify-content: center;
 }
 
 .face-oval-svg {
@@ -160,156 +312,260 @@
 
 .face-oval-line {
     fill: none;
-    stroke: rgba(255, 255, 255, 0.7);
+    stroke: rgba(255, 255, 255, 0.6);
     stroke-width: 3.5px;
     stroke-dasharray: 8 6;
-    transition: stroke 0.3s ease, stroke-width 0.3s ease;
+    transition: stroke 0.3s ease, stroke-width 0.3s ease, filter 0.3s ease;
 }
 
 .face-guide-overlay.is-ready .face-oval-line {
-    stroke: #2a9d8f;
+    stroke: #2ecc71;
     stroke-dasharray: none;
     stroke-width: 4px;
+    filter: drop-shadow(0 0 8px rgba(46, 204, 113, 0.6));
 }
 
 .face-guide-overlay.is-low-light .face-oval-line {
     stroke: #e76f51;
     stroke-dasharray: 6 4;
+    stroke-width: 3.5px;
 }
 
-.guide-instruction-badge {
-    position: relative;
-    z-index: 2;
+.face-guide-overlay.is-not-close .face-oval-line {
+    stroke: #f39c12;
+    stroke-dasharray: 6 4;
+}
+
+/* Thanh HUD phía trên cùng của Camera */
+.camera-hud-top {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    z-index: 5;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.lighting-pill {
     background: rgba(0, 0, 0, 0.65);
     backdrop-filter: blur(8px);
     color: #fff;
-    font-size: 0.85rem;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    transition: all 0.3s ease;
+}
+
+.lighting-pill.is-good {
+    background: rgba(39, 174, 96, 0.88);
+    border-color: #2ecc71;
+    color: #ffffff;
+}
+
+.lighting-pill.is-low-light {
+    background: rgba(231, 111, 81, 0.92);
+    border-color: #e76f51;
+    color: #ffffff;
+}
+
+.auto-capture-toggle {
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(8px);
+    color: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.2s ease;
+}
+
+.auto-capture-toggle.is-active {
+    background: rgba(223, 161, 61, 0.92);
+    color: #172419;
+    border-color: #dfa13d;
+    font-weight: 700;
+}
+
+/* Chỉ dẫn góc mặt & khoảng cách */
+.guide-instruction-badge {
+    position: absolute;
+    top: 58px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 4;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font-size: 0.82rem;
     padding: 6px 14px;
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-top: 6px;
-}
-
-/* Lighting Banner */
-.lighting-banner {
-    position: absolute;
-    bottom: 14px;
-    left: 14px;
-    right: 14px;
-    z-index: 3;
-    padding: 8px 14px;
-    border-radius: 10px;
-    font-size: 0.84rem;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    backdrop-filter: blur(8px);
+    white-space: nowrap;
+    border: 1px solid rgba(255, 255, 255, 0.2);
     transition: all 0.3s ease;
 }
 
-.lighting-banner.is-good {
-    background: rgba(42, 157, 143, 0.9);
-    color: #ffffff;
+.guide-instruction-badge.is-good {
+    background: rgba(39, 174, 96, 0.85);
+    border-color: #2ecc71;
 }
 
-.lighting-banner.is-low-light {
-    background: rgba(231, 111, 81, 0.95);
-    color: #ffffff;
-    box-shadow: 0 4px 12px rgba(231, 111, 81, 0.4);
+.guide-instruction-badge.is-warn {
+    background: rgba(230, 126, 34, 0.88);
+    border-color: #e67e22;
 }
 
-/* Angle Selector */
-.angle-picker-wrap {
-    text-align: center;
-    margin-bottom: 20px;
+/* Thanh điều khiển chụp Docked dưới chân Camera (Không cuộn trang) */
+.camera-dock-bottom {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 5;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.45) 75%, transparent 100%);
+    padding: 16px 14px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
 }
 
-.angle-label {
-    display: block;
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: var(--text-light, #64748B);
-    margin-bottom: 8px;
-}
-
-.angle-buttons {
-    display: inline-flex;
-    gap: 8px;
-    flex-wrap: wrap;
+.angle-dock-row {
+    display: flex;
+    gap: 6px;
     justify-content: center;
 }
 
-.angle-btn {
-    padding: 8px 16px;
-    border: 1px solid #d9d3c7;
-    background: #FAF8F5;
+.angle-pill {
+    background: rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    padding: 5px 12px;
     border-radius: 999px;
-    font-size: 0.88rem;
+    font-size: 0.76rem;
     font-weight: 600;
-    color: var(--text-dark, #232725);
     cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.angle-pill.active {
+    background: #dfa13d;
+    border-color: #dfa13d;
+    color: #172419;
+    font-weight: 700;
+    box-shadow: 0 0 10px rgba(223, 161, 61, 0.5);
+}
+
+.shutter-dock-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    width: 100%;
+    max-width: 320px;
+}
+
+.dock-side-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    color: #ffffff;
+    font-size: 1.05rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
     transition: all 0.2s ease;
 }
 
-.angle-btn:hover {
-    border-color: var(--primary-green, #3D5A45);
+.dock-side-btn:hover {
+    background: rgba(255, 255, 255, 0.3);
 }
 
-.angle-btn.active {
-    background: var(--primary-green, #3D5A45);
-    border-color: var(--primary-green, #3D5A45);
-    color: #ffffff;
-}
-
-/* Shutter Trigger */
-.shutter-control {
-    text-align: center;
-    margin-bottom: 12px;
+.dock-badge-count {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    background: #e76f51;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .shutter-trigger {
-    width: 68px;
-    height: 68px;
+    width: 66px;
+    height: 66px;
     border-radius: 50%;
     background: #ffffff;
-    border: 4px solid var(--primary-green, #3D5A45);
-    padding: 4px;
+    border: 4px solid var(--gold-accent, #dfa13d);
+    padding: 3px;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 15px rgba(61, 90, 69, 0.25);
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+    transition: transform 0.15s ease, opacity 0.2s ease;
 }
 
-.shutter-trigger:hover {
-    transform: scale(1.06);
-    box-shadow: 0 6px 20px rgba(61, 90, 69, 0.35);
+.shutter-trigger:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    transform: none;
 }
 
-.shutter-trigger:active {
-    transform: scale(0.95);
+.shutter-trigger:not(:disabled):hover {
+    transform: scale(1.08);
+}
+
+.shutter-trigger:not(:disabled):active {
+    transform: scale(0.94);
 }
 
 .shutter-circle {
     width: 100%;
     height: 100%;
-    background: var(--primary-green, #3D5A45);
+    background: var(--gold-accent, #dfa13d);
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #fff;
-    font-size: 1.3rem;
+    color: #1a251c;
+    font-size: 1.25rem;
 }
 
-.shutter-hint {
-    font-size: 0.85rem;
-    color: var(--text-light, #64748B);
-    margin-top: 8px;
+.shutter-dock-hint {
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 0.76rem;
+    margin: 0;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.6);
 }
 
 /* 5. Upload Dropzone */
@@ -480,6 +736,60 @@
 
 .skin-status-banner.is-error {
     color: #b42318;
+}
+
+/* 7.5 Photo Switcher (Result with Multiple Angles) */
+.result-photo-switcher {
+    background: #F7F5F0;
+    border: 1px solid #E4DDD1;
+    border-radius: var(--radius-sm, 12px);
+    padding: 12px 16px;
+    margin-bottom: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.switcher-label {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--primary-green, #3D5A45);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.switcher-pills {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.switcher-pill {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid #d9d2c5;
+    background: #ffffff;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-dark, #232725);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.switcher-pill:hover {
+    border-color: var(--primary-green, #3D5A45);
+}
+
+.switcher-pill.active {
+    background: var(--primary-green, #3D5A45);
+    border-color: var(--primary-green, #3D5A45);
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(61, 90, 69, 0.25);
 }
 
 /* 8. Overview Health Metrics (Result) */

@@ -12,9 +12,9 @@
 <!-- Hero Header chuẩn nhận diện thương hiệu Bin Spa -->
 <section class="services-header skin-hero-header">
     <div class="container">
-        <h1>{{ 'Chi tiết kết quả soi da' if analysis_id else 'Soi da chuyên sâu bằng AI' }}</h1>
+        <h1>{{ 'Chi tiết kết quả soi da' if analysis_id else 'Soi Da & Tư Vấn Liệu Trình Chuyên Sâu' }}</h1>
         <p class="skin-hero-sub">
-            {{ 'Hồ sơ soi da và tình trạng các vùng da được lưu trữ an toàn trong tài khoản của bạn.' if analysis_id else 'Công nghệ AI phân tích tình trạng da, đánh giá mật độ bít tắc & điểm sưng viêm và đề xuất liệu trình chăm sóc tối ưu nhất từ Bin Spa.' }}
+            {{ 'Hồ sơ soi da và tình trạng các vùng da được lưu trữ an toàn trong tài khoản của bạn.' if analysis_id else 'Lắng nghe làn da để tìm thấy sự cân bằng và vẻ đẹp rạng rỡ. Bin Spa đồng hành cùng bạn nhận diện các điểm cần chăm sóc và thiết kế liệu trình nuôi dưỡng phù hợp nhất.' }}
         </p>
         {% if analysis_id %}
         <div class="skin-hero-action">
@@ -30,66 +30,115 @@
 
     <!-- CARD 1: KHUNG CHỤP ẢNH & TẢI ẢNH -->
     <section class="skin-card skin-capture-card" id="skinCaptureCard" aria-labelledby="capture-title" {% if analysis_id %}hidden{% endif %}>
-        <div class="skin-card-header">
-            <h2 id="capture-title"><i class="fas fa-camera"></i> Chọn hoặc chụp ảnh khuôn mặt</h2>
-            <p class="skin-card-desc">Chụp ảnh trực tiếp với khung căn chỉnh khuôn mặt hoặc tải ảnh từ điện thoại/máy tính.</p>
-        </div>
-
-        <!-- Tab chuyển đổi giữa Camera và Upload -->
-        <div class="skin-input-tabs" role="tablist">
-            <button type="button" class="skin-tab-btn active" id="tabCamera" role="tab" aria-selected="true" data-mode="camera">
-                <i class="fas fa-video"></i> Chụp trực tiếp
-            </button>
-            <button type="button" class="skin-tab-btn" id="tabUpload" role="tab" aria-selected="false" data-mode="upload">
-                <i class="fas fa-cloud-upload-alt"></i> Tải ảnh từ máy
+        <div class="skin-card-header skin-flex-between">
+            <div>
+                <h2 id="capture-title"><i class="fas fa-camera"></i> Chọn hoặc chụp ảnh khuôn mặt</h2>
+                <p class="skin-card-desc">Chụp cận mặt trong không gian đủ ánh sáng để nhận diện chính xác nhất.</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btnChangeMode" hidden>
+                <i class="fas fa-arrow-left"></i> Đổi phương thức
             </button>
         </div>
 
-        <!-- 1.1 Khối Camera trực tiếp -->
-        <div class="skin-mode-panel active" id="cameraPanel">
+        <!-- 0. MÀN HÌNH CHỌN PHƯƠNG THỨC (Khách chủ động chọn Bật Camera hoặc Tải ảnh) -->
+        <div class="skin-choice-screen" id="modeChoiceScreen">
+            <div class="choice-intro">
+                <span class="choice-badge"><i class="fas fa-sparkles"></i> Trải nghiệm chuyên nghiệp</span>
+                <h3>Chọn phương thức chụp hoặc tải ảnh</h3>
+                <p>Để đạt độ chính xác tối ưu, bạn nên chụp đủ 3 góc mặt: Chính diện, Nghiêng trái và Nghiêng phải.</p>
+            </div>
+            <div class="choice-cards-grid">
+                <div class="choice-card choice-card-camera" id="btnStartCameraMode">
+                    <div class="choice-card-icon"><i class="fas fa-camera"></i></div>
+                    <div class="choice-card-body">
+                        <h4>Chụp trực tiếp bằng Camera</h4>
+                        <p>Khung oval thông minh định vị khuôn mặt, tự động kiểm tra đủ sáng và tự động chụp 3 góc mặt chuẩn chuyên viên.</p>
+                        <button type="button" class="btn btn-primary choice-action-btn">
+                            <i class="fas fa-video"></i> Bật Camera & Chụp ngay
+                        </button>
+                    </div>
+                </div>
+
+                <div class="choice-card choice-card-upload" id="btnStartUploadMode">
+                    <div class="choice-card-icon"><i class="fas fa-cloud-arrow-up"></i></div>
+                    <div class="choice-card-body">
+                        <h4>Tải ảnh từ điện thoại / máy tính</h4>
+                        <p>Tải lên một hoặc nhiều ảnh chụp cận cảnh khuôn mặt (chính diện hoặc góc nghiêng) sẵn có trong máy.</p>
+                        <button type="button" class="btn btn-outline choice-action-btn">
+                            <i class="fas fa-images"></i> Chọn ảnh từ thiết bị
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 1.1 Khối Camera trực tiếp (Được tối ưu chuẩn Native Mobile - Không cần cuộn trang) -->
+        <div class="skin-mode-panel" id="cameraPanel" hidden>
             <div class="camera-stage" id="cameraStage">
                 <video id="skinVideo" autoplay playsinline muted></video>
                 <canvas id="calcCanvas" width="64" height="64" style="display:none;"></canvas>
+
+                <!-- Hiệu ứng chớp trắng khi chụp -->
+                <div class="camera-flash-overlay" id="cameraFlash" hidden></div>
+
+                <!-- Đếm ngược tự động chụp (Countdown 3..2..1) -->
+                <div class="countdown-badge" id="countdownBadge" hidden>3</div>
 
                 <!-- Khung Oval căn chỉnh khuôn mặt -->
                 <div class="face-guide-overlay" id="faceGuide">
                     <svg viewBox="0 0 400 480" class="face-oval-svg" aria-hidden="true">
                         <ellipse cx="200" cy="240" rx="130" ry="170" class="face-oval-line"></ellipse>
                     </svg>
-                    <div class="guide-instruction-badge" id="guideBadge">
-                        <i class="fas fa-user-circle"></i> Đưa khuôn mặt vào trong khung oval
+                </div>
+
+                <!-- Thanh thông tin trên cùng (HUD Top) -->
+                <div class="camera-hud-top">
+                    <div class="lighting-pill is-evaluating" id="lightingBanner">
+                        <i class="fas fa-sun" id="lightingIcon"></i>
+                        <span id="lightingText">Đang kiểm tra ánh sáng...</span>
                     </div>
-                </div>
-
-                <!-- Cảnh báo ánh sáng môi trường thời gian thực -->
-                <div class="lighting-banner is-good" id="lightingBanner">
-                    <i class="fas fa-sun" id="lightingIcon"></i>
-                    <span id="lightingText">Đang kiểm tra ánh sáng...</span>
-                </div>
-            </div>
-
-            <!-- Bộ nút chọn góc chụp -->
-            <div class="angle-picker-wrap">
-                <span class="angle-label"><i class="fas fa-arrows-spin"></i> Góc chụp hiện tại:</span>
-                <div class="angle-buttons" id="angleBtns">
-                    <button type="button" class="angle-btn active" data-angle="Chính diện">
-                        <i class="fas fa-user"></i> Chính diện
-                    </button>
-                    <button type="button" class="angle-btn" data-angle="Nghiêng trái">
-                        <i class="fas fa-arrow-turn-down"></i> Nghiêng trái
-                    </button>
-                    <button type="button" class="angle-btn" data-angle="Nghiêng phải">
-                        <i class="fas fa-arrow-turn-up"></i> Nghiêng phải
+                    <button type="button" class="auto-capture-toggle is-active" id="btnToggleAutoCapture" title="Bật/Tắt tự động chụp khi đủ điều kiện">
+                        <i class="fas fa-bolt"></i> <span>Tự động chụp: BẬT</span>
                     </button>
                 </div>
-            </div>
 
-            <!-- Nút bấm chụp -->
-            <div class="shutter-control">
-                <button type="button" class="shutter-trigger" id="shutterBtn" aria-label="Bấm chụp ảnh">
-                    <span class="shutter-circle"><i class="fas fa-camera"></i></span>
-                </button>
-                <p class="shutter-hint">Bấm nút tròn để chụp góc đã chọn</p>
+                <!-- Hướng dẫn góc mặt & khoảng cách (HUD Center) -->
+                <div class="guide-instruction-badge" id="guideBadge">
+                    <i class="fas fa-user-circle"></i> Đưa khuôn mặt vào trong khung oval
+                </div>
+
+                <!-- Thanh điều khiển chụp Docked ngay dưới chân Camera (Không cần cuộn trang) -->
+                <div class="camera-dock-bottom">
+                    <!-- Bộ nút chọn góc chụp -->
+                    <div class="angle-dock-row" id="angleBtns">
+                        <button type="button" class="angle-pill active" data-angle="Chính diện">
+                            <i class="fas fa-user"></i> Chính diện
+                        </button>
+                        <button type="button" class="angle-pill" data-angle="Nghiêng trái">
+                            <i class="fas fa-arrow-turn-down"></i> Nghiêng trái
+                        </button>
+                        <button type="button" class="angle-pill" data-angle="Nghiêng phải">
+                            <i class="fas fa-arrow-turn-up"></i> Nghiêng phải
+                        </button>
+                    </div>
+
+                    <!-- Nút chụp & Thao tác nhanh -->
+                    <div class="shutter-dock-row">
+                        <button type="button" class="dock-side-btn" id="btnQuickGallery" title="Xem danh sách ảnh đã chụp">
+                            <i class="fas fa-images"></i>
+                            <span class="dock-badge-count" id="dockPhotoCount">0</span>
+                        </button>
+
+                        <button type="button" class="shutter-trigger" id="shutterBtn" aria-label="Bấm chụp ảnh" disabled>
+                            <span class="shutter-circle"><i class="fas fa-camera"></i></span>
+                        </button>
+
+                        <button type="button" class="dock-side-btn" id="btnSwitchCameraOrBack" title="Quay lại chọn phương thức">
+                            <i class="fas fa-arrow-rotate-left"></i>
+                        </button>
+                    </div>
+                    <p class="shutter-dock-hint" id="shutterHint">Căn chỉnh mặt theo khung oval để chụp</p>
+                </div>
             </div>
         </div>
 
@@ -100,7 +149,10 @@
                 <div class="dropzone-inner">
                     <div class="dropzone-icon"><i class="fas fa-images"></i></div>
                     <h3>Bấm để chọn ảnh hoặc kéo thả vào đây</h3>
-                    <p>Hỗ trợ JPG, PNG, WebP (Có thể chọn nhiều ảnh các góc mặt)</p>
+                    <p>Hỗ trợ JPG, PNG, WebP (Có thể chọn nhiều ảnh chụp các góc mặt)</p>
+                    <button type="button" class="btn btn-outline btn-sm" style="margin-top:12px;">
+                        <i class="fas fa-folder-open"></i> Mở thư viện ảnh
+                    </button>
                 </div>
             </label>
         </div>
@@ -108,8 +160,8 @@
         <!-- Khay ảnh đã chụp / đã tải lên (Photo Tray Gallery) -->
         <div class="captured-gallery-wrap" id="capturedGallery" hidden>
             <div class="gallery-title-bar">
-                <h3><i class="fas fa-layer-group"></i> Ảnh đã chụp / tải lên (<span id="photoCount">0</span>)</h3>
-                <small class="text-muted">Chọn ảnh chính để phân tích</small>
+                <h3><i class="fas fa-layer-group"></i> Danh sách ảnh sẽ phân tích (<span id="photoCount">0</span>)</h3>
+                <small class="text-muted">Hệ thống sẽ phân tích toàn diện các góc mặt của bạn</small>
             </div>
             <div class="photo-tray" id="photoTray"></div>
         </div>
@@ -138,6 +190,12 @@
             <button type="button" class="btn btn-outline btn-sm" id="btnAgain" {% if analysis_id %}hidden{% endif %}>
                 <i class="fas fa-rotate-right"></i> Soi ảnh khác
             </button>
+        </div>
+
+        <!-- Bộ chọn ảnh góc mặt khi phân tích nhiều ảnh -->
+        <div class="result-photo-switcher" id="resultPhotoSwitcher" hidden>
+            <span class="switcher-label"><i class="fas fa-layer-group"></i> Xem chi tiết theo góc chụp:</span>
+            <div class="switcher-pills" id="switcherPills"></div>
         </div>
 
         <!-- Thẻ tổng quan tình trạng da -->
