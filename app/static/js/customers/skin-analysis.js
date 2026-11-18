@@ -1,5 +1,5 @@
 // ==========================================================================
-// Bin Spa - Soi da bằng AI: Chụp trực tiếp, kiểm tra ánh sáng, phân tích vùng da & gợi ý dịch vụ
+// Bin Spa - Soi da bằng AI: Trải nghiệm chuẩn Chuyên viên & Đa góc mặt
 // ==========================================================================
 (function () {
     const API = '/api/me/skin-analyses';
@@ -11,18 +11,37 @@
     // Elements
     const els = {
         container: document.querySelector('.skin-main-container'),
-        tabCamera: document.getElementById('tabCamera'),
-        tabUpload: document.getElementById('tabUpload'),
+        skinCaptureCard: document.getElementById('skinCaptureCard'),
+
+        // Choice Screen & Switchers
+        modeChoiceScreen: document.getElementById('modeChoiceScreen'),
+        btnStartCameraMode: document.getElementById('btnStartCameraMode'),
+        btnStartUploadMode: document.getElementById('btnStartUploadMode'),
+        btnChangeMode: document.getElementById('btnChangeMode'),
+
+        // Camera Panels & Viewfinder
         cameraPanel: document.getElementById('cameraPanel'),
         uploadPanel: document.getElementById('uploadPanel'),
         skinVideo: document.getElementById('skinVideo'),
         calcCanvas: document.getElementById('calcCanvas'),
+        cameraFlash: document.getElementById('cameraFlash'),
+        countdownBadge: document.getElementById('countdownBadge'),
         faceGuide: document.getElementById('faceGuide'),
         lightingBanner: document.getElementById('lightingBanner'),
         lightingIcon: document.getElementById('lightingIcon'),
         lightingText: document.getElementById('lightingText'),
+        btnToggleAutoCapture: document.getElementById('btnToggleAutoCapture'),
+        guideBadge: document.getElementById('guideBadge'),
+
+        // Docked Camera Controls
         angleBtns: document.getElementById('angleBtns'),
+        btnQuickGallery: document.getElementById('btnQuickGallery'),
+        dockPhotoCount: document.getElementById('dockPhotoCount'),
         shutterBtn: document.getElementById('shutterBtn'),
+        btnSwitchCameraOrBack: document.getElementById('btnSwitchCameraOrBack'),
+        shutterHint: document.getElementById('shutterHint'),
+
+        // Upload & Tray
         skinFileInput: document.getElementById('skinFileInput'),
         capturedGallery: document.getElementById('capturedGallery'),
         photoCount: document.getElementById('photoCount'),
@@ -31,9 +50,11 @@
         btnAnalyze: document.getElementById('btnAnalyze'),
         skinStatus: document.getElementById('skinStatus'),
 
-        // Result Card
+        // Result Card & Multi-Photo Switcher
         resultCard: document.getElementById('skinResultCard'),
         btnAgain: document.getElementById('btnAgain'),
+        resultPhotoSwitcher: document.getElementById('resultPhotoSwitcher'),
+        switcherPills: document.getElementById('switcherPills'),
         countInflamed: document.getElementById('countInflamed'),
         countClogged: document.getElementById('countClogged'),
         countTotal: document.getElementById('countTotal'),
@@ -61,9 +82,15 @@
 
     // State
     let currentStream = null;
-    let lightCheckTimer = null;
+    let monitorTimer = null;
+    let autoCaptureEnabled = true;
+    let stableFrameCount = 0;
+    let isCountingDown = false;
+    let countdownTimer = null;
     let currentAngle = 'Chính diện';
     let capturedPhotos = []; // array of { id, blob, url, angle, isPrimary }
+    let multiAnalyses = [];  // array of { id, angle, data, imgSrc }
+    let activeAnalysisIndex = 0;
     let currentAnalysis = null;
     let selectedPointId = null;
 
@@ -80,14 +107,52 @@
     }
 
     function updateAnalyzeButton() {
-        if (!els.btnAnalyze) return;
-        const hasPhotos = capturedPhotos.length > 0;
-        const consentChecked = els.skinConsent && els.skinConsent.checked;
-        els.btnAnalyze.disabled = !(hasPhotos && consentChecked);
+        const count = capturedPhotos.length;
+        if (els.dockPhotoCount) els.dockPhotoCount.textContent = count;
+        if (els.photoCount) els.photoCount.textContent = count;
+
+        if (els.btnAnalyze) {
+            const consentChecked = els.skinConsent && els.skinConsent.checked;
+            els.btnAnalyze.disabled = !(count > 0 && consentChecked);
+            if (count > 0) {
+                els.btnAnalyze.innerHTML = `<i class="fas fa-wand-magic-sparkles"></i> Phân tích ngay (${count} ảnh góc mặt)`;
+            } else {
+                els.btnAnalyze.innerHTML = `<i class="fas fa-wand-magic-sparkles"></i> Bắt đầu phân tích da & nhận gợi ý`;
+            }
+        }
+    }
+
+    // Âm thanh chụp nhẹ nhàng (Web Audio API không cần tải file ngoài)
+    function playShutterSound() {
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return;
+            const ctx = new AudioContext();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(900, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(220, ctx.currentTime + 0.08);
+            gain.gain.setValueAtTime(0.25, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.08);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.09);
+        } catch (_) {}
+    }
+
+    // Hiệu ứng chớp sáng màn hình
+    function triggerFlash() {
+        if (!els.cameraFlash) return;
+        els.cameraFlash.hidden = false;
+        setTimeout(() => {
+            if (els.cameraFlash) els.cameraFlash.hidden = true;
+        }, 280);
     }
 
     // ==========================================
-    // 1. QUẢN LÝ CAMERA & KIỂM TRA ÁNH SÁNG
+    // 1. QUẢN LÝ CAMERA & KIỂM TRA ĐIỀU KIỆN CHỤP
     // ==========================================
     async function startCamera() {
         if (currentStream) return;
@@ -103,64 +168,179 @@
             if (els.skinVideo) {
                 els.skinVideo.srcObject = currentStream;
                 await els.skinVideo.play();
-                startLightMonitoring();
+                startConditionMonitoring();
             }
         } catch (err) {
-            console.warn('Camera error or blocked:', err);
+            console.warn('Camera blocked or unavailable:', err);
             if (els.lightingText) {
-                els.lightingText.textContent = 'Không mở được camera. Bạn có thể chuyển sang tab Tải ảnh.';
+                els.lightingText.textContent = 'Không mở được camera. Vui lòng chuyển sang Tải ảnh từ máy.';
             }
             if (els.lightingBanner) {
-                els.lightingBanner.className = 'lighting-banner is-low-light';
+                els.lightingBanner.className = 'lighting-pill is-low-light';
             }
         }
     }
 
     function stopCamera() {
-        if (lightCheckTimer) {
-            clearInterval(lightCheckTimer);
-            lightCheckTimer = null;
+        if (monitorTimer) {
+            clearInterval(monitorTimer);
+            monitorTimer = null;
         }
+        cancelCountdown();
         if (currentStream) {
             currentStream.getTracks().forEach(track => track.stop());
             currentStream = null;
         }
     }
 
-    function startLightMonitoring() {
-        if (lightCheckTimer) clearInterval(lightCheckTimer);
+    // Vòng lặp kiểm tra thời gian thực: Ánh sáng $\ge 90$ và Khuôn mặt cận cảnh trong khung
+    function startConditionMonitoring() {
+        if (monitorTimer) clearInterval(monitorTimer);
         const ctx = els.calcCanvas ? els.calcCanvas.getContext('2d') : null;
 
-        lightCheckTimer = setInterval(() => {
+        monitorTimer = setInterval(() => {
             if (!els.skinVideo || els.skinVideo.readyState !== 4 || !ctx) return;
             try {
                 ctx.drawImage(els.skinVideo, 0, 0, 64, 64);
                 const imgData = ctx.getImageData(0, 0, 64, 64);
-                const luma = View.calculateLuminance(imgData);
+                const evalResult = View.evaluateConditions(imgData);
 
-                if (luma < 60) {
-                    els.faceGuide?.classList.add('is-low-light');
-                    els.faceGuide?.classList.remove('is-ready');
-                    if (els.lightingBanner) els.lightingBanner.className = 'lighting-banner is-low-light';
-                    if (els.lightingIcon) els.lightingIcon.className = 'fas fa-triangle-exclamation';
-                    if (els.lightingText) {
-                        els.lightingText.textContent = 'Ánh sáng hơi tối! Vui lòng bật thêm đèn hoặc đứng đối diện nguồn sáng.';
+                updateConditionFeedback(evalResult);
+
+                // Tự động chụp khi đủ điều kiện
+                if (evalResult.canCapture) {
+                    if (autoCaptureEnabled && !isCountingDown) {
+                        stableFrameCount++;
+                        if (stableFrameCount >= 5) { // Đạt chuẩn ổn định trong 1.25 giây
+                            startAutoCountdown();
+                        }
                     }
                 } else {
-                    els.faceGuide?.classList.remove('is-low-light');
-                    els.faceGuide?.classList.add('is-ready');
-                    if (els.lightingBanner) els.lightingBanner.className = 'lighting-banner is-good';
-                    if (els.lightingIcon) els.lightingIcon.className = 'fas fa-sun';
-                    if (els.lightingText) {
-                        els.lightingText.textContent = 'Ánh sáng đạt chuẩn (sẵn sàng chụp)';
+                    stableFrameCount = 0;
+                    if (isCountingDown) {
+                        cancelCountdown();
                     }
                 }
             } catch (_) {}
-        }, 350);
+        }, 250);
+    }
+
+    function updateConditionFeedback(evalResult) {
+        const { isLightOk, isFaceClose, canCapture, lumaPercent, statusMessage } = evalResult;
+
+        // Cập nhật trạng thái khung Oval
+        if (canCapture) {
+            els.faceGuide?.classList.remove('is-low-light', 'is-not-close');
+            els.faceGuide?.classList.add('is-ready');
+        } else if (!isLightOk) {
+            els.faceGuide?.classList.remove('is-ready', 'is-not-close');
+            els.faceGuide?.classList.add('is-low-light');
+        } else {
+            els.faceGuide?.classList.remove('is-ready', 'is-low-light');
+            els.faceGuide?.classList.add('is-not-close');
+        }
+
+        // Cập nhật banner ánh sáng
+        if (els.lightingBanner) {
+            els.lightingBanner.className = `lighting-pill ${isLightOk ? 'is-good' : 'is-low-light'}`;
+        }
+        if (els.lightingIcon) {
+            els.lightingIcon.className = isLightOk ? 'fas fa-sun' : 'fas fa-triangle-exclamation';
+        }
+        if (els.lightingText) {
+            els.lightingText.textContent = isLightOk ? `Đủ sáng (${lumaPercent}%)` : `Thiếu sáng (${lumaPercent}%)`;
+        }
+
+        // Cập nhật chỉ dẫn
+        if (els.guideBadge) {
+            els.guideBadge.className = `guide-instruction-badge ${canCapture ? 'is-good' : 'is-warn'}`;
+            els.guideBadge.innerHTML = `<i class="${canCapture ? 'fas fa-circle-check' : 'fas fa-circle-info'}"></i> ${esc(statusMessage)}`;
+        }
+
+        // Cập nhật nút chụp
+        if (els.shutterBtn) {
+            els.shutterBtn.disabled = !canCapture;
+        }
+        if (els.shutterHint) {
+            els.shutterHint.textContent = canCapture ? 'Sẵn sàng! Bấm chụp hoặc giữ yên để tự động chụp' : statusMessage;
+        }
+    }
+
+    // Quy trình đếm ngược tự động chụp: 3... 2... 1... Tách!
+    function startAutoCountdown() {
+        if (isCountingDown) return;
+        isCountingDown = true;
+        let count = 3;
+
+        if (els.countdownBadge) {
+            els.countdownBadge.textContent = count;
+            els.countdownBadge.hidden = false;
+        }
+
+        countdownTimer = setInterval(() => {
+            count--;
+            if (count > 0) {
+                if (els.countdownBadge) els.countdownBadge.textContent = count;
+            } else {
+                clearInterval(countdownTimer);
+                countdownTimer = null;
+                isCountingDown = false;
+                if (els.countdownBadge) els.countdownBadge.hidden = true;
+
+                // Thực hiện chụp
+                triggerFlash();
+                playShutterSound();
+                captureCurrentFrame();
+
+                // Chuyển góc tiếp theo
+                advanceNextAngle();
+            }
+        }, 700);
+    }
+
+    function cancelCountdown() {
+        if (countdownTimer) {
+            clearInterval(countdownTimer);
+            countdownTimer = null;
+        }
+        isCountingDown = false;
+        stableFrameCount = 0;
+        if (els.countdownBadge) els.countdownBadge.hidden = true;
+    }
+
+    function advanceNextAngle() {
+        if (currentAngle === 'Chính diện') {
+            setAngle('Nghiêng trái');
+            showAngleInstructionPrompt('Góc chính diện hoàn tất! 👉 Mời bạn nghiêng mặt sang TRÁI');
+        } else if (currentAngle === 'Nghiêng trái') {
+            setAngle('Nghiêng phải');
+            showAngleInstructionPrompt('Góc má trái hoàn tất! 👉 Mời bạn nghiêng mặt sang PHẢI');
+        } else if (currentAngle === 'Nghiêng phải') {
+            showAngleInstructionPrompt('🎉 Đã chụp đủ 3 góc mặt! Bạn có thể kiểm tra lại hoặc bấm "Phân tích ngay"');
+            autoCaptureEnabled = false;
+            updateAutoCaptureUI();
+            if (els.btnAnalyze) {
+                els.btnAnalyze.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+    }
+
+    function showAngleInstructionPrompt(msg) {
+        if (els.guideBadge) {
+            els.guideBadge.className = 'guide-instruction-badge is-good';
+            els.guideBadge.innerHTML = `<i class="fas fa-sparkles"></i> ${esc(msg)}`;
+        }
+    }
+
+    function setAngle(angleName) {
+        currentAngle = angleName;
+        document.querySelectorAll('.angle-pill, .angle-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.angle === angleName);
+        });
     }
 
     // ==========================================
-    // 2. CHỤP VÀ QUẢN LÝ KHAY ẢNH
+    // 2. CHỤP ẢNH & QUẢN LÝ KHAY ẢNH
     // ==========================================
     function captureCurrentFrame() {
         if (!els.skinVideo || els.skinVideo.readyState !== 4) return;
@@ -170,7 +350,7 @@
         canvas.height = video.videoHeight || 960;
         const ctx = canvas.getContext('2d');
 
-        // Lật lại ảnh đúng chiều gương mặt khi chụp
+        // Lật lại ảnh gương để có bức ảnh thật đúng chiều như mắt nhìn
         ctx.translate(canvas.width, 0);
         ctx.scale(-1, 1);
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -188,7 +368,7 @@
             id: Date.now() + Math.random(),
             blob: blob,
             url: photoUrl,
-            angle: angleName,
+            angle: angleName || 'Chính diện',
             isPrimary: isFirst
         });
         renderPhotoTray();
@@ -205,11 +385,12 @@
 
         if (els.capturedGallery) els.capturedGallery.hidden = false;
         if (els.photoCount) els.photoCount.textContent = capturedPhotos.length;
+        if (els.dockPhotoCount) els.dockPhotoCount.textContent = capturedPhotos.length;
 
         capturedPhotos.forEach((photo) => {
             const item = document.createElement('div');
             item.className = `tray-item ${photo.isPrimary ? 'is-selected' : ''}`;
-            item.title = `${photo.angle} (Bấm để chọn làm ảnh phân tích chính)`;
+            item.title = `${photo.angle}`;
             item.innerHTML = `
                 <img src="${photo.url}" alt="${photo.angle}">
                 <span class="tray-badge">${photo.isPrimary ? '★ ' : ''}${esc(photo.angle)}</span>
@@ -224,9 +405,6 @@
         });
     }
 
-    // ==========================================
-    // 3. THU NHỎ ẢNH TRƯỚC KHI GỬI (SHRINK)
-    // ==========================================
     async function shrink(blob) {
         const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
         const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
@@ -241,15 +419,45 @@
     }
 
     // ==========================================
-    // 4. HIỂN THỊ KẾT QUẢ PHÂN TÍCH (SOFT PINS & ZONES)
+    // 3. HIỂN THỊ KẾT QUẢ VÀ BỘ CHỌN ĐA GÓC MẶT
     // ==========================================
-    function displayAnalysisResult(data, imageSrc) {
-        currentAnalysis = data;
-        selectedPointId = null;
+    function renderMultiAnalysisResult() {
+        if (!multiAnalyses.length) return;
 
         if (els.resultCard) els.resultCard.hidden = false;
         if (els.skinCaptureCard) els.skinCaptureCard.hidden = true;
 
+        // Render bộ chuyển đổi góc ảnh (Photo Switcher Pills)
+        if (els.resultPhotoSwitcher && els.switcherPills) {
+            if (multiAnalyses.length > 1) {
+                els.resultPhotoSwitcher.hidden = false;
+                els.switcherPills.innerHTML = multiAnalyses.map((item, idx) => `
+                    <button type="button" class="switcher-pill ${idx === activeAnalysisIndex ? 'active' : ''}" data-analysis-idx="${idx}">
+                        <i class="fas fa-camera"></i> ${esc(item.angle)} (${item.data.lesions?.length || 0} điểm)
+                    </button>
+                `).join('');
+            } else {
+                els.resultPhotoSwitcher.hidden = true;
+            }
+        }
+
+        displayActiveAnalysis();
+
+        // Tự động gọi Gemini gợi ý liệu trình
+        if (multiAnalyses[0]?.id) {
+            loadGeminiRecommendations(multiAnalyses[0].id);
+        }
+
+        els.resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function displayActiveAnalysis() {
+        const current = multiAnalyses[activeAnalysisIndex];
+        if (!current) return;
+        currentAnalysis = current.data;
+        selectedPointId = null;
+
+        const data = current.data;
         const lesions = data.lesions || [];
         let inflamedCount = 0;
         let cloggedCount = 0;
@@ -269,22 +477,20 @@
             els.densityLabel.textContent = totalCount <= 5 ? 'Mật độ nhẹ' : totalCount <= 15 ? 'Mật độ trung bình' : 'Mật độ cao';
         }
 
-        // Tóm tắt kết quả
         if (els.overviewSummaryText) {
             let summaryMsg = '';
             if (totalCount === 0) {
-                summaryMsg = 'Làn da của bạn tương đối sạch và khỏe mạnh, không phát hiện thấy ổ viêm hay bít tắc lớn.';
+                summaryMsg = `Góc ${current.angle}: Da tương đối sạch và thông thoáng, không phát hiện thấy ổ viêm hay bít tắc lớn.`;
             } else if (inflamedCount > 0 && cloggedCount > 0) {
-                summaryMsg = `Phát hiện ${cloggedCount} điểm bít tắc bã nhờn và ${inflamedCount} điểm có dấu hiệu sưng viêm nhẹ. Khuyên dùng liệu trình làm sạch sâu kết hợp điện di kháng viêm.`;
+                summaryMsg = `Góc ${current.angle}: Phát hiện ${cloggedCount} điểm bít tắc bã nhờn và ${inflamedCount} điểm sưng viêm. Khuyên dùng liệu trình làm sạch sâu kết hợp phục hồi dịu nhẹ.`;
             } else if (inflamedCount > 0) {
-                summaryMsg = `Da đang có ${inflamedCount} điểm sưng đỏ nhạy cảm. Cần ưu tiên làm dịu và phục hồi hàng rào bảo vệ da.`;
+                summaryMsg = `Góc ${current.angle}: Da đang có ${inflamedCount} điểm nhạy cảm sưng đỏ. Cần ưu tiên làm dịu và kháng khuẩn.`;
             } else {
-                summaryMsg = `Da có ${cloggedCount} điểm bít tắc lỗ chân lông (mụn cám, mụn đầu đen). Nên lấy nhân mụn chuẩn y khoa để thông thoáng lỗ chân lông.`;
+                summaryMsg = `Góc ${current.angle}: Da có ${cloggedCount} điểm bít tắc lỗ chân lông. Khuyên dùng liệu trình xông hơi và lấy nhân mụn chuẩn y khoa.`;
             }
-            els.overviewSummaryText.innerHTML = `<strong>Đánh giá chuyên gia:</strong> ${summaryMsg}`;
+            els.overviewSummaryText.innerHTML = `<strong>Đánh giá góc ${esc(current.angle)}:</strong> ${summaryMsg}`;
         }
 
-        // Phân tích vùng da (Zones)
         const zones = View.analyzeZones(lesions, data.image_size);
         if (els.zoneTDesc) {
             els.zoneTDesc.textContent = `Ghi nhận ${zones.tZone.count} điểm. Trạng thái: ${zones.tZone.status}.`;
@@ -293,19 +499,13 @@
             els.zoneUDesc.textContent = `Ghi nhận ${zones.uZone.count} điểm. Trạng thái: ${zones.uZone.status}.`;
         }
 
-        // Hiển thị ảnh
+        // Tải ảnh và vẽ các điểm mụn
         if (els.skinResultImg) {
             els.skinResultImg.onload = () => drawSoftPins();
-            els.skinResultImg.src = imageSrc;
+            els.skinResultImg.src = current.imgSrc;
         }
 
         renderFocusPointsList(lesions);
-        els.resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
-        // TỰ ĐỘNG GỌI GEMINI GỢI Ý DỊCH VỤ NGAY LẬP TỨC!
-        if (data.id) {
-            loadGeminiRecommendations(data.id);
-        }
     }
 
     function drawSoftPins() {
@@ -344,7 +544,7 @@
     function renderFocusPointsList(lesions) {
         if (!els.focusPointsList) return;
         if (!lesions.length) {
-            els.focusPointsList.innerHTML = '<p class="text-muted" style="padding:10px 0;">Không phát hiện điểm bất thường nào.</p>';
+            els.focusPointsList.innerHTML = '<p class="text-muted" style="padding:10px 0;">Không phát hiện điểm bất thường nào ở góc này.</p>';
             return;
         }
 
@@ -374,12 +574,12 @@
     }
 
     // ==========================================
-    // 5. GỢI Ý LIỆU TRÌNH GEMINI (TỰ ĐỘNG 100%)
+    // 4. GỢI Ý LIỆU TRÌNH TỪ GEMINI
     // ==========================================
     async function loadGeminiRecommendations(analysisId) {
         if (!els.recsCard || !els.recsGrid) return;
         els.recsCard.hidden = false;
-        els.recsSummary.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Gemini đang rà soát danh mục Spa và chọn liệu trình tối ưu nhất...';
+        els.recsSummary.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Gemini đang đối chiếu tình trạng da và chọn liệu trình tối ưu nhất từ Bin Spa...';
         els.recsGrid.innerHTML = '';
 
         try {
@@ -403,7 +603,6 @@
                 return;
             }
 
-            // Render các thẻ dịch vụ
             els.recsGrid.innerHTML = recs.map(s => `
                 <div class="rec-card">
                     <div>
@@ -425,7 +624,6 @@
                 </div>
             `).join('');
 
-            // ĐỒNG BỘ GỢI Ý SANG TRANG DỊCH VỤ (/services)
             try {
                 localStorage.setItem('binspa_skin_recommendations', JSON.stringify({
                     analysisId: analysisId,
@@ -445,31 +643,43 @@
     }
 
     // ==========================================
-    // 6. GỬI PHÂN TÍCH (SUBMIT)
+    // 5. GỬI PHÂN TÍCH NHIỀU ẢNH (SUBMIT)
     // ==========================================
     async function submitAnalysis() {
         if (capturedPhotos.length === 0 || !els.skinConsent.checked) return;
-        const primaryPhoto = capturedPhotos.find(p => p.isPrimary) || capturedPhotos[0];
 
-        setStatus('Đang tải ảnh và phân tích da qua AI...', false);
         els.btnAnalyze.disabled = true;
+        multiAnalyses = [];
+        const total = capturedPhotos.length;
 
         try {
-            const shrunkBlob = await shrink(primaryPhoto.blob);
-            const fd = new FormData();
-            fd.append('image', shrunkBlob, 'face.jpg');
-            fd.append('consent', els.skinConsent.value);
+            for (let i = 0; i < total; i++) {
+                const photo = capturedPhotos[i];
+                setStatus(`Đang phân tích góc ${i + 1}/${total} (${photo.angle})...`, false);
 
-            const res = await authFetch(API, { method: 'POST', body: fd });
-            const body = await res.json().catch(() => ({}));
-            if (!res.ok || !body.data) throw new Error(body.message || 'Không thể phân tích ảnh.');
+                const shrunkBlob = await shrink(photo.blob);
+                const fd = new FormData();
+                fd.append('image', shrunkBlob, `${photo.angle || 'face'}.jpg`);
+                fd.append('consent', els.skinConsent.value);
 
-            const data = body.data;
-            const imgSrc = data.image_url ? await loadBlobImage(data.image_url) : primaryPhoto.url;
+                const res = await authFetch(API, { method: 'POST', body: fd });
+                const body = await res.json().catch(() => ({}));
+                if (!res.ok || !body.data) throw new Error(body.message || `Lỗi khi phân tích ảnh ${photo.angle}`);
+
+                const data = body.data;
+                const imgSrc = data.image_url ? await loadBlobImage(data.image_url) : photo.url;
+                multiAnalyses.push({
+                    id: data.id,
+                    angle: photo.angle || `Góc ${i + 1}`,
+                    data: data,
+                    imgSrc: imgSrc
+                });
+            }
 
             setStatus('');
             stopCamera();
-            displayAnalysisResult(data, imgSrc);
+            activeAnalysisIndex = 0;
+            renderMultiAnalysisResult();
             loadHistory();
         } catch (err) {
             setStatus(err.message || 'Lỗi trong quá trình phân tích ảnh.', true);
@@ -484,7 +694,7 @@
     }
 
     // ==========================================
-    // 7. LỊCH SỬ PHÂN TÍCH
+    // 6. LỊCH SỬ PHÂN TÍCH
     // ==========================================
     async function loadHistory() {
         if (!els.historyList) return;
@@ -523,7 +733,14 @@
             const src = body.data.image_url ? await loadBlobImage(body.data.image_url) : '';
             setStatus('');
             stopCamera();
-            displayAnalysisResult(body.data, src);
+            multiAnalyses = [{
+                id: body.data.id,
+                angle: 'Hồ sơ soi da',
+                data: body.data,
+                imgSrc: src
+            }];
+            activeAnalysisIndex = 0;
+            renderMultiAnalysisResult();
         } catch (err) {
             setStatus(err.message || 'Không thể mở kết quả.', true);
         }
@@ -546,43 +763,70 @@
     }
 
     // ==========================================
-    // 8. SỰ KIỆN & KHỞI TẠO
+    // 7. SỰ KIỆN & ĐIỀU HƯỚNG
     // ==========================================
     function setupEvents() {
-        // Switch tab Camera / Upload
-        els.tabCamera?.addEventListener('click', () => {
-            els.tabCamera.classList.add('active');
-            els.tabUpload?.classList.remove('active');
+        // Nút chọn Chụp Camera từ Choice Screen
+        els.btnStartCameraMode?.addEventListener('click', () => {
+            if (els.modeChoiceScreen) els.modeChoiceScreen.hidden = true;
             if (els.cameraPanel) els.cameraPanel.hidden = false;
-            if (els.uploadPanel) els.uploadPanel.hidden = true;
+            if (els.btnChangeMode) els.btnChangeMode.hidden = false;
             startCamera();
         });
 
-        els.tabUpload?.addEventListener('click', () => {
-            els.tabUpload.classList.add('active');
-            els.tabCamera?.classList.remove('active');
+        // Nút chọn Tải ảnh từ Choice Screen
+        els.btnStartUploadMode?.addEventListener('click', () => {
+            if (els.modeChoiceScreen) els.modeChoiceScreen.hidden = true;
             if (els.uploadPanel) els.uploadPanel.hidden = false;
-            if (els.cameraPanel) els.cameraPanel.hidden = true;
+            if (els.btnChangeMode) els.btnChangeMode.hidden = false;
             stopCamera();
+            els.skinFileInput?.click();
         });
 
-        // Chọn góc chụp
+        // Nút Đổi phương thức
+        const resetToChoice = () => {
+            stopCamera();
+            if (els.cameraPanel) els.cameraPanel.hidden = true;
+            if (els.uploadPanel) els.uploadPanel.hidden = true;
+            if (els.modeChoiceScreen) els.modeChoiceScreen.hidden = false;
+            if (els.btnChangeMode) els.btnChangeMode.hidden = true;
+        };
+        els.btnChangeMode?.addEventListener('click', resetToChoice);
+        els.btnSwitchCameraOrBack?.addEventListener('click', resetToChoice);
+
+        // Bật/tắt tự động chụp
+        els.btnToggleAutoCapture?.addEventListener('click', () => {
+            autoCaptureEnabled = !autoCaptureEnabled;
+            updateAutoCaptureUI();
+        });
+
+        // Chọn góc chụp trong Camera dock
         els.angleBtns?.addEventListener('click', (e) => {
-            const btn = e.target.closest('.angle-btn');
+            const btn = e.target.closest('.angle-pill, .angle-btn');
             if (!btn) return;
-            document.querySelectorAll('.angle-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            currentAngle = btn.dataset.angle || 'Chính diện';
+            setAngle(btn.dataset.angle || 'Chính diện');
         });
 
-        // Bấm nút chụp
-        els.shutterBtn?.addEventListener('click', captureCurrentFrame);
+        // Bấm nút chụp thủ công
+        els.shutterBtn?.addEventListener('click', () => {
+            triggerFlash();
+            playShutterSound();
+            captureCurrentFrame();
+        });
+
+        // Nút mở nhanh danh sách ảnh chụp
+        els.btnQuickGallery?.addEventListener('click', () => {
+            if (els.capturedGallery) {
+                els.capturedGallery.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
 
         // Upload file từ máy
         els.skinFileInput?.addEventListener('change', (e) => {
             const files = Array.from(e.target.files || []);
+            const angles = ['Chính diện', 'Nghiêng trái', 'Nghiêng phải'];
             files.forEach((file, index) => {
-                const angle = files.length > 1 ? `Góc ${index + 1}` : currentAngle;
+                const angle = angles[index % angles.length] || `Góc ${index + 1}`;
                 addPhotoToTray(file, angle);
             });
             els.skinFileInput.value = '';
@@ -604,20 +848,29 @@
         // Tích chọn điều khoản
         els.skinConsent?.addEventListener('change', updateAnalyzeButton);
 
-        // Nút phân tích
+        // Bắt đầu phân tích
         els.btnAnalyze?.addEventListener('click', submitAnalysis);
 
-        // Nút soi ảnh khác
+        // Chuyển góc ảnh trong màn hình Kết quả
+        els.switcherPills?.addEventListener('click', (e) => {
+            const pill = e.target.closest('.switcher-pill');
+            if (!pill) return;
+            activeAnalysisIndex = Number(pill.dataset.analysisIdx);
+            document.querySelectorAll('.switcher-pill').forEach((p, idx) => {
+                p.classList.toggle('active', idx === activeAnalysisIndex);
+            });
+            displayActiveAnalysis();
+        });
+
+        // Soi ảnh khác
         els.btnAgain?.addEventListener('click', () => {
             if (els.resultCard) els.resultCard.hidden = true;
             if (els.recsCard) els.recsCard.hidden = true;
             if (els.skinCaptureCard) els.skinCaptureCard.hidden = false;
-            if (els.tabCamera?.classList.contains('active')) {
-                startCamera();
-            }
+            resetToChoice();
         });
 
-        // Chọn điểm trên danh sách hoặc trên ảnh
+        // Chọn điểm trên SVG hoặc danh sách
         els.skinPinSvg?.addEventListener('click', (e) => {
             const pin = e.target.closest('[data-pin]');
             if (pin) selectPoint(Number(pin.dataset.pin));
@@ -628,7 +881,7 @@
             if (item) selectPoint(Number(item.dataset.selectPoint));
         });
 
-        // Lịch sử toggle và action
+        // Lịch sử toggle
         els.btnToggleHistory?.addEventListener('click', () => {
             const isHidden = els.historyPanel.hidden;
             els.historyPanel.hidden = !isHidden;
@@ -642,16 +895,22 @@
             if (delBtn) deleteHistoryItem(Number(delBtn.dataset.delHistory));
         });
 
-        // Dọn dẹp camera khi rời trang
         window.addEventListener('beforeunload', stopCamera);
         window.addEventListener('pagehide', stopCamera);
+    }
+
+    function updateAutoCaptureUI() {
+        if (!els.btnToggleAutoCapture) return;
+        els.btnToggleAutoCapture.classList.toggle('is-active', autoCaptureEnabled);
+        els.btnToggleAutoCapture.innerHTML = `<i class="fas fa-bolt"></i> <span>Tự động chụp: ${autoCaptureEnabled ? 'BẬT' : 'TẮT'}</span>`;
+        if (!autoCaptureEnabled) cancelCountdown();
     }
 
     async function initialize() {
         setupEvents();
         if (!detailId) {
             loadHistory();
-            startCamera();
+            // KHÔNG tự động mở Camera khi vừa vào trang! Khách chủ động bấm chọn.
         } else {
             openHistoryItem(detailId);
         }

@@ -127,6 +127,73 @@
         return sum / totalPixels;
     }
 
+    // Đánh giá toàn diện điều kiện chụp: Đủ sáng (ngưỡng 90/255) & Khuôn mặt cận cảnh trong khung Oval
+    function evaluateConditions(imageData) {
+        const data = imageData.data;
+        const w = 64;
+        const h = 64;
+        let lumaSum = 0;
+        let skinInsideOval = 0;
+        let totalInsideOval = 0;
+
+        // Bán kính oval quy chuẩn trên lưới 64x64 (tâm 32,32; rx=20, ry=26)
+        const cx = 32, cy = 32, rx = 20, ry = 26;
+        const rx2 = rx * rx;
+        const ry2 = ry * ry;
+
+        for (let y = 0; y < h; y++) {
+            const dy2 = (y - cy) * (y - cy);
+            for (let x = 0; x < w; x++) {
+                const idx = (y * w + x) * 4;
+                const r = data[idx];
+                const g = data[idx + 1];
+                const b = data[idx + 2];
+
+                // Độ sáng Rec. 601
+                lumaSum += (0.299 * r + 0.587 * g + 0.114 * b);
+
+                // Kiểm tra điểm ảnh có nằm trong khung oval không
+                const dx2 = (x - cx) * (x - cx);
+                if ((dx2 / rx2) + (dy2 / ry2) <= 1.0) {
+                    totalInsideOval++;
+                    // Nhận diện phổ sắc tố da người (Fitzpatrick III/IV châu Á)
+                    // R > G > B, độ tương phản vừa đủ
+                    if (r > 60 && g > 40 && b > 20 && r > g && r > b && (r - g) >= 10 && Math.abs(r - b) >= 10) {
+                        skinInsideOval++;
+                    }
+                }
+            }
+        }
+
+        const avgLuma = lumaSum / (w * h);
+        const skinRatio = totalInsideOval > 0 ? (skinInsideOval / totalInsideOval) : 0;
+
+        // Ngưỡng sáng tăng cường theo yêu cầu (90 trên thang 255, tương đương ~36% ánh sáng studio/phòng)
+        const isLightOk = avgLuma >= 90;
+        // Mặt cận cảnh: diện tích da người chiếm tối thiểu 40% diện tích khung oval
+        const isFaceClose = skinRatio >= 0.40;
+        const canCapture = isLightOk && isFaceClose;
+
+        let statusMessage = 'Khuôn mặt đạt chuẩn! Sẵn sàng chụp.';
+        if (!isLightOk && !isFaceClose) {
+            statusMessage = '⚠️ Ánh sáng chưa đủ & Hãy đưa mặt lại gần khung oval hơn';
+        } else if (!isLightOk) {
+            statusMessage = '⚠️ Ánh sáng chưa đủ sáng! Vui lòng bật thêm đèn hoặc đứng trước nguồn sáng';
+        } else if (!isFaceClose) {
+            statusMessage = '⚠️ Hãy đưa mặt lại gần và khớp vào khung oval';
+        }
+
+        return {
+            luma: Math.round(avgLuma),
+            lumaPercent: Math.min(100, Math.round((avgLuma / 255) * 100)),
+            isLightOk,
+            skinRatio: Math.round(skinRatio * 100),
+            isFaceClose,
+            canCapture,
+            statusMessage
+        };
+    }
+
     root.SkinAnalysisView = {
         TOP_POINTS,
         PAGE_SIZE,
@@ -138,5 +205,6 @@
         classifyGroup,
         analyzeZones,
         calculateLuminance,
+        evaluateConditions,
     };
 })(typeof window !== 'undefined' ? window : globalThis);
