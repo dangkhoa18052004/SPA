@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, Pagination, Result, Select, Skeleton, Space, Statistic, Table, Tabs, Tag } from 'antd';
+import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Image, Input, Pagination, Result, Select, Skeleton, Space, Statistic, Table, Tabs, Tag } from 'antd';
 import { api, patch, post, put } from '../../api';
 import { ResourceState, useResource } from '../../components';
 import { navigate, useQuery } from '../../router';
@@ -61,6 +61,78 @@ function CustomerForm({ editing, onClose, onSaved }: { editing: CustomerDetail |
   </Drawer>;
 }
 
+type SkinHistoryItem = {
+  id: number;
+  status: string;
+  lesion_count: number;
+  confident_count: number;
+  created_at: string;
+  has_image?: boolean;
+};
+
+function CustomerSkinAnalyses({ makh }: { makh: number }) {
+  const [items, setItems] = useState<SkinHistoryItem[]>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const token = localStorage.getItem('admin_token') || '';
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    api<{ success: boolean; data: SkinHistoryItem[] }>(`/api/admin/customers/${makh}/skin-analyses`)
+      .then(res => {
+        if (active) setItems(res.data || []);
+      })
+      .catch(e => {
+        if (active) setError(e.message || 'Chưa tải được hồ sơ soi da.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [makh]);
+
+  if (loading) return <Skeleton active />;
+  if (error) return <Alert type="error" showIcon message={error} />;
+  if (!items || !items.length) return <Empty description="Khách hàng chưa có lần soi da nào" />;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {items.map(item => (
+        <Card
+          key={item.id}
+          size="small"
+          className="small-card"
+          title={`Lần soi da ngày ${dateTime(item.created_at)}`}
+          extra={<Tag color="green">{item.lesion_count || 0} điểm cần lưu ý</Tag>}
+        >
+          <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+            <Image
+              width={110}
+              height={140}
+              style={{ objectFit: 'cover', borderRadius: 8, border: '1px solid #e7e0d5' }}
+              src={`/api/admin/customers/${makh}/skin-analyses/${item.id}/image?token=${encodeURIComponent(token)}`}
+              alt="Ảnh khuôn mặt soi da"
+              fallback="/static/images/default-avatar.svg"
+            />
+            <div style={{ flex: 1 }}>
+              <Descriptions size="small" column={1}>
+                <Descriptions.Item label="Mã hồ sơ">#{item.id}</Descriptions.Item>
+                <Descriptions.Item label="Ngày chụp">{dateTime(item.created_at)}</Descriptions.Item>
+                <Descriptions.Item label="Điểm phát hiện">{item.lesion_count || 0} vị trí cần chăm sóc</Descriptions.Item>
+              </Descriptions>
+              <p style={{ marginTop: 6, fontSize: 12, color: '#666', lineHeight: 1.4 }}>
+                * Bấm vào ảnh để phóng to và kiểm tra bề mặt da của khách hàng trước khi làm liệu trình.
+              </p>
+            </div>
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 /** Profile: contact details, appointment history and treatments — each tab only calls APIs this role may use. */
 function Profile({ makh, revision, me, onClose, onEdit }: { makh: number | null; revision: number; me: Me; onClose: () => void; onEdit: (c: CustomerDetail) => void }) {
   const [data, setData] = useState<CustomerDetail>();
@@ -97,6 +169,7 @@ function Profile({ makh, revision, me, onClose, onEdit }: { makh: number | null;
           { key: 'email', label: 'Email', children: data.email || 'Chưa có' }, { key: 'account', label: 'Tài khoản', children: data.taikhoan },
           { key: 'address', label: 'Địa chỉ', children: data.diachi || 'Chưa có' }]} /> },
         { key: 'rfid', label: 'Thẻ RFID', children: <RfidCard key={data.makh} makh={data.makh} /> },
+        { key: 'skin-analyses', label: 'Hồ sơ soi da & Ảnh', children: <CustomerSkinAnalyses key={data.makh} makh={data.makh} /> },
         { key: 'appointments', label: 'Lịch hẹn', children: tabError ? <Alert type="error" showIcon message={tabError} /> : !appointments ? <Skeleton active /> : !appointments.length
           ? <Empty description="Khách chưa có lịch hẹn" /> : <ul className="history-list">{appointments.slice(0, 30).map(a => <li key={a.malh}>
             <div><strong>{dateTime(a.ngaygio)}</strong> · #{a.malh}<div className="muted">{a.dichvu_ten} · {a.nhanvien_hoten}</div></div>

@@ -1,102 +1,234 @@
-// Soi da bằng AI: chụp/chọn ảnh -> /api/me/skin-analyses -> điểm nổi bật trên ảnh, chi tiết sắp theo độ tin cậy,
-// dịch vụ gợi ý (Gemini, sau khi khách đồng ý), lịch sử, xóa. Hàm thuần nằm ở skin-analysis-view.js.
+// ==========================================================================
+// Bin Spa - Soi da bằng AI: Chụp trực tiếp, kiểm tra ánh sáng, phân tích vùng da & gợi ý dịch vụ
+// ==========================================================================
 (function () {
     const API = '/api/me/skin-analyses';
-    const MAX_SIDE = 3000;      // thu nhỏ trước khi gửi (giới hạn upload 5 MB), vẫn đủ chi tiết cho AI
+    const MAX_SIDE = 3000;
     const View = window.SkinAnalysisView;
-    const detailId = Number(document.querySelector('.skin-page').dataset.analysisId) || null;
+    const detailId = Number(document.querySelector('.skin-main-container')?.dataset?.analysisId) || null;
     const esc = View.escapeHtml;
-    const $ = (id) => document.getElementById(id);
+
+    // Elements
     const els = {
-        capture: $('skinCapture'), form: $('skinForm'), file: $('skinFile'), consent: $('skinConsent'),
-        submit: $('skinSubmit'), status: $('skinStatus'), preview: $('skinPreview'), dropText: $('skinDropText'),
-        dropIcon: $('skinDropIcon'), result: $('skinResult'), banner: $('skinBanner'), body: $('skinResultBody'),
-        again: $('skinAgain'), figure: $('skinFigure'), image: $('skinImage'), boxes: $('skinBoxes'),
-        coverage: $('skinCoverage'), highlights: $('skinHighlights'), detailLink: $('skinDetailLink'),
-        detail: $('skinDetail'), showAll: $('skinShowAll'), table: $('skinTable'), pageInfo: $('skinPageInfo'),
-        more: $('skinMore'), recs: $('skinRecs'), recsBody: $('skinRecsBody'), history: $('skinHistory'),
-        empty: $('skinEmpty'), historyToggle: $('skinHistoryToggle'), historyPanel: $('skinHistoryPanel'),
-        statement: $('skinStatement'),
+        container: document.querySelector('.skin-main-container'),
+        tabCamera: document.getElementById('tabCamera'),
+        tabUpload: document.getElementById('tabUpload'),
+        cameraPanel: document.getElementById('cameraPanel'),
+        uploadPanel: document.getElementById('uploadPanel'),
+        skinVideo: document.getElementById('skinVideo'),
+        calcCanvas: document.getElementById('calcCanvas'),
+        faceGuide: document.getElementById('faceGuide'),
+        lightingBanner: document.getElementById('lightingBanner'),
+        lightingIcon: document.getElementById('lightingIcon'),
+        lightingText: document.getElementById('lightingText'),
+        angleBtns: document.getElementById('angleBtns'),
+        shutterBtn: document.getElementById('shutterBtn'),
+        skinFileInput: document.getElementById('skinFileInput'),
+        capturedGallery: document.getElementById('capturedGallery'),
+        photoCount: document.getElementById('photoCount'),
+        photoTray: document.getElementById('photoTray'),
+        skinConsent: document.getElementById('skinConsent'),
+        btnAnalyze: document.getElementById('btnAnalyze'),
+        skinStatus: document.getElementById('skinStatus'),
+
+        // Result Card
+        resultCard: document.getElementById('skinResultCard'),
+        btnAgain: document.getElementById('btnAgain'),
+        countInflamed: document.getElementById('countInflamed'),
+        countClogged: document.getElementById('countClogged'),
+        countTotal: document.getElementById('countTotal'),
+        densityLabel: document.getElementById('densityLabel'),
+        overviewSummaryText: document.getElementById('overviewSummaryText'),
+        skinStageBox: document.getElementById('skinStageBox'),
+        skinResultImg: document.getElementById('skinResultImg'),
+        skinPinSvg: document.getElementById('skinPinSvg'),
+        skinPinCaption: document.getElementById('skinPinCaption'),
+        zoneTDesc: document.getElementById('zoneTDesc'),
+        zoneUDesc: document.getElementById('zoneUDesc'),
+        focusPointsList: document.getElementById('focusPointsList'),
+
+        // Recommendations Card
+        recsCard: document.getElementById('skinRecs') || document.getElementById('skinRecsCard'),
+        recsSummary: document.getElementById('recsSummary'),
+        recsGrid: document.getElementById('recsGrid'),
+
+        // History Card
+        btnToggleHistory: document.getElementById('btnToggleHistory'),
+        historyPanel: document.getElementById('historyPanel'),
+        historyEmpty: document.getElementById('historyEmpty'),
+        historyList: document.getElementById('historyList'),
     };
-    // Màu khung theo loại mụn (hoặc nhóm viêm/không viêm khi AI chỉ chắc ở mức nhóm), luôn kèm tên bằng chữ;
-    // nét đứt = độ tin cậy thấp, AI chỉ đoán loại (chưa chắc) hoặc chỉ có vị trí.
-    const COLORS = {
-        closed_comedo: '#e8a33d', open_comedo: '#6b4f3a', papule: '#d64545', pustule: '#c03fbf', nodule: '#3274a1',
-        inflammatory: '#e0528a', non_inflammatory: '#2a9d8f',
-    };
-    const kind = (l) => l.type || l.group || l.guess_type || null;
-    const UNKNOWN = '#ffffff';
-    const motion = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
-    const pct = (p) => `${Math.round(p * 100)}%`;
+
+    // State
+    let currentStream = null;
+    let lightCheckTimer = null;
+    let currentAngle = 'Chính diện';
+    let capturedPhotos = []; // array of { id, blob, url, angle, isPrimary }
+    let currentAnalysis = null;
+    let selectedPointId = null;
+
     const price = (v) => `${Math.round(Number(v) || 0).toLocaleString('vi-VN')}đ`;
-    const swatch = (type) => `<i class="sw${type ? '' : ' sw-unknown'}" style="border-color:${COLORS[type] || '#8a8f8c'}"></i>`;
-
-    let current = null;         // kết quả đang xem
-    let view = null;            // {showAll, selectedId, shown, expanded}
-    let blobUrl = null;
-    let viewSeq = 0;            // lần mở/phân tích mới nhất; phản hồi cũ hơn bị bỏ qua
-    let recController = null;
-    let recConsent = false;     // khách đã đồng ý gửi kết quả dẫn xuất tới Gemini trong lần mở trang này
-    const REC_SNAPSHOT_KEY = 'skin-analysis-recommendation:v1';
-    const REC_SNAPSHOT_TTL = 30 * 60 * 1000;
-
-    function recommendationOwner() {
-        try {
-            const token = window.CustomerAuth?.getAccessToken();
-            const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-            const subject = JSON.parse(atob(payload)).sub;
-            return /^customer:\d+$/.test(subject) ? subject : null;
-        } catch (_) { return null; }
-    }
-
-    function rememberRecommendations(data) {
-        // Only a short-lived, tab-local display snapshot; never store the photo or an access token.
-        const owner = recommendationOwner();
-        if (!owner || data.status === 'consent_required') return;
-        try {
-            sessionStorage.setItem(REC_SNAPSHOT_KEY, JSON.stringify({ owner,
-                consentVersion: els.recs.dataset.consentVersion,
-                expires: Date.now() + REC_SNAPSHOT_TTL, data }));
-        } catch (_) { /* Storage may be disabled; the normal authorized request still works. */ }
-    }
-
-    function restoredRecommendations(id) {
-        try {
-            const snapshot = JSON.parse(sessionStorage.getItem(REC_SNAPSHOT_KEY));
-            if (!snapshot || !recommendationOwner() || snapshot.owner !== recommendationOwner()
-                || snapshot.consentVersion !== els.recs.dataset.consentVersion
-                || !Number.isFinite(snapshot.expires) || snapshot.expires <= Date.now()
-                || snapshot.data?.analysis_id !== id
-                || !['ok', 'no_matching_services', 'insufficient_evidence'].includes(snapshot.data.status)
-                || !Array.isArray(snapshot.data.recommendations)) return null;
-            // Called only after the result API has authorized this customer's analysis.
-            return snapshot.data;
-        } catch (_) { return null; }
-    }
-
-    function forgetRecommendations(id) {
-        try {
-            const snapshot = JSON.parse(sessionStorage.getItem(REC_SNAPSHOT_KEY));
-            if (snapshot?.data?.analysis_id === id) sessionStorage.removeItem(REC_SNAPSHOT_KEY);
-        } catch (_) { /* No snapshot to remove. */ }
-    }
 
     function authFetch(url, options) {
         return window.CustomerAuth ? window.CustomerAuth.fetch(url, options) : fetch(url, options);
     }
 
-    function setStatus(text, isError) {
-        els.status.textContent = text || '';
-        els.status.classList.toggle('is-error', !!isError);
+    function setStatus(text, isError = false) {
+        if (!els.skinStatus) return;
+        els.skinStatus.textContent = text || '';
+        els.skinStatus.classList.toggle('is-error', !!isError);
     }
 
-    function updateSubmit() {
-        els.submit.disabled = !(els.file.files.length && els.consent.checked);
+    function updateAnalyzeButton() {
+        if (!els.btnAnalyze) return;
+        const hasPhotos = capturedPhotos.length > 0;
+        const consentChecked = els.skinConsent && els.skinConsent.checked;
+        els.btnAnalyze.disabled = !(hasPhotos && consentChecked);
     }
 
-    async function shrink(file) {
-        // createImageBitmap áp dụng hướng xoay EXIF của ảnh điện thoại.
-        const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    // ==========================================
+    // 1. QUẢN LÝ CAMERA & KIỂM TRA ÁNH SÁNG
+    // ==========================================
+    async function startCamera() {
+        if (currentStream) return;
+        try {
+            currentStream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: 'user',
+                    width: { ideal: 1280 },
+                    height: { ideal: 960 }
+                },
+                audio: false
+            });
+            if (els.skinVideo) {
+                els.skinVideo.srcObject = currentStream;
+                await els.skinVideo.play();
+                startLightMonitoring();
+            }
+        } catch (err) {
+            console.warn('Camera error or blocked:', err);
+            if (els.lightingText) {
+                els.lightingText.textContent = 'Không mở được camera. Bạn có thể chuyển sang tab Tải ảnh.';
+            }
+            if (els.lightingBanner) {
+                els.lightingBanner.className = 'lighting-banner is-low-light';
+            }
+        }
+    }
+
+    function stopCamera() {
+        if (lightCheckTimer) {
+            clearInterval(lightCheckTimer);
+            lightCheckTimer = null;
+        }
+        if (currentStream) {
+            currentStream.getTracks().forEach(track => track.stop());
+            currentStream = null;
+        }
+    }
+
+    function startLightMonitoring() {
+        if (lightCheckTimer) clearInterval(lightCheckTimer);
+        const ctx = els.calcCanvas ? els.calcCanvas.getContext('2d') : null;
+
+        lightCheckTimer = setInterval(() => {
+            if (!els.skinVideo || els.skinVideo.readyState !== 4 || !ctx) return;
+            try {
+                ctx.drawImage(els.skinVideo, 0, 0, 64, 64);
+                const imgData = ctx.getImageData(0, 0, 64, 64);
+                const luma = View.calculateLuminance(imgData);
+
+                if (luma < 60) {
+                    els.faceGuide?.classList.add('is-low-light');
+                    els.faceGuide?.classList.remove('is-ready');
+                    if (els.lightingBanner) els.lightingBanner.className = 'lighting-banner is-low-light';
+                    if (els.lightingIcon) els.lightingIcon.className = 'fas fa-triangle-exclamation';
+                    if (els.lightingText) {
+                        els.lightingText.textContent = 'Ánh sáng hơi tối! Vui lòng bật thêm đèn hoặc đứng đối diện nguồn sáng.';
+                    }
+                } else {
+                    els.faceGuide?.classList.remove('is-low-light');
+                    els.faceGuide?.classList.add('is-ready');
+                    if (els.lightingBanner) els.lightingBanner.className = 'lighting-banner is-good';
+                    if (els.lightingIcon) els.lightingIcon.className = 'fas fa-sun';
+                    if (els.lightingText) {
+                        els.lightingText.textContent = 'Ánh sáng đạt chuẩn (sẵn sàng chụp)';
+                    }
+                }
+            } catch (_) {}
+        }, 350);
+    }
+
+    // ==========================================
+    // 2. CHỤP VÀ QUẢN LÝ KHAY ẢNH
+    // ==========================================
+    function captureCurrentFrame() {
+        if (!els.skinVideo || els.skinVideo.readyState !== 4) return;
+        const video = els.skinVideo;
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth || 1280;
+        canvas.height = video.videoHeight || 960;
+        const ctx = canvas.getContext('2d');
+
+        // Lật lại ảnh đúng chiều gương mặt khi chụp
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        canvas.toBlob((blob) => {
+            if (!blob) return;
+            addPhotoToTray(blob, currentAngle);
+        }, 'image/jpeg', 0.95);
+    }
+
+    function addPhotoToTray(blob, angleName) {
+        const photoUrl = URL.createObjectURL(blob);
+        const isFirst = capturedPhotos.length === 0;
+        capturedPhotos.push({
+            id: Date.now() + Math.random(),
+            blob: blob,
+            url: photoUrl,
+            angle: angleName,
+            isPrimary: isFirst
+        });
+        renderPhotoTray();
+        updateAnalyzeButton();
+    }
+
+    function renderPhotoTray() {
+        if (!els.photoTray) return;
+        els.photoTray.innerHTML = '';
+        if (capturedPhotos.length === 0) {
+            if (els.capturedGallery) els.capturedGallery.hidden = true;
+            return;
+        }
+
+        if (els.capturedGallery) els.capturedGallery.hidden = false;
+        if (els.photoCount) els.photoCount.textContent = capturedPhotos.length;
+
+        capturedPhotos.forEach((photo) => {
+            const item = document.createElement('div');
+            item.className = `tray-item ${photo.isPrimary ? 'is-selected' : ''}`;
+            item.title = `${photo.angle} (Bấm để chọn làm ảnh phân tích chính)`;
+            item.innerHTML = `
+                <img src="${photo.url}" alt="${photo.angle}">
+                <span class="tray-badge">${photo.isPrimary ? '★ ' : ''}${esc(photo.angle)}</span>
+                <button type="button" class="tray-remove-btn" data-del="${photo.id}" aria-label="Xóa ảnh">&times;</button>
+            `;
+            item.onclick = (e) => {
+                if (e.target.closest('[data-del]')) return;
+                capturedPhotos.forEach(p => p.isPrimary = (p.id === photo.id));
+                renderPhotoTray();
+            };
+            els.photoTray.appendChild(item);
+        });
+    }
+
+    // ==========================================
+    // 3. THU NHỎ ẢNH TRƯỚC KHI GỬI (SHRINK)
+    // ==========================================
+    async function shrink(blob) {
+        const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
         const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(bitmap.width * scale);
@@ -104,413 +236,435 @@
         canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         bitmap.close();
         return new Promise((resolve, reject) =>
-            canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode'))), 'image/jpeg', 0.92));
+            canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode_failed'))), 'image/jpeg', 0.92)
+        );
     }
 
-    function formatDate(iso) {
-        return new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' });
+    // ==========================================
+    // 4. HIỂN THỊ KẾT QUẢ PHÂN TÍCH (SOFT PINS & ZONES)
+    // ==========================================
+    function displayAnalysisResult(data, imageSrc) {
+        currentAnalysis = data;
+        selectedPointId = null;
+
+        if (els.resultCard) els.resultCard.hidden = false;
+        if (els.skinCaptureCard) els.skinCaptureCard.hidden = true;
+
+        const lesions = data.lesions || [];
+        let inflamedCount = 0;
+        let cloggedCount = 0;
+
+        lesions.forEach(l => {
+            const group = View.classifyGroup(l);
+            if (group.key === 'inflamed') inflamedCount++;
+            else cloggedCount++;
+        });
+
+        const totalCount = lesions.length;
+        if (els.countInflamed) els.countInflamed.textContent = inflamedCount;
+        if (els.countClogged) els.countClogged.textContent = cloggedCount;
+        if (els.countTotal) els.countTotal.textContent = totalCount;
+
+        if (els.densityLabel) {
+            els.densityLabel.textContent = totalCount <= 5 ? 'Mật độ nhẹ' : totalCount <= 15 ? 'Mật độ trung bình' : 'Mật độ cao';
+        }
+
+        // Tóm tắt kết quả
+        if (els.overviewSummaryText) {
+            let summaryMsg = '';
+            if (totalCount === 0) {
+                summaryMsg = 'Làn da của bạn tương đối sạch và khỏe mạnh, không phát hiện thấy ổ viêm hay bít tắc lớn.';
+            } else if (inflamedCount > 0 && cloggedCount > 0) {
+                summaryMsg = `Phát hiện ${cloggedCount} điểm bít tắc bã nhờn và ${inflamedCount} điểm có dấu hiệu sưng viêm nhẹ. Khuyên dùng liệu trình làm sạch sâu kết hợp điện di kháng viêm.`;
+            } else if (inflamedCount > 0) {
+                summaryMsg = `Da đang có ${inflamedCount} điểm sưng đỏ nhạy cảm. Cần ưu tiên làm dịu và phục hồi hàng rào bảo vệ da.`;
+            } else {
+                summaryMsg = `Da có ${cloggedCount} điểm bít tắc lỗ chân lông (mụn cám, mụn đầu đen). Nên lấy nhân mụn chuẩn y khoa để thông thoáng lỗ chân lông.`;
+            }
+            els.overviewSummaryText.innerHTML = `<strong>Đánh giá chuyên gia:</strong> ${summaryMsg}`;
+        }
+
+        // Phân tích vùng da (Zones)
+        const zones = View.analyzeZones(lesions, data.image_size);
+        if (els.zoneTDesc) {
+            els.zoneTDesc.textContent = `Ghi nhận ${zones.tZone.count} điểm. Trạng thái: ${zones.tZone.status}.`;
+        }
+        if (els.zoneUDesc) {
+            els.zoneUDesc.textContent = `Ghi nhận ${zones.uZone.count} điểm. Trạng thái: ${zones.uZone.status}.`;
+        }
+
+        // Hiển thị ảnh
+        if (els.skinResultImg) {
+            els.skinResultImg.onload = () => drawSoftPins();
+            els.skinResultImg.src = imageSrc;
+        }
+
+        renderFocusPointsList(lesions);
+        els.resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+        // TỰ ĐỘNG GỌI GEMINI GỢI Ý DỊCH VỤ NGAY LẬP TỨC!
+        if (data.id) {
+            loadGeminiRecommendations(data.id);
+        }
     }
 
-    function setBlob(url) {
-        if (blobUrl && blobUrl !== url) URL.revokeObjectURL(blobUrl);
-        blobUrl = url || null;
-    }
-
-    // ---- Ảnh và điểm nổi bật ----
-
-    function drawBoxes() {
-        const size = Array.isArray(current.image_size) ? current.image_size : [];
-        const w = size[0] || els.image.naturalWidth, h = size[1] || els.image.naturalHeight;
+    function drawSoftPins() {
+        if (!currentAnalysis || !els.skinPinSvg || !els.skinResultImg) return;
+        const size = currentAnalysis.image_size || [];
+        const w = size[0] || els.skinResultImg.naturalWidth;
+        const h = size[1] || els.skinResultImg.naturalHeight;
         if (!w || !h) return;
-        els.boxes.setAttribute('viewBox', `0 0 ${w} ${h}`);
-        const stroke = Math.max(2, Math.round(Math.max(w, h) / 400));
-        const font = Math.max(14, Math.round(Math.max(w, h) / 50));
-        const points = View.visiblePoints(current, view);
-        els.boxes.classList.toggle('has-selection', points.some((l) => l.id === view.selectedId));
-        els.boxes.innerHTML = points.map((l) => {
+
+        els.skinPinSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        const lesions = currentAnalysis.lesions || [];
+        const r = Math.max(12, Math.round(Math.max(w, h) / 70));
+
+        els.skinPinSvg.innerHTML = lesions.filter(l => l.bbox && l.bbox.length === 4).map(l => {
             const [x1, y1, x2, y2] = l.bbox;
-            const pad = Math.max(4, (x2 - x1) * 0.25);
-            const color = COLORS[kind(l)] || UNKNOWN;
-            const dash = !kind(l) || l.low_confidence ? ` stroke-dasharray="${stroke * 3} ${stroke * 2}"` : '';
-            const cls = l.id === view.selectedId ? ' class="is-selected"' : '';
-            return `<g${cls}><rect x="${x1 - pad}" y="${y1 - pad}" width="${x2 - x1 + 2 * pad}" height="${y2 - y1 + 2 * pad}" `
-                + `rx="${pad}" stroke="${color}" stroke-width="${stroke}"${dash}><title>${l.id}. ${esc(l.label)}</title></rect>`
-                + `<text x="${x1 - pad}" y="${y1 - pad - stroke}" fill="${color}" font-size="${font}">${l.id}</text></g>`;
+            const cx = (x1 + x2) / 2;
+            const cy = (y1 + y2) / 2;
+            const group = View.classifyGroup(l);
+            const isSelected = l.id === selectedPointId;
+            const strokeColor = group.color;
+
+            return `
+                <g class="skin-pin-group ${isSelected ? 'is-selected' : ''}" data-pin="${l.id}" transform-origin="${cx} ${cy}">
+                    <circle cx="${cx}" cy="${cy}" r="${r}" class="skin-pin-circle" fill="${strokeColor}"></circle>
+                    <text x="${cx}" y="${cy}" class="skin-pin-text">${l.id}</text>
+                    <title>Điểm #${l.id}: ${esc(group.name)}</title>
+                </g>
+            `;
         }).join('');
-        const total = current.lesions.length;
-        const hidden = total - points.length;
-        els.coverage.textContent = total
-            ? `Đang hiển thị ${points.length} / ${total} điểm.${hidden > 0 ? ' Các điểm khác được thu gọn.' : ''}`
-            : '';
-    }
 
-    function renderHighlights() {
-        const total = current.lesions.length;
-        const items = View.topPoints(current.lesions);
-        if (!total) {
-            els.highlights.innerHTML = '<p class="skin-empty-state">Chưa phát hiện điểm trong ảnh này. '
-                + 'Kết quả này không khẳng định da bạn không có mụn.</p>';
-        } else {
-            els.highlights.innerHTML = '<ol class="skin-types">' + items.map((l) => {
-                const score = View.isProbability(l.probability) ? pct(l.probability) : 'Chưa có';
-                return `<li><button type="button" class="skin-type" data-select="${l.id}" aria-pressed="${view.selectedId === l.id}" ${l.bbox ? '' : 'disabled'}>
-                    <span class="skin-type-name">${swatch(kind(l))}Điểm ${l.id} · ${esc(l.label)}</span>
-                    <span class="skin-type-meta">Độ tin cậy của AI: <strong>${score}</strong>${l.low_confidence ? ' · Độ tin cậy thấp' : ''}</span>
-                </button></li>`;
-            }).join('') + '</ol>'
-                + '<p class="skin-hint">Chọn một điểm để làm nổi bật vị trí trên ảnh.</p>';
+        if (els.skinPinCaption) {
+            els.skinPinCaption.textContent = `Hiển thị ${lesions.length} điểm cần chăm sóc. Chấm đỏ: sưng viêm | Chấm cam: bít tắc.`;
         }
-        els.detailLink.hidden = !!detailId || !total || !current.id;
-        if (current.id) els.detailLink.href = `/skin-analysis/${Number(current.id)}`;
-        els.detailLink.textContent = `Xem chi tiết toàn bộ ${total} điểm`;
     }
 
-    // ---- Chi tiết ----
-
-    function renderDetail() {
-        const total = current.lesions.length;
-        els.detail.hidden = !view.expanded;
-        els.showAll.checked = view.showAll;
-        if (!view.expanded) return;
-        const rows = View.sortDetail(current.lesions).slice(0, view.shown);
-        els.table.innerHTML = rows.map((l) => {
-            const prob = View.isProbability(l.probability) ? pct(l.probability) : 'Chưa có';
-            const alts = (l.alternatives || []).map((o) => `${esc(o.label)} ${pct(o.probability)}`).join(', ') || '–';
-            const badge = l.low_confidence ? ' <span class="skin-badge">Độ tin cậy thấp</span>' : '';
-            const selected = l.id === view.selectedId;
-            const point = l.bbox
-                ? `<button type="button" class="skin-point" data-select="${l.id}" aria-pressed="${selected}" `
-                    + `aria-label="Làm nổi bật điểm ${l.id} trên ảnh">${swatch(kind(l))}${l.id}</button>`
-                : `<span class="skin-point is-static">${swatch(kind(l))}${l.id}</span>`;
-            return `<tr class="${l.reliable ? '' : 'is-low'}${selected ? ' is-selected' : ''}">
-                <td data-label="Điểm">${point}</td>
-                <td data-label="Loại">${esc(l.label)}${badge}${l.bbox ? '' : ' <small>(không có vị trí hợp lệ)</small>'}</td>
-                <td data-label="Độ tin cậy của AI">${prob}</td>
-                <td data-label="Khả năng khác">${alts}</td>
-            </tr>`;
-        }).join('');
-        els.pageInfo.textContent = `Đang xem ${rows.length} / ${total} điểm`;
-        els.more.hidden = rows.length >= total;
-    }
-
-    function render() {
-        renderHighlights();
-        drawBoxes();
-        renderDetail();
-    }
-
-    function showResult(data, imageSrc) {
-        current = data;
-        view = { showAll: !!detailId, selectedId: null, shown: detailId ? data.lesions.length : View.PAGE_SIZE, expanded: !!detailId };
-        els.result.hidden = false;
-        // Bản AI theo tầng không chặn ảnh: lỗi ảnh chỉ là lưu ý, nhiều điểm khi đó chỉ được khoanh vị trí.
-        const banner = data.engine === 'tiered'
-            ? ((data.reasons || []).length ? ['is-warn', 'Lưu ý về ảnh: AI vẫn phân tích, nhưng nhiều điểm có thể chỉ được khoanh vị trí.'] : null)
-            : {
-                location_only: ['is-warn', data.message || 'Chỉ xác định được vị trí, chưa đủ độ tin cậy về loại mụn.'],
-                retake_photo: ['is-error', 'Ảnh chưa đạt để phân tích, vui lòng chụp lại.'],
-            }[data.status] || (['ok', 'demo'].includes(data.status) ? null : ['is-error', 'Không có kết quả.']);
-        els.statement.hidden = !data.statement;
-        els.statement.textContent = data.statement || '';
-        els.banner.hidden = !banner;
-        if (banner) {
-            const extra = data.reasons || [];
-            els.banner.className = `skin-banner ${banner[0]}`;
-            els.banner.innerHTML = `<strong>${esc(banner[1])}</strong>`
-                + (extra.length ? `<ul>${extra.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : '');
-        }
-        hideRecommendations();
-        if (data.status === 'retake_photo') {
-            els.body.hidden = true;
-            setBlob(imageSrc);
-            els.result.scrollIntoView({ behavior: motion(), block: 'start' });
+    function renderFocusPointsList(lesions) {
+        if (!els.focusPointsList) return;
+        if (!lesions.length) {
+            els.focusPointsList.innerHTML = '<p class="text-muted" style="padding:10px 0;">Không phát hiện điểm bất thường nào.</p>';
             return;
         }
-        els.body.hidden = false;
-        setBlob(imageSrc);
-        els.image.onload = () => { if (current === data) drawBoxes(); };
-        els.image.src = imageSrc || '';
-        els.figure.hidden = !imageSrc;
-        render();
-        els.result.scrollIntoView({ behavior: motion(), block: 'start' });
-        if (data.id && !detailId) {
-            // Back must reopen this saved result even if the browser reloads instead of using its page cache.
-            const url = new URL(location.href);
-            url.searchParams.set('analysis', String(data.id));
-            history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-            loadRecommendations(data.id);
-        }
+
+        els.focusPointsList.innerHTML = lesions.map(l => {
+            const group = View.classifyGroup(l);
+            const isSelected = l.id === selectedPointId;
+            return `
+                <div class="focus-point-item ${isSelected ? 'is-selected' : ''}" data-select-point="${l.id}">
+                    <span class="focus-point-tag">
+                        <span class="focus-badge ${group.badgeClass}">${l.id}</span>
+                        <span>${esc(group.name)}</span>
+                    </span>
+                    <small style="color:${group.color};font-weight:600;">${group.action}</small>
+                </div>
+            `;
+        }).join('');
     }
 
     function selectPoint(id) {
-        view.selectedId = view.selectedId === id ? null : id;
-        render();
-        const rect = els.figure.getBoundingClientRect();
-        if (view.selectedId && (rect.bottom < 80 || rect.top > window.innerHeight)) {
-            els.figure.scrollIntoView({ behavior: motion(), block: 'nearest' });
+        selectedPointId = selectedPointId === id ? null : id;
+        drawSoftPins();
+        renderFocusPointsList(currentAnalysis?.lesions || []);
+
+        if (selectedPointId && els.skinStageBox) {
+            els.skinStageBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
     }
 
-    els.highlights.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-select]');
-        if (!btn || !current) return;
-        selectPoint(Number(btn.dataset.select));
-    });
-    els.showAll.addEventListener('change', () => { view.showAll = els.showAll.checked; render(); });
-    els.more.addEventListener('click', () => { view.shown += View.PAGE_SIZE; renderDetail(); });
-    els.table.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-select]');
-        if (btn) selectPoint(Number(btn.dataset.select));
-    });
-    els.again.addEventListener('click', () => {
-        els.capture.scrollIntoView({ behavior: motion(), block: 'start' });
-        els.file.click();
-    });
+    // ==========================================
+    // 5. GỢI Ý LIỆU TRÌNH GEMINI (TỰ ĐỘNG 100%)
+    // ==========================================
+    async function loadGeminiRecommendations(analysisId) {
+        if (!els.recsCard || !els.recsGrid) return;
+        els.recsCard.hidden = false;
+        els.recsSummary.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Gemini đang rà soát danh mục Spa và chọn liệu trình tối ưu nhất...';
+        els.recsGrid.innerHTML = '';
 
-    // ---- Dịch vụ gợi ý ----
-
-    function hideRecommendations() {
-        if (recController) recController.abort();
-        recController = null;
-        if (els.recs) { els.recs.hidden = true; els.recsBody.innerHTML = ''; }
-    }
-
-    const FALLBACK_CTA = '<div class="skin-recs-actions">'
-        + '<a class="skin-btn" href="/appointments/create">Đặt lịch tư vấn</a>'
-        + '<a class="skin-btn skin-btn-ghost" href="/services">Xem tất cả dịch vụ</a></div>';
-
-    function renderRecommendations(data) {
-        if (data.status === 'consent_required') {
-            els.recsBody.innerHTML = `<div class="skin-recs-consent">
-                <p>Để gợi ý dịch vụ, Bin Spa sẽ gửi <strong>kết quả đã tổng hợp</strong> của lần phân tích này tới Google Gemini:
-                tên nhóm mụn, số điểm và độ tin cậy của AI, cùng danh sách dịch vụ của spa. Không gửi ảnh, vị trí trên khuôn mặt,
-                họ tên hay thông tin liên hệ của bạn.</p>
-                <p>Nếu không đồng ý, bạn vẫn xem kết quả soi da như bình thường.</p>
-                <div class="skin-recs-actions">
-                    <button type="button" class="skin-btn" data-rec="accept">Đồng ý và xem gợi ý</button>
-                    <button type="button" class="skin-btn skin-btn-ghost" data-rec="decline">Để sau</button>
-                </div></div>`;
-            return;
-        }
-        if (data.status !== 'ok' || !data.recommendations.length) {
-            els.recsBody.innerHTML = `<p class="skin-recs-message">${esc(data.message || 'Chưa có dịch vụ phù hợp để gợi ý.')}</p>${FALLBACK_CTA}`;
-            return;
-        }
-        els.recsBody.innerHTML = (data.demo ? '<p class="skin-recs-message">Dựa trên loại mụn '
-                + 'AI phân loại ở chế độ thử nghiệm, chỉ để tham khảo. Hãy đặt lịch để chuyên viên tư vấn chính xác.</p>' : '')
-            + (data.summary ? `<p class="skin-recs-message">${esc(data.summary)}</p>` : '')
-            + '<ul class="skin-recs-list">' + data.recommendations.map((s) => `
-                <li class="skin-rec">
-                    <h3>${esc(s.tendv)}</h3>
-                    <p class="skin-rec-meta">${price(s.gia)}${s.thoiluong ? ` · ${Number(s.thoiluong)} phút` : ''}${s.category_name ? ` · ${esc(s.category_name)}` : ''}</p>
-                    <p class="skin-rec-tags">${s.matched_types.map((t) => `<span>${swatch(t.type)}${esc(t.label)}</span>`).join('')}</p>
-                    <p class="skin-rec-reason">${esc(s.reason)}</p>
-                    <div class="skin-recs-actions">
-                        <a class="skin-btn skin-btn-ghost" href="/services/${Number(s.madv)}">Xem dịch vụ</a>
-                        <a class="skin-btn" href="/appointments/create?service=${Number(s.madv)}">Đặt lịch</a>
-                    </div>
-                </li>`).join('') + '</ul>';
-    }
-
-    async function loadRecommendations(id) {
-        if (!els.recs) return;
-        if (recController) recController.abort();
-        const controller = recController = new AbortController();
-        els.recs.hidden = false;
-        const restored = restoredRecommendations(id);
-        if (restored) {
-            renderRecommendations(restored);
-            els.recs.setAttribute('aria-busy', 'false');
-            return;
-        }
-        els.recs.setAttribute('aria-busy', 'true');
-        els.recsBody.innerHTML = '<p class="skin-recs-message">Đang tìm dịch vụ phù hợp với kết quả này...</p>';
-        const stale = () => controller !== recController || !current || current.id !== id;
         try {
-            const res = await authFetch(`${API}/${id}/recommendations`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-                body: JSON.stringify({ consent: recConsent ? els.recs.dataset.consentVersion : null }),
+            const res = await authFetch(`${API}/${analysisId}/recommendations`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({})
             });
-            const body = await res.json().catch(() => ({}));
-            if (stale()) return;
-            if (!res.ok || !body.data) throw new Error(body.message || 'Chưa lấy được gợi ý dịch vụ lúc này.');
-            if (body.data.analysis_id !== id) return;
-            rememberRecommendations(body.data);
-            renderRecommendations(body.data);
-        } catch (err) {
-            if (err.name === 'AbortError' || stale()) return;
-            els.recsBody.innerHTML = `<p class="skin-recs-message is-error">${esc(err.message)}</p>`
-                + '<div class="skin-recs-actions"><button type="button" class="skin-btn skin-btn-ghost" data-rec="retry">Thử lại</button></div>';
-        } finally {
-            if (!stale()) els.recs.setAttribute('aria-busy', 'false');
-        }
-    }
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json.data) throw new Error(json.message || 'Không thể tải gợi ý dịch vụ.');
 
-    if (els.recs) {
-        els.recsBody.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-rec]');
-            if (!btn || !current || !current.id) return;
-            const action = btn.dataset.rec;
-            if (action === 'accept') recConsent = true;
-            if (action === 'decline') {
-                els.recsBody.innerHTML = '<p class="skin-recs-message">Bạn có thể đặt lịch để chuyên viên tư vấn trực tiếp, '
-                    + 'hoặc xem gợi ý sau.</p>' + FALLBACK_CTA.replace('</div>',
-                    '<button type="button" class="skin-btn skin-btn-ghost" data-rec="retry">Xem gợi ý</button></div>');
+            const data = json.data;
+            const recs = data.recommendations || [];
+
+            if (els.recsSummary) {
+                els.recsSummary.textContent = data.summary || 'Các liệu trình dưới đây được đề xuất tối ưu theo tình trạng da của bạn:';
+            }
+
+            if (!recs.length) {
+                els.recsGrid.innerHTML = '<p class="text-muted" style="grid-column:1/-1;">Chưa có dịch vụ phù hợp trong danh mục.</p>';
                 return;
             }
-            loadRecommendations(current.id);
-        });
+
+            // Render các thẻ dịch vụ
+            els.recsGrid.innerHTML = recs.map(s => `
+                <div class="rec-card">
+                    <div>
+                        <span class="rec-category">${esc(s.category_name || 'Liệu trình Spa')}</span>
+                        <h3 class="rec-title">${esc(s.tendv)}</h3>
+                        <div class="rec-meta">
+                            <span class="rec-price">${price(s.gia)}</span>
+                            <span>· ${Number(s.thoiluong) || 60} phút</span>
+                        </div>
+                        <div class="rec-reason">
+                            <i class="fas fa-check-circle" style="color:var(--primary-green);margin-right:4px;"></i>
+                            ${esc(s.reason)}
+                        </div>
+                    </div>
+                    <div class="rec-actions">
+                        <a class="btn btn-outline" href="${s.detail_url}">Xem chi tiết</a>
+                        <a class="btn btn-primary" href="${s.booking_url}">Đặt lịch ngay</a>
+                    </div>
+                </div>
+            `).join('');
+
+            // ĐỒNG BỘ GỢI Ý SANG TRANG DỊCH VỤ (/services)
+            try {
+                localStorage.setItem('binspa_skin_recommendations', JSON.stringify({
+                    analysisId: analysisId,
+                    timestamp: Date.now(),
+                    serviceIds: recs.map(r => r.madv),
+                    recommendations: recs,
+                    summary: data.summary || 'Liệu trình phù hợp theo kết quả soi da của bạn'
+                }));
+            } catch (_) {}
+
+        } catch (err) {
+            console.warn('Recommendation load error:', err);
+            if (els.recsSummary) {
+                els.recsSummary.textContent = 'Gợi ý dịch vụ tạm thời chưa khả dụng. Bạn có thể đặt lịch để chuyên viên tư vấn trực tiếp.';
+            }
+        }
     }
 
-    // ---- Mở, xóa, lịch sử ----
+    // ==========================================
+    // 6. GỬI PHÂN TÍCH (SUBMIT)
+    // ==========================================
+    async function submitAnalysis() {
+        if (capturedPhotos.length === 0 || !els.skinConsent.checked) return;
+        const primaryPhoto = capturedPhotos.find(p => p.isPrimary) || capturedPhotos[0];
 
-    async function loadImage(url) {
+        setStatus('Đang tải ảnh và phân tích da qua AI...', false);
+        els.btnAnalyze.disabled = true;
+
+        try {
+            const shrunkBlob = await shrink(primaryPhoto.blob);
+            const fd = new FormData();
+            fd.append('image', shrunkBlob, 'face.jpg');
+            fd.append('consent', els.skinConsent.value);
+
+            const res = await authFetch(API, { method: 'POST', body: fd });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok || !body.data) throw new Error(body.message || 'Không thể phân tích ảnh.');
+
+            const data = body.data;
+            const imgSrc = data.image_url ? await loadBlobImage(data.image_url) : primaryPhoto.url;
+
+            setStatus('');
+            stopCamera();
+            displayAnalysisResult(data, imgSrc);
+            loadHistory();
+        } catch (err) {
+            setStatus(err.message || 'Lỗi trong quá trình phân tích ảnh.', true);
+            els.btnAnalyze.disabled = false;
+        }
+    }
+
+    async function loadBlobImage(url) {
         const res = await authFetch(url);
         if (!res.ok) throw new Error('Không tải được ảnh.');
         return URL.createObjectURL(await res.blob());
     }
 
-    async function openAnalysis(id) {
-        const seq = ++viewSeq;
-        setStatus('Đang mở kết quả...');
+    // ==========================================
+    // 7. LỊCH SỬ PHÂN TÍCH
+    // ==========================================
+    async function loadHistory() {
+        if (!els.historyList) return;
+        try {
+            const res = await authFetch(API);
+            if (res.status === 401) return;
+            const body = await res.json().catch(() => ({}));
+            const items = (res.ok && body.data) || [];
+
+            if (els.historyEmpty) els.historyEmpty.hidden = items.length > 0;
+            if (els.btnToggleHistory) {
+                els.btnToggleHistory.innerHTML = `<i class="fas fa-eye"></i> Xem lịch sử${items.length ? ` (${items.length})` : ''}`;
+            }
+
+            els.historyList.innerHTML = items.map(item => `
+                <li class="skin-history-item">
+                    <div class="history-info">
+                        <strong>${new Date(item.created_at).toLocaleString('vi-VN', { dateStyle: 'medium', timeStyle: 'short' })}</strong>
+                        <small>Ghi nhận: ${item.lesion_count || 0} điểm cần chăm sóc</small>
+                    </div>
+                    <div class="history-actions">
+                        <button type="button" class="btn btn-outline btn-sm" data-open="${item.id}">Mở lại</button>
+                        <button type="button" class="btn btn-outline btn-sm" style="color:#b42318;border-color:#b42318;" data-del-history="${item.id}">Xóa</button>
+                    </div>
+                </li>
+            `).join('');
+        } catch (_) {}
+    }
+
+    async function openHistoryItem(id) {
+        setStatus('Đang mở kết quả cũ...');
         try {
             const res = await authFetch(`${API}/${id}`);
             const body = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(body.message);
-            const src = body.data.image_url ? await loadImage(body.data.image_url) : '';
-            if (seq !== viewSeq) { if (src) URL.revokeObjectURL(src); return; }
-            showResult(body.data, src);
+            if (!res.ok || !body.data) throw new Error(body.message || 'Không mở được kết quả.');
+            const src = body.data.image_url ? await loadBlobImage(body.data.image_url) : '';
             setStatus('');
-        } catch (e) {
-            if (seq === viewSeq) setStatus(e.message || 'Không mở được kết quả.', true);
-        }
-    }
-
-    async function removeAnalysis(id) {
-        if (!confirm('Xóa lần phân tích này và ảnh đi kèm? Không thể khôi phục.')) return;
-        const res = await authFetch(`${API}/${id}`, { method: 'DELETE' });
-        if (res.ok) {
-            forgetRecommendations(id);
-            if (current && current.id === id) {
-                viewSeq++;
-                hideRecommendations();
-                current = null;
-                els.result.hidden = true;
-                els.image.removeAttribute('src');
-                setBlob(null);
-            }
-            loadHistory();
-        } else {
-            setStatus('Không xóa được, vui lòng thử lại.', true);
-        }
-    }
-
-    async function loadHistory() {
-        const res = await authFetch(API);
-        if (res.status === 401) return;
-        const body = await res.json().catch(() => ({}));
-        const items = (res.ok && body.data) || [];
-        els.empty.hidden = items.length > 0;
-        els.historyToggle.textContent = `${els.historyPanel.hidden ? 'Xem' : 'Ẩn'} lịch sử${items.length ? ` (${items.length})` : ''}`;
-        const tags = { ok: ['is-ok', 'Đã phân loại'], demo: ['is-warn', 'Thử nghiệm'], location_only: ['is-warn', 'Chỉ vị trí'] };
-        els.history.innerHTML = items.map((a) => {
-            const tag = tags[a.status] || tags.location_only;
-            return `<li>
-                <div><strong>${formatDate(a.created_at)}</strong>
-                    <span class="skin-tag ${tag[0]}">${tag[1]}</span>
-                    <small>${Number(a.lesion_count) || 0} điểm</small></div>
-                <div class="skin-history-actions">
-                    <button type="button" class="skin-btn skin-btn-ghost" data-open="${Number(a.id)}">Xem</button>
-                    <button type="button" class="skin-link is-danger" data-delete="${Number(a.id)}">Xóa</button>
-                </div>
-            </li>`;
-        }).join('');
-    }
-
-    els.historyToggle.addEventListener('click', () => {
-        const open = els.historyPanel.hidden;
-        els.historyPanel.hidden = !open;
-        els.historyToggle.setAttribute('aria-expanded', String(open));
-        els.historyToggle.textContent = els.historyToggle.textContent.replace(open ? 'Xem' : 'Ẩn', open ? 'Ẩn' : 'Xem');
-    });
-
-    els.history.addEventListener('click', (e) => {
-        const open = e.target.closest('[data-open]');
-        const del = e.target.closest('[data-delete]');
-        if (open) openAnalysis(Number(open.dataset.open));
-        if (del) removeAnalysis(Number(del.dataset.delete));
-    });
-
-    // ---- Chụp và phân tích ----
-
-    els.file.addEventListener('change', () => {
-        const f = els.file.files[0];
-        if (f) {
-            if (els.preview.src) URL.revokeObjectURL(els.preview.src);
-            els.preview.src = URL.createObjectURL(f);
-            els.preview.hidden = false;
-            els.dropIcon.hidden = true;
-            els.dropText.textContent = 'Đổi ảnh khác';
-        }
-        updateSubmit();
-    });
-    els.consent.addEventListener('change', updateSubmit);
-
-    els.form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (els.submit.disabled) return;
-        const seq = ++viewSeq;
-        els.submit.disabled = true;
-        els.form.setAttribute('aria-busy', 'true');
-        setStatus('Đang phân tích, thường mất vài giây...');
-        try {
-            const blob = await shrink(els.file.files[0]);
-            const fd = new FormData();
-            fd.append('image', blob, 'photo.jpg');
-            fd.append('consent', els.consent.value);
-            const res = await authFetch(API, { method: 'POST', body: fd });
-            const body = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(body.message || 'Không phân tích được ảnh.');
-            const data = body.data;
-            const src = data.image_url ? await loadImage(data.image_url) : '';
-            if (data.saved) loadHistory();
-            if (seq !== viewSeq) { if (src) URL.revokeObjectURL(src); return; }
-            showResult(data, src);
-            setStatus('');
+            stopCamera();
+            displayAnalysisResult(body.data, src);
         } catch (err) {
-            if (seq === viewSeq) setStatus(err.message || 'Không phân tích được ảnh.', true);
-        } finally {
-            els.form.removeAttribute('aria-busy');
-            updateSubmit();
+            setStatus(err.message || 'Không thể mở kết quả.', true);
         }
-    });
+    }
 
-    window.addEventListener('pagehide', (event) => {
-        if (event.persisted) return;  // Keep object URLs usable when Back restores this document.
-        setBlob(null);
-        if (els.preview.src) URL.revokeObjectURL(els.preview.src);
-    });
+    async function deleteHistoryItem(id) {
+        if (!confirm('Bạn có chắc muốn xóa lần soi da này? Ảnh và dữ liệu sẽ bị xóa hoàn toàn.')) return;
+        try {
+            const res = await authFetch(`${API}/${id}`, { method: 'DELETE' });
+            if (res.ok) {
+                if (currentAnalysis && currentAnalysis.id === id) {
+                    currentAnalysis = null;
+                    if (els.resultCard) els.resultCard.hidden = true;
+                    if (els.recsCard) els.recsCard.hidden = true;
+                    if (els.skinCaptureCard) els.skinCaptureCard.hidden = false;
+                }
+                loadHistory();
+            }
+        } catch (_) {}
+    }
 
-    window.addEventListener('pageshow', (event) => {
-        if (!event.persisted || !current?.id) return;
-        // A restored browser document must recheck access, including after an account change.
-        els.result.hidden = true;
-        hideRecommendations();
-        recConsent = false;
-        openAnalysis(current.id);
-    });
+    // ==========================================
+    // 8. SỰ KIỆN & KHỞI TẠO
+    // ==========================================
+    function setupEvents() {
+        // Switch tab Camera / Upload
+        els.tabCamera?.addEventListener('click', () => {
+            els.tabCamera.classList.add('active');
+            els.tabUpload?.classList.remove('active');
+            if (els.cameraPanel) els.cameraPanel.hidden = false;
+            if (els.uploadPanel) els.uploadPanel.hidden = true;
+            startCamera();
+        });
+
+        els.tabUpload?.addEventListener('click', () => {
+            els.tabUpload.classList.add('active');
+            els.tabCamera?.classList.remove('active');
+            if (els.uploadPanel) els.uploadPanel.hidden = false;
+            if (els.cameraPanel) els.cameraPanel.hidden = true;
+            stopCamera();
+        });
+
+        // Chọn góc chụp
+        els.angleBtns?.addEventListener('click', (e) => {
+            const btn = e.target.closest('.angle-btn');
+            if (!btn) return;
+            document.querySelectorAll('.angle-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            currentAngle = btn.dataset.angle || 'Chính diện';
+        });
+
+        // Bấm nút chụp
+        els.shutterBtn?.addEventListener('click', captureCurrentFrame);
+
+        // Upload file từ máy
+        els.skinFileInput?.addEventListener('change', (e) => {
+            const files = Array.from(e.target.files || []);
+            files.forEach((file, index) => {
+                const angle = files.length > 1 ? `Góc ${index + 1}` : currentAngle;
+                addPhotoToTray(file, angle);
+            });
+            els.skinFileInput.value = '';
+        });
+
+        // Xóa ảnh khỏi khay
+        els.photoTray?.addEventListener('click', (e) => {
+            const delBtn = e.target.closest('[data-del]');
+            if (!delBtn) return;
+            const photoId = Number(delBtn.dataset.del);
+            capturedPhotos = capturedPhotos.filter(p => p.id !== photoId);
+            if (capturedPhotos.length && !capturedPhotos.some(p => p.isPrimary)) {
+                capturedPhotos[0].isPrimary = true;
+            }
+            renderPhotoTray();
+            updateAnalyzeButton();
+        });
+
+        // Tích chọn điều khoản
+        els.skinConsent?.addEventListener('change', updateAnalyzeButton);
+
+        // Nút phân tích
+        els.btnAnalyze?.addEventListener('click', submitAnalysis);
+
+        // Nút soi ảnh khác
+        els.btnAgain?.addEventListener('click', () => {
+            if (els.resultCard) els.resultCard.hidden = true;
+            if (els.recsCard) els.recsCard.hidden = true;
+            if (els.skinCaptureCard) els.skinCaptureCard.hidden = false;
+            if (els.tabCamera?.classList.contains('active')) {
+                startCamera();
+            }
+        });
+
+        // Chọn điểm trên danh sách hoặc trên ảnh
+        els.skinPinSvg?.addEventListener('click', (e) => {
+            const pin = e.target.closest('[data-pin]');
+            if (pin) selectPoint(Number(pin.dataset.pin));
+        });
+
+        els.focusPointsList?.addEventListener('click', (e) => {
+            const item = e.target.closest('[data-select-point]');
+            if (item) selectPoint(Number(item.dataset.selectPoint));
+        });
+
+        // Lịch sử toggle và action
+        els.btnToggleHistory?.addEventListener('click', () => {
+            const isHidden = els.historyPanel.hidden;
+            els.historyPanel.hidden = !isHidden;
+            els.btnToggleHistory.setAttribute('aria-expanded', String(!isHidden));
+        });
+
+        els.historyList?.addEventListener('click', (e) => {
+            const openBtn = e.target.closest('[data-open]');
+            const delBtn = e.target.closest('[data-del-history]');
+            if (openBtn) openHistoryItem(Number(openBtn.dataset.open));
+            if (delBtn) deleteHistoryItem(Number(delBtn.dataset.delHistory));
+        });
+
+        // Dọn dẹp camera khi rời trang
+        window.addEventListener('beforeunload', stopCamera);
+        window.addEventListener('pagehide', stopCamera);
+    }
 
     async function initialize() {
-        const requested = detailId || Number(new URLSearchParams(location.search).get('analysis'));
-        if (!detailId) loadHistory();
-        if (Number.isSafeInteger(requested) && requested > 0) await openAnalysis(requested);
+        setupEvents();
+        if (!detailId) {
+            loadHistory();
+            startCamera();
+        } else {
+            openHistoryItem(detailId);
+        }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
         if (window.CustomerAuth && !window.CustomerAuth.getAccessToken()) {
             window.CustomerAuth.restoreAccessToken().then((token) => {
-                if (!token) window.CustomerAuth.redirectToLogin('Vui lòng đăng nhập để dùng chức năng soi da.', location.pathname + location.search);
-                else initialize();
+                if (!token) {
+                    window.CustomerAuth.redirectToLogin('Vui lòng đăng nhập để dùng chức năng soi da.', location.pathname + location.search);
+                } else {
+                    initialize();
+                }
             });
         } else {
             initialize();

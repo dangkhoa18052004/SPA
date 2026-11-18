@@ -73,11 +73,6 @@ def admin_chat_page():
     return admin_portal_page('Tin nhắn')
 
 
-@admin_bp.route('/skin-service-map')
-def admin_skin_service_map_page():
-    """Both shells use the same admin/manager API and explicit approval workflow."""
-    return admin_portal_page('Dịch vụ theo loại mụn')
-
 @admin_bp.route('/roles')
 def admin_roles_page():
     """Trang quản lý chức vụ (yêu cầu JS xác thực)."""

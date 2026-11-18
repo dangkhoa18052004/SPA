@@ -48,9 +48,9 @@ Dịch vụ AI mặc định (`api/server.py`, không cờ) **không chặn ản
 | `B` | "Mụn viêm" hoặc "Mụn không viêm"; khung màu theo nhóm | `null` / có | khả năng nhóm đúng | `false` |
 | `C` | "Nghi là mụn (chưa rõ loại)"; khung trắng nét đứt | `null` / `null` | `null` ("Chưa có") | `false` |
 
-- **AI đoán (chưa chắc)** (từ 04/11/2026, theo quyết định của chủ dự án): điểm tầng B/C có thể kèm `guess_type` và `guess_probability`.
+- **AI đoán** (từ 04/11/2026; bỏ hậu tố “chưa chắc” theo yêu cầu chủ dự án ngày 08/11/2026): điểm tầng B/C có thể kèm `guess_type` và `guess_probability`.
   - Đây là loại có khả năng cao nhất mà AI đưa ra, chỉ có ở những loại được phép theo luật chọn trên val.
-  - Trang ghi "AI đoán: Sẩn viêm (chưa chắc)" với khung nét đứt và nhãn "Độ tin cậy thấp".
+  - Trang ghi "AI đoán: Sẩn viêm" với khung nét đứt và nhãn "Độ tin cậy thấp".
   - Đo trên dữ liệu kiểm tra, các dự đoán này chỉ đúng khoảng 61% (ảnh lâm sàng) và 53% (ảnh thường). Câu `statement` có nói điều này.
   - Dự đoán không phải `type`: không tính vào `type_counts`, không vào `highlights`, không dùng để gợi ý dịch vụ. `guess_counts` đếm riêng.
 - Ảnh mờ, tối, mặt nhỏ, khác kiểu ảnh huấn luyện… tạo ra `reasons`, lấy từ `warnings` của AI. Trang hiện chúng thành banner "Lưu ý về ảnh". Ảnh vẫn được lưu và vẫn có kết quả.
@@ -79,36 +79,14 @@ Trang kết quả: bên phải ảnh là tối đa 8 điểm sắp theo độ ti
 
 Theo yêu cầu ngày 24/10/2026, bỏ banner "Chế độ thử nghiệm", phần giải thích model huấn luyện trên ảnh chuyên dụng và thông báo trống "Chưa đủ độ tin cậy để xác định loại…". Câu giới thiệu dịch vụ khi `demo` giữ nội dung: "Dựa trên loại mụn AI phân loại ở chế độ thử nghiệm, chỉ để tham khảo. Hãy đặt lịch để chuyên viên tư vấn chính xác." (bỏ tiền tố "Gợi ý thử nghiệm:").
 
-## Gợi ý dịch vụ bằng Gemini (tắt mặc định)
+## Gợi ý dịch vụ bằng Gemini tự động (từ Dataset dịch vụ thực tế)
 
-```
-SKIN_RECOMMENDATIONS_ENABLED=true
-# Map dự phòng khi bảng skin_service_map rỗng (madv trong bảng dichvu).
-SKIN_SERVICE_MAP={"papule": [3, 5], "pustule": [5], "closed_comedo": [7], "open_comedo": [7]}
-# Dùng chung GEMINI_API_KEY / GEMINI_MODEL / GEMINI_TIMEOUT / GEMINI_FALLBACK_MODELS của trợ lý AI.
-```
-
-Luồng (`app/services/skin_recommendation_service.py`): kiểm tra chủ sở hữu → đọc kết quả đã lưu → bằng chứng = mọi điểm `reliable` theo loại (kết quả `demo`: mọi điểm có loại top-1) → ứng viên = dịch vụ `active` có trong map đã duyệt cho các loại đó → hỏi đồng ý → Gemini chọn tối đa 3 và viết lý do → server kiểm tra → thẻ dịch vụ.
-
-### Đề xuất và duyệt map dịch vụ
-
-Chạy `flask db upgrade` để áp dụng migration mới `20261024_0026_skin_service_map.py` (revision `20261024_0026`, sau `20261023_0025`). Migration này chỉ thêm bảng `skin_service_map`, gồm cặp loại/dịch vụ duy nhất, người duyệt và thời điểm duyệt UTC; xóa dịch vụ sẽ xóa các cặp liên quan, xóa nhân viên thì giữ cặp và bỏ người duyệt.
-
-Admin hoặc manager mở `/admin/skin-service-map` từ menu **Chăm sóc → Dịch vụ theo loại mụn** ở giao diện React (trang cũ nằm trong Danh mục):
-
-1. **Nhờ Gemini đề xuất**: tạo bản nháp cho đủ 5 loại, tối đa 5 dịch vụ mỗi loại, hiển thị lý do và đánh dấu thêm/bỏ so với map đang dùng. Không ghi DB.
-2. Xem và tick/bỏ tick để sửa. **Lưu và duyệt** yêu cầu xác nhận số lượng từng loại, tối đa 10 dịch vụ active mỗi loại. Toàn bộ map được thay trong một transaction; lỗi ghi sẽ rollback và giữ map cũ.
-3. Tải lại trang để xem nguồn, người và thời điểm duyệt. Có ít nhất một dòng trong DB thì **chỉ dùng map DB**, bỏ qua `.env` hoàn toàn. Bảng rỗng thì dùng `SKIN_SERVICE_MAP`; lưu rỗng là hợp lệ và **quay về `.env`**, không có nghĩa là tắt mọi gợi ý nếu `.env` vẫn có map.
-
-Khi đề xuất cho quản lý, Gemini chỉ nhận 5 mã/tên loại mụn và **mọi dịch vụ active** với ID, tên, mô tả tối đa 400 ký tự và tên danh mục active (hoặc null). Không gửi giá, ảnh, dữ liệu khách/nhân viên, token hay đường dẫn. JSON được lọc theo đúng các ID active đã gửi, gộp loại trùng, bỏ ID lạ/trùng và thay lý do không an toàn bằng câu trung tính. Kết quả cả 5 loại rỗng vẫn hợp lệ; không có dịch vụ active thì không gọi Gemini.
-
-API admin/manager: `GET /api/admin/skin-service-map`, `POST /api/admin/skin-service-map/proposal`, `PUT /api/admin/skin-service-map` với body `{"map": {"papule": [3, 5]}}`. Đề xuất giới hạn một request đang chạy/nhân viên (409), 5 lần gọi/10 phút/nhân viên (429), trong bộ nhớ **từng worker**. Thiếu cấu hình Gemini trả 503, lỗi Gemini/JSON trả 502; không tự lưu đề xuất.
-
-Luồng khách vẫn chỉ gửi những ứng viên đã được map và active; không gửi toàn bộ danh mục. Khi các ứng viên hoặc `allowed_type_codes` thay đổi, hash phiên bản hiện có khiến cache khách không dùng lại kết quả cũ; không thêm cơ chế cache mới.
-
-Nếu dòng `SKIN_SERVICE_MAP` mẫu trong `.env` hiện có là JSON không hợp lệ, hãy xóa hoặc để trống (hoặc thay bằng JSON hợp lệ khi cần map dự phòng). Thay đổi này không tự sửa `.env`.
-
-- Trạng thái trả về: `ok`, `consent_required`, `insufficient_evidence` (`location_only`, hoặc không có điểm đủ tin cậy / điểm có loại). Kết quả `demo` có thêm `demo: true`, Gemini nhận `mode: "demo"` và trang hiện câu tham khảo nêu trên; `no_matching_services` khi không có dịch vụ được duyệt hoặc Gemini không chọn dịch vụ nào. Lỗi Gemini: 502/503 với thông báo riêng và nút "Thử lại"; kết quả soi da không bị ảnh hưởng, không thay bằng danh sách bán chạy.
+Từ 18/11/2026:
+- **Loại bỏ roadmap map thủ công (`skin_service_map`)**: Gemini đọc trực tiếp toàn bộ danh mục dịch vụ `active` từ cơ sở dữ liệu và tự động phân tích ngữ nghĩa (semantic matching) đối chiếu với các vùng da cần chăm sóc (điểm sưng viêm, điểm bít tắc, vùng chữ T/U).
+- **Tự động gợi ý không cần nút đồng ý**: Sau khi AI soi da phân tích xong, hệ thống tự động gọi Gemini lấy gợi ý và hiển thị 3 liệu trình tối ưu nhất ngay trong trang soi da.
+- **Đồng bộ gợi ý sang trang Dịch vụ (`/services`)**: Kết quả gợi ý được lưu trong `localStorage['binspa_skin_recommendations']`. Khi khách chuyển sang trang dịch vụ, hệ thống hiển thị banner "Gợi ý dành riêng cho bạn sau lần soi da" và gắn huy hiệu *"Phù hợp với da bạn"* lên đúng các thẻ dịch vụ tương ứng.
+- **Hồ sơ soi da & Ảnh cho Nhân viên**: Nhân viên lễ tân/quản lý có thể xem lại toàn bộ lịch sử soi da kèm ảnh chụp khuôn mặt có thể phóng to (zoom preview) ngay tại tab "Hồ sơ soi da & Ảnh" trong chi tiết Khách hàng của Cổng quản lý.
+- **Hỗ trợ mở rộng tương lai**: Thiết kế sẵn sàng bổ sung phân tích nám (melasma) và sẹo (scars) vào cấu trúc dữ liệu `findings` mà không làm gãy luồng gợi ý.
 
 ### Kiểm tra giao diện kết quả ngày 24/10/2026
 
