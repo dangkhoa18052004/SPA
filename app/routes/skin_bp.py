@@ -55,7 +55,9 @@ def create():
     customer = active_customer()
     f = request.files.get('image')
     consent = request.form.get('consent') == skin.CONSENT_VERSION
-    return jsonify(success=True, data=skin.analyze(customer.makh, f.read() if f else b'', consent))
+    angle = request.form.get('angle')
+    batch_id = request.form.get('batch_id')
+    return jsonify(success=True, data=skin.analyze(customer.makh, f.read() if f else b'', consent, angle=angle, batch_id=batch_id))
 
 
 @skin_bp.get('/api/me/skin-analyses')

@@ -243,10 +243,27 @@ def public_result(result):
                 disclaimer=result.get('disclaimer'))
 
 
-def serialize(row):
-    return dict(id=row.id, created_at=vn_iso(row.created_at), has_image=bool(row.image_file),
+def serialize(row, include_batch=True):
+    res_dict = row.result if isinstance(row.result, dict) else {}
+    data = dict(id=row.id, created_at=vn_iso(row.created_at), has_image=bool(row.image_file),
                 image_url=f'/api/me/skin-analyses/{row.id}/image' if row.image_file else None,
+                angle=res_dict.get('angle', 'Chính diện'),
+                batch_id=res_dict.get('batch_id'),
                 **public_result(row.result))
+
+    if include_batch:
+        batch_id = res_dict.get('batch_id')
+        related = []
+        if batch_id:
+            candidates = SkinAnalysis.query.filter_by(makh=row.makh).filter(SkinAnalysis.id != row.id).all()
+            related = [r for r in candidates if (r.result or {}).get('batch_id') == batch_id]
+        if not related and row.created_at:
+            candidates = SkinAnalysis.query.filter_by(makh=row.makh).filter(SkinAnalysis.id != row.id).all()
+            related = [r for r in candidates if abs((r.created_at - row.created_at).total_seconds()) <= 120]
+        if related:
+            data['related_photos'] = [serialize(r, include_batch=False) for r in related]
+
+    return data
 
 
 def folder(makh):
@@ -255,7 +272,7 @@ def folder(makh):
     return path
 
 
-def analyze(makh, data, consent):
+def analyze(makh, data, consent, angle=None, batch_id=None):
     if not consent:
         raise SkinAnalysisError('Vui lòng đồng ý cho Bin Spa lưu ảnh và kết quả phân tích trước khi tiếp tục.')
     if not data:
@@ -271,6 +288,10 @@ def analyze(makh, data, consent):
     with open(os.path.join(folder(makh), name), 'wb') as f:
         f.write(jpeg)
     items = lesions(result)
+    if angle:
+        result['angle'] = angle
+    if batch_id:
+        result['batch_id'] = batch_id
     row = SkinAnalysis(makh=makh, status=status, lesion_count=len(items),
                        confident_count=sum(1 for x in items if x['type'] and not x['low_confidence']),
                        type_counts=counts(items), result=result,
@@ -293,10 +314,14 @@ def owned(makh, analysis_id):
     return row
 
 
-def history(makh, limit=20):
+def history(makh, limit=30):
     rows = SkinAnalysis.query.filter_by(makh=makh).order_by(SkinAnalysis.created_at.desc()).limit(limit).all()
     return [dict(id=r.id, created_at=vn_iso(r.created_at), status=r.status, lesion_count=r.lesion_count,
-                 confident_count=r.confident_count, type_counts=r.type_counts) for r in rows]
+                 confident_count=r.confident_count, type_counts=r.type_counts,
+                 angle=(r.result or {}).get('angle', 'Chính diện'),
+                 batch_id=(r.result or {}).get('batch_id'),
+                 has_image=bool(r.image_file),
+                 image_url=f'/api/me/skin-analyses/{r.id}/image' if r.image_file else None) for r in rows]
 
 
 def image_path(makh, analysis_id):
