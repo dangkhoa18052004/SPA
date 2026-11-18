@@ -651,26 +651,30 @@
         els.btnAnalyze.disabled = true;
         multiAnalyses = [];
         const total = capturedPhotos.length;
+        const batchId = 'batch_' + Date.now();
 
         try {
             for (let i = 0; i < total; i++) {
                 const photo = capturedPhotos[i];
-                setStatus(`Đang phân tích góc ${i + 1}/${total} (${photo.angle})...`, false);
+                const angleName = photo.angle || (i === 0 ? 'Chính diện' : i === 1 ? 'Nghiêng trái' : 'Nghiêng phải');
+                setStatus(`Đang phân tích góc ${i + 1}/${total} (${angleName})...`, false);
 
                 const shrunkBlob = await shrink(photo.blob);
                 const fd = new FormData();
-                fd.append('image', shrunkBlob, `${photo.angle || 'face'}.jpg`);
+                fd.append('image', shrunkBlob, `${angleName}.jpg`);
                 fd.append('consent', els.skinConsent.value);
+                fd.append('angle', angleName);
+                fd.append('batch_id', batchId);
 
                 const res = await authFetch(API, { method: 'POST', body: fd });
                 const body = await res.json().catch(() => ({}));
-                if (!res.ok || !body.data) throw new Error(body.message || `Lỗi khi phân tích ảnh ${photo.angle}`);
+                if (!res.ok || !body.data) throw new Error(body.message || `Lỗi khi phân tích ảnh ${angleName}`);
 
                 const data = body.data;
                 const imgSrc = data.image_url ? await loadBlobImage(data.image_url) : photo.url;
                 multiAnalyses.push({
                     id: data.id,
-                    angle: photo.angle || `Góc ${i + 1}`,
+                    angle: angleName,
                     data: data,
                     imgSrc: imgSrc
                 });
@@ -709,18 +713,46 @@
                 els.btnToggleHistory.innerHTML = `<i class="fas fa-eye"></i> Xem lịch sử${items.length ? ` (${items.length})` : ''}`;
             }
 
-            els.historyList.innerHTML = items.map(item => `
-                <li class="skin-history-item">
-                    <div class="history-info">
-                        <strong>${new Date(item.created_at).toLocaleString('vi-VN', { dateStyle: 'medium', timeStyle: 'short' })}</strong>
-                        <small>Ghi nhận: ${item.lesion_count || 0} điểm cần chăm sóc</small>
-                    </div>
-                    <div class="history-actions">
-                        <button type="button" class="btn btn-outline btn-sm" data-open="${item.id}">Mở lại</button>
-                        <button type="button" class="btn btn-outline btn-sm" style="color:#b42318;border-color:#b42318;" data-del-history="${item.id}">Xóa</button>
-                    </div>
-                </li>
-            `).join('');
+            // Nhóm các ảnh cùng đợt soi da (cùng batch_id hoặc chụp cách nhau <= 2 phút)
+            const sessions = [];
+            items.forEach(item => {
+                const found = sessions.find(group => {
+                    const first = group[0];
+                    if (item.batch_id && first.batch_id && item.batch_id === first.batch_id) return true;
+                    const t1 = new Date(item.created_at).getTime();
+                    const t0 = new Date(first.created_at).getTime();
+                    return Math.abs(t1 - t0) <= 120000;
+                });
+                if (found) found.push(item);
+                else sessions.push([item]);
+            });
+
+            els.historyList.innerHTML = sessions.map(group => {
+                const primary = group[0];
+                const totalLesions = group.reduce((sum, g) => sum + (g.lesion_count || 0), 0);
+                const anglesText = group.map(g => esc(g.angle || 'Chính diện')).join(', ');
+                return `
+                    <li class="skin-history-item">
+                        <div class="history-info">
+                            <strong>${new Date(primary.created_at).toLocaleString('vi-VN', { dateStyle: 'medium', timeStyle: 'short' })}</strong>
+                            <div style="margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                                <span class="badge" style="background:rgba(223,161,61,0.18);color:#a87413;padding:2px 8px;border-radius:999px;font-size:0.75rem;font-weight:700;">
+                                    <i class="fas fa-layer-group"></i> ${group.length} góc ảnh (${anglesText})
+                                </span>
+                                <small style="color:#64748B;">Tổng ${totalLesions} điểm cần chăm sóc</small>
+                            </div>
+                        </div>
+                        <div class="history-actions">
+                            <button type="button" class="btn btn-outline btn-sm" data-open="${primary.id}">
+                                <i class="fas fa-folder-open"></i> Xem lại (${group.length} ảnh)
+                            </button>
+                            <button type="button" class="btn btn-outline btn-sm" style="color:#b42318;border-color:#b42318;" data-del-history="${primary.id}">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </li>
+                `;
+            }).join('');
         } catch (_) {}
     }
 
@@ -730,15 +762,29 @@
             const res = await authFetch(`${API}/${id}`);
             const body = await res.json().catch(() => ({}));
             if (!res.ok || !body.data) throw new Error(body.message || 'Không mở được kết quả.');
-            const src = body.data.image_url ? await loadBlobImage(body.data.image_url) : '';
+            const primary = body.data;
+            const src = primary.image_url ? await loadBlobImage(primary.image_url) : '';
             setStatus('');
             stopCamera();
             multiAnalyses = [{
-                id: body.data.id,
-                angle: 'Hồ sơ soi da',
-                data: body.data,
+                id: primary.id,
+                angle: primary.angle || 'Chính diện',
+                data: primary,
                 imgSrc: src
             }];
+
+            if (primary.related_photos && primary.related_photos.length) {
+                for (const rel of primary.related_photos) {
+                    const relSrc = rel.image_url ? await loadBlobImage(rel.image_url) : '';
+                    multiAnalyses.push({
+                        id: rel.id,
+                        angle: rel.angle || 'Góc nghiêng',
+                        data: rel,
+                        imgSrc: relSrc
+                    });
+                }
+            }
+
             activeAnalysisIndex = 0;
             renderMultiAnalysisResult();
         } catch (err) {

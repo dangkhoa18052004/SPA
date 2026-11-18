@@ -68,6 +68,8 @@ type SkinHistoryItem = {
   confident_count: number;
   created_at: string;
   has_image?: boolean;
+  angle?: string;
+  batch_id?: string;
 };
 
 function CustomerSkinAnalyses({ makh }: { makh: number }) {
@@ -97,38 +99,85 @@ function CustomerSkinAnalyses({ makh }: { makh: number }) {
   if (error) return <Alert type="error" showIcon message={error} />;
   if (!items || !items.length) return <Empty description="Khách hàng chưa có lần soi da nào" />;
 
+  // Nhóm các ảnh chụp trong cùng một phiên soi da (cùng batch_id hoặc chụp cách nhau <= 2 phút)
+  const sessions: SkinHistoryItem[][] = [];
+  items.forEach(item => {
+    const found = sessions.find(group => {
+      const first = group[0];
+      if (item.batch_id && first.batch_id && item.batch_id === first.batch_id) return true;
+      const t1 = new Date(item.created_at).getTime();
+      const t0 = new Date(first.created_at).getTime();
+      return Math.abs(t1 - t0) <= 120000;
+    });
+    if (found) {
+      found.push(item);
+    } else {
+      sessions.push([item]);
+    }
+  });
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {items.map(item => (
-        <Card
-          key={item.id}
-          size="small"
-          className="small-card"
-          title={`Lần soi da ngày ${dateTime(item.created_at)}`}
-          extra={<Tag color="green">{item.lesion_count || 0} điểm cần lưu ý</Tag>}
-        >
-          <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-            <Image
-              width={110}
-              height={140}
-              style={{ objectFit: 'cover', borderRadius: 8, border: '1px solid #e7e0d5' }}
-              src={`/api/admin/customers/${makh}/skin-analyses/${item.id}/image?token=${encodeURIComponent(token)}`}
-              alt="Ảnh khuôn mặt soi da"
-              fallback="/static/images/default-avatar.svg"
-            />
-            <div style={{ flex: 1 }}>
-              <Descriptions size="small" column={1}>
-                <Descriptions.Item label="Mã hồ sơ">#{item.id}</Descriptions.Item>
-                <Descriptions.Item label="Ngày chụp">{dateTime(item.created_at)}</Descriptions.Item>
-                <Descriptions.Item label="Điểm phát hiện">{item.lesion_count || 0} vị trí cần chăm sóc</Descriptions.Item>
-              </Descriptions>
-              <p style={{ marginTop: 6, fontSize: 12, color: '#666', lineHeight: 1.4 }}>
-                * Bấm vào ảnh để phóng to và kiểm tra bề mặt da của khách hàng trước khi làm liệu trình.
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {sessions.map((group, sIdx) => {
+        const primary = group[0];
+        const totalLesions = group.reduce((sum, g) => sum + (g.lesion_count || 0), 0);
+        return (
+          <Card
+            key={primary.batch_id || primary.id || sIdx}
+            size="small"
+            className="small-card"
+            title={
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span>Lần soi da ngày {dateTime(primary.created_at)}</span>
+                <Tag color="cyan"><i className="fas fa-layer-group" style={{ marginRight: 4 }}></i>{group.length} góc ảnh</Tag>
+              </div>
+            }
+            extra={<Tag color="green">Tổng {totalLesions} điểm cần lưu ý</Tag>}
+          >
+            <div style={{ marginBottom: 12 }}>
+              <p style={{ margin: 0, fontSize: 13, color: '#555' }}>
+                <strong>Ảnh các góc khuôn mặt:</strong> (Bấm vào ảnh bất kỳ để phóng to và duyệt toàn bộ ảnh)
               </p>
             </div>
-          </div>
-        </Card>
-      ))}
+
+            <Image.PreviewGroup>
+              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                {group.map(photo => (
+                  <div
+                    key={photo.id}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 6,
+                      background: '#faf8f5',
+                      padding: 8,
+                      borderRadius: 10,
+                      border: '1px solid #ede7dc'
+                    }}
+                  >
+                    <Image
+                      width={120}
+                      height={150}
+                      style={{ objectFit: 'cover', borderRadius: 8, border: '1px solid #dcd5c8' }}
+                      src={`/api/admin/customers/${makh}/skin-analyses/${photo.id}/image?token=${encodeURIComponent(token)}`}
+                      alt={`Góc ${photo.angle || 'Chính diện'}`}
+                      fallback="/static/images/default-avatar.svg"
+                    />
+                    <Tag color="gold" style={{ margin: 0 }}>
+                      <i className="fas fa-camera" style={{ marginRight: 4 }}></i>
+                      {photo.angle || 'Chính diện'}
+                    </Tag>
+                    <small style={{ color: '#666', fontSize: 11 }}>
+                      {photo.lesion_count || 0} điểm phát hiện
+                    </small>
+                  </div>
+                ))}
+              </div>
+            </Image.PreviewGroup>
+          </Card>
+        );
+      })}
     </div>
   );
 }
