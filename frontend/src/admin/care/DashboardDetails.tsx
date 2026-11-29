@@ -35,6 +35,10 @@ function FinanceData({ from, to, group }: { from: string; to: string; group: str
   const statuses = useResource<{ counts: Record<string, number>; percentages: Record<string, number>; total_appointments: number }>(`/api/analytics/appointment-stats?${query}`);
   const kpi = useResource<{ general: { total_customers: number; active_staff: number }; today: { working_staff: number }; date: string }>('/api/analytics/kpi-cards');
   const max = Math.max(1, ...(top.data?.top_services.map(r => r.booking_count) || []));
+  const records = series.data?.records || [];
+  const revenueMax = Math.max(1, ...records.map(row => row.revenue));
+  const periodLabel = (date: string) => group === 'month' ? `${date.slice(5, 7)}/${date.slice(0, 4)}` : `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+  const compactMoney = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', notation: 'compact', maximumFractionDigits: 1 }).format(value);
   return <div aria-busy={summary.loading || series.loading || top.loading || statuses.loading}><p role="status" style={{ minHeight: 24 }}>{summary.loading || series.loading || top.loading || statuses.loading ? "Đang cập nhật báo cáo; số liệu trước đó được giữ tạm thời." : ""}</p><ResourceState {...summary} loading={summary.loading && !summary.data} />{summary.data && <div className="kpi-grid business-kpis" data-testid="business-finance">
     <Card><Statistic title="Tổng thực thu" value={vnd(summary.data.revenue.total)} /><p>Dịch vụ {vnd(summary.data.revenue.service)}<br />Bán gói {vnd(summary.data.revenue.package)}</p></Card>
     <Card><Statistic title="Lịch hẹn" value={summary.data.appointments.total} /><p>{summary.data.appointments.completed} lịch hoàn thành</p></Card>
@@ -42,7 +46,12 @@ function FinanceData({ from, to, group }: { from: string; to: string; group: str
     <Card><Statistic title="Thực thu trung bình / giao dịch" value={vnd(summary.data.revenue.average_transaction)} /><p>{summary.data.revenue.transactions} giao dịch đã thu tiền</p></Card>
   </div>}
     <Card className="care-section" title={group === 'month' ? 'Thực thu theo tháng' : 'Thực thu theo ngày'}><ResourceState {...series} loading={series.loading && !series.data} />{series.data && <>
-      <div className="revenue-bars" role="img" aria-label="Biểu đồ tổng thực thu; bảng số liệu đầy đủ ở bên dưới">{series.data?.records.map(row => <div key={row.date} className="revenue-bar" title={`${row.date}: ${vnd(row.revenue)}`}><span className="revenue-bar-fill" style={{ height: `${Math.max(row.revenue ? 3 : 0, row.revenue / Math.max(1, ...series.data!.records.map(r => r.revenue)) * 100)}%` }} /><small>{group === 'month' ? row.date.slice(5) : row.date.slice(8)}</small></div>)}</div>
+      {!records.length || records.every(row => row.revenue === 0) ? <Empty description="Chưa có thực thu trong khoảng ngày này" /> : <div className="revenue-chart" tabIndex={0} role="region" aria-label="Biểu đồ tổng thực thu; bảng số liệu đầy đủ ở bên dưới"><div className="revenue-bars" style={{ minWidth: records.length * (group === 'month' ? 88 : 48) }}>
+        {records.map(row => <div key={row.date} className="revenue-bar" title={`${periodLabel(row.date)}: ${vnd(row.revenue)}`}><span className="revenue-bar-fill" style={{ height: `${Math.max(row.revenue ? 3 : 0, row.revenue / revenueMax * 100)}%` }}>
+          {(group === 'month' || records.length <= 12) && <span className="revenue-bar-value">{records.length === 1 ? vnd(row.revenue) : compactMoney(row.revenue)}</span>}
+        </span><small>{periodLabel(row.date)}</small></div>)}
+      </div></div>}
+      {group === 'month' && records.length === 1 && <p className="revenue-chart-note">Khoảng đang chọn chỉ có tháng {periodLabel(records[0].date)}. Chọn khoảng ngày dài hơn để so sánh các tháng.</p>}
       <Collapse items={[{ key: 'figures', label: 'Xem số liệu thực thu chi tiết', children: <Table rowKey="date" dataSource={series.data?.records} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 560 }} columns={[{ title: group === 'month' ? 'Tháng' : 'Ngày', dataIndex: 'date' }, { title: 'Dịch vụ', dataIndex: 'service_revenue', render: vnd }, { title: 'Bán gói', dataIndex: 'package_revenue', render: vnd }, { title: 'Tổng thực thu', dataIndex: 'revenue', render: vnd }]} /> }]} />
     </>}</Card>
     <div className="list-grid care-section"><Card title="Dịch vụ được đặt nhiều"><p>Gồm lịch đã xác nhận, đang làm hoặc hoàn thành. Số lượt này không phải thực thu.</p><ResourceState {...top} loading={top.loading && !top.data} />{top.data && (top.data?.top_services.length ? top.data.top_services.map(row => <div className="care-chart-row" key={row.madv}><span>{row.tendv}</span><Progress percent={row.booking_count / max * 100} showInfo={false} /><b>{row.booking_count} lượt</b></div>) : <Empty description="Chưa có lượt đặt trong khoảng ngày này" />)}</Card>
