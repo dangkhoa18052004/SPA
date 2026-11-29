@@ -3,7 +3,7 @@ from flask_cors import CORS
 from flask import Flask, jsonify, request, g, render_template
 from uuid import uuid4
 from werkzeug.exceptions import NotFound, RequestEntityTooLarge
-from .config import Config, validate_production_config
+from .config import Config, validate_production_config, database_engine_options
 from .extensions import db, migrate, jwt, mail
 
 def create_app(config_overrides=None):
@@ -12,6 +12,8 @@ def create_app(config_overrides=None):
     if config_overrides:
         app.config.update(config_overrides)
     validate_production_config(app.config)
+    app.config['SQLALCHEMY_ENGINE_OPTIONS'] = database_engine_options(
+        app.config.get('SQLALCHEMY_DATABASE_URI'), app.config.get('SQLALCHEMY_ENGINE_OPTIONS'))
     hops = app.config.get('TRUSTED_PROXY_HOPS', 0)
     if type(hops) is not int or not 0 <= hops <= 2:
         raise RuntimeError('TRUSTED_PROXY_HOPS phải từ 0 đến 2, theo số proxy tin cậy thực tế.')

@@ -2,10 +2,21 @@ from .time_utils import vn_now
 from .extensions import db
 from datetime import datetime
 from sqlalchemy import UniqueConstraint
+from sqlalchemy.orm import deferred
 from sqlalchemy.schema import FetchedValue
 from .loyalty_models import (LoyaltyWallet, LoyaltyConfig, LoyaltyPointTransaction,
     LoyaltyRedemptionReservation, LoyaltyReward, LoyaltyRewardRedemption,
     CustomerOtpRegistration, WelcomeVoucherConfig)
+
+
+class StoredUpload(db.Model):
+    """Durable upload content; authorization remains with each owning route."""
+    __tablename__ = 'stored_upload'
+    key = db.Column(db.String(255), primary_key=True)
+    content_type = db.Column(db.String(80), nullable=False)
+    content = deferred(db.Column(db.LargeBinary, nullable=False))
+    created_at = db.Column(db.DateTime, nullable=False, default=vn_now)
+
 nhanvien_calam = db.Table('nhanvien_calam',
     db.Column('manv', db.Integer, db.ForeignKey('nhanvien.manv'), primary_key=True),
     db.Column('maca', db.Integer, db.ForeignKey('calam.maca'), primary_key=True)

@@ -366,8 +366,9 @@ def analyze(makh, data, consent, angle=None, batch_id=None):
     if status not in ('ok', 'location_only', 'demo'):
         raise SkinAnalysisError('Dịch vụ phân tích da trả về kết quả không hợp lệ.', 502)
     name = f'{uuid.uuid4().hex}.jpg'
-    with open(os.path.join(folder(makh), name), 'wb') as f:
-        f.write(jpeg)
+    from . import upload_storage
+    upload_key = f'skin/{int(makh)}/{name}'
+    upload_storage.write(upload_key, jpeg, 'image/jpeg')
     items = lesions(result)
     if angle:
         result['angle'] = angle
@@ -383,7 +384,8 @@ def analyze(makh, data, consent, angle=None, batch_id=None):
         db.session.commit()
     except Exception:
         db.session.rollback()
-        os.remove(os.path.join(folder(makh), name))
+        if not upload_storage.database_enabled():
+            upload_storage.delete(upload_key)
         raise
     return dict(saved=True, **serialize(row))
 
@@ -413,12 +415,20 @@ def image_path(makh, analysis_id):
     return path
 
 
+def image_bytes(makh, analysis_id):
+    from . import upload_storage
+    row = owned(makh, analysis_id)
+    stored = upload_storage.read(f'skin/{int(makh)}/{row.image_file}') if row.image_file else None
+    if not stored:
+        raise SkinAnalysisError('Ảnh đã bị xóa.', 404)
+    return stored[0]
+
+
 def delete(makh, analysis_id):
     row = owned(makh, analysis_id)
     if row.image_file:
-        path = os.path.join(folder(makh), row.image_file)
-        if os.path.isfile(path):
-            os.remove(path)
+        from . import upload_storage
+        upload_storage.delete(f'skin/{int(makh)}/{row.image_file}')
     db.session.delete(row)
     db.session.commit()
     from . import skin_recommendation_service
@@ -468,8 +478,7 @@ def skinive_opinion(makh, analysis_id, lesion_id, consent):
         raise SkinAnalysisError('Không tìm thấy nốt này trong kết quả phân tích.', 404)
     if not lesion['bbox']:
         raise SkinAnalysisError('Nốt này chưa có vị trí trên ảnh nên không gửi được cho Skinive.')
-    with open(image_path(makh, analysis_id), 'rb') as f:
-        jpeg = f.read()
+    jpeg = image_bytes(makh, analysis_id)
     url = current_app.config['SKINIVE_URL'].rstrip('/')
     headers = {'X-API-Key': current_app.config['SKINIVE_KEY']} if current_app.config.get('SKINIVE_KEY') else {}
     try:

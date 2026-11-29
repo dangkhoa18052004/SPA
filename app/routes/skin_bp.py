@@ -75,8 +75,7 @@ def detail(analysis_id):
 @skin_bp.get('/api/me/skin-analyses/<int:analysis_id>/image')
 @customer_required
 def image(analysis_id):
-    with open(skin.image_path(active_customer().makh, analysis_id), 'rb') as f:
-        return send_file(io.BytesIO(f.read()), mimetype='image/jpeg', max_age=0)
+    return send_file(io.BytesIO(skin.image_bytes(active_customer().makh, analysis_id)), mimetype='image/jpeg', max_age=0)
 
 
 @skin_bp.post('/api/me/skin-analyses/<int:analysis_id>/recommendations')
@@ -158,6 +157,4 @@ def admin_customer_skin_image(makh, analysis_id):
     if not user or user.role not in ('admin', 'manager', 'letan', 'staff'):
         abort(403)
 
-    path = skin.image_path(makh, analysis_id)
-    with open(path, 'rb') as f:
-        return send_file(io.BytesIO(f.read()), mimetype='image/jpeg', max_age=0)
+    return send_file(io.BytesIO(skin.image_bytes(makh, analysis_id)), mimetype='image/jpeg', max_age=0)

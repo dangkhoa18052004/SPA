@@ -73,8 +73,18 @@ def save_validated_image(file_storage, upload_folder, filename_prefix):
     if detected_format == "WEBP" and extension != ".webp":
         raise InvalidUploadError("Phần mở rộng không khớp nội dung ảnh")
 
-    os.makedirs(upload_folder, exist_ok=True)
     safe_prefix = secure_filename(filename_prefix) or "image"
     filename = f"{safe_prefix}_{uuid4().hex}{extension}"
-    file_storage.save(os.path.join(upload_folder, filename))
+    from flask import current_app
+    from . import upload_storage
+    if upload_storage.database_enabled():
+        data = file_storage.read(5 * 1024 * 1024 + 1)
+        if len(data) > 5 * 1024 * 1024:
+            raise InvalidUploadError('Ảnh vượt quá giới hạn 5 MB')
+        relative = os.path.relpath(upload_folder, current_app.config['UPLOAD_FOLDER']).replace('\\', '/')
+        key = filename if relative == '.' else f'{relative}/{filename}'
+        upload_storage.write(key, data, {'JPEG': 'image/jpeg', 'PNG': 'image/png', 'WEBP': 'image/webp'}[detected_format])
+    else:
+        os.makedirs(upload_folder, exist_ok=True)
+        file_storage.save(os.path.join(upload_folder, filename))
     return filename

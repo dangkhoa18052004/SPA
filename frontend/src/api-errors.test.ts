@@ -15,6 +15,56 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('authenticated API error handling', () => {
+  it('shares simultaneous reads and releases the result after completion', async () => {
+    let finish!: (value: unknown) => void;
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const first = api('/appointments'), second = api('/appointments');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    finish(response(200, { total: 2 }));
+    expect(await Promise.all([first, second])).toEqual([{ total: 2 }, { total: 2 }]);
+    fetchMock.mockResolvedValueOnce(response(200, { total: 3 }));
+    expect(await api('/appointments')).toEqual({ total: 3 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it('never shares reads across authenticated accounts', async () => {
+    let finish!: (value: unknown) => void;
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const old = api('/me');
+    const oldOutcome = expect(old).rejects.toMatchObject({ code: 'session_changed' });
+    values.set('admin_token', 'another-token');
+    fetchMock.mockResolvedValueOnce(response(200, { name: 'another account' }));
+    expect(await api('/me')).toEqual({ name: 'another account' });
+    finish(response(200, { name: 'old account' }));
+    await oldOutcome;
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it('does not reuse a pre-mutation read or let it clear a newer read', async () => {
+    let oldFinish!: (value: unknown) => void, newFinish!: (value: unknown) => void;
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { oldFinish = resolve; }));
+    const old = api('/invoices');
+    fetchMock.mockResolvedValueOnce(response(200, { saved: true }));
+    await api('/invoices/1', { method: 'POST', body: '{}' });
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { newFinish = resolve; }));
+    const fresh = api('/invoices');
+    oldFinish(response(200, { total: 1 })); await old;
+    const sameFresh = api('/invoices');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    newFinish(response(200, { total: 2 }));
+    expect(await Promise.all([fresh, sameFresh])).toEqual([{ total: 2 }, { total: 2 }]);
+  });
+  it('does not share custom reads or parallel mutations', async () => {
+    fetchMock.mockResolvedValue(response(200, { ok: true }));
+    await Promise.all([api('/list', { cache: 'no-store' }), api('/list', { cache: 'no-store' }),
+      api('/write', { method: 'POST' }), api('/write', { method: 'POST' })]);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+  it('releases failed reads so a user can retry', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(api('/retryable-list')).rejects.toMatchObject({ code: 'network_error' });
+    fetchMock.mockResolvedValueOnce(response(200, { total: 1 }));
+    expect(await api('/retryable-list')).toEqual({ total: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
   it('sends a successful action once with the original body', async () => {
     fetchMock.mockResolvedValueOnce(response(200, { saved: true }));
     const body = JSON.stringify({ reason: 'keep this reason', version: 3 });

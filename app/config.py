@@ -19,6 +19,20 @@ def _is_truthy(value):
     return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def database_engine_options(uri, configured=None):
+    """Recover stale PostgreSQL connections without replaying transactions."""
+    options = dict(configured or {})
+    if str(uri or '').split(':', 1)[0].split('+', 1)[0] in {'postgresql', 'postgres'}:
+        options.setdefault('pool_pre_ping', True)
+        options.setdefault('pool_recycle', 300)
+        # Keep explicit driver settings, including test schema search paths.
+        if str(uri).split(':', 1)[0] in {'postgres', 'postgresql', 'postgresql+psycopg2', 'postgresql+psycopg'}:
+            arguments = dict(options.get('connect_args', {}))
+            arguments.setdefault('connect_timeout', 10)
+            options['connect_args'] = arguments
+    return options
+
+
 def validate_production_config(config):
     """Fail fast when production is missing security-critical settings."""
     is_production = (
@@ -42,7 +56,9 @@ def validate_production_config(config):
         )
 
 class Config:
+    UPLOAD_STORAGE = os.getenv('UPLOAD_STORAGE', 'filesystem')
     AI_CHAT_JOBS_ENABLED = _is_truthy(os.getenv('AI_CHAT_JOBS_ENABLED', 'false'))
+    AI_CHAT_INLINE_WORKER_ENABLED = _is_truthy(os.getenv('AI_CHAT_INLINE_WORKER_ENABLED', 'false'))
     ATTENDANCE_ENABLED = _is_truthy(os.getenv('ATTENDANCE_ENABLED', 'false'))
     ATTENDANCE_SIMPLE_MODE = _is_truthy(os.getenv('ATTENDANCE_SIMPLE_MODE', 'false'))
     ATTENDANCE_BRANCH_ID = int(os.getenv('ATTENDANCE_BRANCH_ID', '0'))

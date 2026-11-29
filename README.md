@@ -159,6 +159,14 @@ Git chỉ lưu `.env.example` với giá trị mẫu. Các file `.env.*`, khóa 
 
 Lịch sử Git trước đây từng chứa `.env` và ảnh tải lên. `.gitignore` không xóa các phiên bản đó: cần thu hồi hoặc thay các khóa cũ nếu còn hiệu lực. Việc viết lại lịch sử phải được thực hiện riêng và phối hợp với các máy đã clone repo.
 
+Khi triển khai trên Render Free, đặt `UPLOAD_STORAGE=database` sau migration `20261129_0033` để lưu ảnh đại diện và ảnh phân tích da trong Neon. Ảnh dịch vụ vẫn dùng cột ảnh hiện có. Việc đọc ảnh da tiếp tục yêu cầu đúng quyền; đường dẫn avatar công khai không phục vụ thư mục `skin/`. Với local, mặc định `filesystem` giữ cách lưu ảnh trong `uploads/`.
+
+Model C3 chạy trên máy cá nhân qua cổng loopback 8012. Cloudflare Tunnel chỉ trỏ tới gateway có xác thực ở cổng 8016, được cấu hình bằng `python scripts/setup_ai_tunnel.py`. Khóa triển khai nằm trong `.env.deploy.local`, khóa gateway trong `.env.ai-bridge.local`, còn token tunnel và nhật ký nằm trong `.local/`; tất cả đều được Git bỏ qua. Không công khai trực tiếp cổng model.
+
+Trên máy đã cấu hình model và tunnel, chạy `python scripts/start_local_services.py` để mở lại các tiến trình AI khi cần. Thêm `--notifications` để chạy worker xử lý thông báo, tự hủy lịch quá hạn và đối soát SePay thật; chỉ dùng khi đã duyệt xử lý dữ liệu tồn đọng. Gemini chạy hàng đợi theo yêu cầu trên web với `AI_CHAT_JOBS_ENABLED=true` và `AI_CHAT_INLINE_WORKER_ENABLED=true`, không phụ thuộc máy chạy C3.
+
+Firmware dùng `API_BASE_URL=https://binspa.id.vn` và chứng chỉ CA hợp lệ trong `secrets.h` khi chạy production. ESP32 đồng bộ giờ qua NTP trước khi gửi HTTPS; thiếu CA hoặc chưa có giờ thì yêu cầu sẽ chờ gửi lại, không bỏ qua kiểm tra TLS.
+
 ### 4. Khởi tạo database và quản trị viên
 
 Với **database mới** đã tạo ở bước chuẩn bị:

@@ -110,7 +110,7 @@ def test_light_catalog_never_selects_image_blobs_and_preserves_legacy(app, clien
             event.remove(db.engine, 'before_cursor_execute', capture)
         data = lightweight.json
         assert data['total'] == 12 and len(data['services']) == 6
-        assert all(s['anhdichvu'] is None and s['image_url'] == f"/api/services/{s['madv']}/image" for s in data['services'])
+        assert all(s['anhdichvu'] is None and s['image_url'] == f"/api/services/{s['madv']}/image?width=480" for s in data['services'])
         assert not any('dichvu.anhdichvu' in sql.partition('from')[0] for sql in statements)
         assert len(lightweight.data) < 15000
         legacy = client.get('/api/services?page=1&per_page=6')

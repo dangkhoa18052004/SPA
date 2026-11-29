@@ -136,7 +136,7 @@ def get_services():
             with_images = {row[0] for row in db.session.query(DichVu.madv).filter(
                 DichVu.madv.in_([s.madv for s in candidates]), DichVu.anhdichvu.isnot(None)).all()}
             for service in services:
-                service['image_url'] = f'/api/services/{service["madv"]}/image' if service['madv'] in with_images else None
+                service['image_url'] = f'/api/services/{service["madv"]}/image?width=480' if service['madv'] in with_images else None
         response = jsonify(success=True, services=services, total=total, **metadata)
         response.headers['Cache-Control'] = 'private, no-store'
         response.headers['Vary'] = 'Authorization, Cookie'
@@ -150,13 +150,25 @@ def get_services():
 @service_bp.get('/<int:service_id>/image')
 def service_image(service_id):
     """Public service photos load independently of personalized prices and can be cached."""
-    from flask import send_file
+    from flask import send_file, request, current_app
     from hashlib import sha256
     from io import BytesIO
+    width = request.args.get('width')
+    if width is not None and width not in {'480', '960'}:
+        return jsonify(success=False, message='Kích thước ảnh không hợp lệ'), 400
     row = DichVu.query.with_entities(DichVu.anhdichvu).filter_by(madv=service_id, active=True).first()
     if not row or not row[0]:
         return jsonify(success=False, message='Không tìm thấy ảnh dịch vụ'), 404
     data = bytes(row[0])
+    if width:
+        from ..services.catalog_images import ThumbnailCache
+        from PIL import UnidentifiedImageError, Image
+        cache = current_app.extensions.setdefault('service_thumbnails', ThumbnailCache())
+        try:
+            data = cache.render(data, int(width))
+        except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
+            return jsonify(success=False, message='Không đọc được ảnh dịch vụ'), 404
+        return send_file(BytesIO(data), mimetype='image/webp', etag=sha256(data).hexdigest(), conditional=True, max_age=300)
     mimetype = ('image/png' if data.startswith(b'\x89PNG\r\n\x1a\n') else
                 'image/webp' if data.startswith(b'RIFF') and data[8:12] == b'WEBP' else
                 'image/gif' if data.startswith((b'GIF87a', b'GIF89a')) else 'image/jpeg')

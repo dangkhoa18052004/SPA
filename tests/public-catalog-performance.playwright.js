@@ -29,9 +29,9 @@ async page => {
   assert(calls.length === 1 && calls[0].includes('per_page=6') && calls[0].includes('images=url'), 'Only six lightweight services requested at startup');
   assert(home.services.length === 6 && home.services.every(s => s.anhdichvu === null), 'No image blobs in startup JSON');
   assert(homeBytes < 15000, `Startup JSON bounded: ${homeBytes}`);
-  const photo = page.locator('#servicesGrid img[src="/api/services/1/image"]');
+  const photo = page.locator('#servicesGrid img[src="/api/services/1/image?width=480"]');
   await photo.scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => { const img = document.querySelector('#servicesGrid img[src="/api/services/1/image"]'); return img?.complete && img.naturalWidth > 0; });
+  await page.waitForFunction(() => { const img = document.querySelector('#servicesGrid img[src="/api/services/1/image?width=480"]'); return img?.complete && img.naturalWidth > 0; });
   await page.locator('#chatFloat').click();
   await page.locator('#chatInput').waitFor({ state: 'visible' });
   const beforePicker = calls.length;
@@ -56,7 +56,7 @@ async page => {
     await page.screenshot({ path: `.playwright-cli/catalog-light-${width}.png` });
   }
   await page.goto(`${base}/appointments/create?service=1`);
-  await page.locator('.booking-service-image[src="/api/services/1/image"]').waitFor();
+  await page.locator('.booking-service-image[src="/api/services/1/image?width=480"]').waitFor();
   assert(calls.at(-1) === '?images=url', 'Booking catalogue has no embedded image blobs');
   assert(!errors.length, JSON.stringify(errors)); assert(!failed.length, JSON.stringify(failed));
   return { homeRequests: 1, homeServices: home.services.length, homeJsonBytes: homeBytes,

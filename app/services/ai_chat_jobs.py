@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import time
+import threading
 from uuid import UUID
 from flask import current_app, g
 from sqlalchemy import select, update, or_, and_
@@ -15,6 +16,40 @@ from ..models import AIChatJob, KhachHang, NhanVien
 from . import ai_service
 
 TTL = timedelta(hours=2)
+
+
+def wake_worker(app):
+    """Drain queued AI work on demand without an idle database-polling process."""
+    if not (app.config.get('AI_CHAT_JOBS_ENABLED') and app.config.get('AI_CHAT_INLINE_WORKER_ENABLED')):
+        return
+    state = app.extensions.setdefault('ai_inline_worker',
+        dict(lock=threading.Lock(), wake=threading.Event(), thread=None))
+
+    def drain():
+        try:
+            with app.app_context():
+                AIChatJob.query.filter(AIChatJob.expires_at < vn_now()).delete(synchronize_session=False)
+                db.session.commit()
+                while True:
+                    state['wake'].clear()
+                    while process_next() is not None:
+                        pass
+                    with state['lock']:
+                        if state['wake'].is_set():
+                            continue
+                        state['thread'] = None
+                        return
+        except Exception as error:
+            app.logger.warning('AI inline worker stopped: %s', type(error).__name__)
+            with state['lock']:
+                state['thread'] = None
+
+    with state['lock']:
+        state['wake'].set()
+        if state['thread'] is None:
+            thread = threading.Thread(target=drain, name='ai-chat-inline', daemon=True)
+            state['thread'] = thread
+            thread.start()
 
 
 def owner_key(actor, anonymous_id):
