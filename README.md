@@ -163,7 +163,7 @@ Khi triển khai trên Render Free, đặt `UPLOAD_STORAGE=database` sau migrati
 
 Model C3 chạy trên máy cá nhân qua cổng loopback 8012. Cloudflare Tunnel chỉ trỏ tới gateway có xác thực ở cổng 8016, được cấu hình bằng `python scripts/setup_ai_tunnel.py`. Khóa triển khai nằm trong `.env.deploy.local`, khóa gateway trong `.env.ai-bridge.local`, còn token tunnel và nhật ký nằm trong `.local/`; tất cả đều được Git bỏ qua. Không công khai trực tiếp cổng model.
 
-Trên máy đã cấu hình model và tunnel, chạy `python scripts/start_local_services.py` để mở lại các tiến trình AI khi cần. Thêm `--notifications` để chạy worker xử lý thông báo, tự hủy lịch quá hạn và đối soát SePay thật; chỉ dùng khi đã duyệt xử lý dữ liệu tồn đọng. Gemini chạy hàng đợi theo yêu cầu trên web với `AI_CHAT_JOBS_ENABLED=true` và `AI_CHAT_INLINE_WORKER_ENABLED=true`, không phụ thuộc máy chạy C3.
+Trên máy đã cấu hình model và tunnel, chạy `python scripts/start_local_services.py` để mở lại các tiến trình AI khi cần. Thêm `--notifications` để chạy worker xử lý thông báo, tự hủy lịch quá hạn và đối soát SePay thật; chỉ dùng khi đã duyệt xử lý dữ liệu tồn đọng. Đặt `RENDER_SERVICE_ID` của web đang hoạt động trong `.env.deploy.local` để worker lấy đúng cấu hình sau khi chuyển máy chủ. Gemini chạy hàng đợi theo yêu cầu trên web với `AI_CHAT_JOBS_ENABLED=true` và `AI_CHAT_INLINE_WORKER_ENABLED=true`, không phụ thuộc máy chạy C3.
 
 Firmware dùng `API_BASE_URL=https://binspa.id.vn` và chứng chỉ CA hợp lệ trong `secrets.h` khi chạy production. ESP32 đồng bộ giờ qua NTP trước khi gửi HTTPS; thiếu CA hoặc chưa có giờ thì yêu cầu sẽ chờ gửi lại, không bỏ qua kiểm tra TLS.
 

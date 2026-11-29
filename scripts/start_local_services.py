@@ -92,7 +92,8 @@ def main():
             '--token-file', ROOT / '.local/ai-bridge/tunnel.token'])
     if args.notifications:
         deploy = dotenv_values(ROOT / '.env.deploy.local')
-        response = requests.get('https://api.render.com/v1/services/srv-d4eeq2p5pdvs73fr0hq0/env-vars',
+        service_id = deploy.get('RENDER_SERVICE_ID') or 'srv-d4eeq2p5pdvs73fr0hq0'
+        response = requests.get(f'https://api.render.com/v1/services/{service_id}/env-vars',
             params={'limit':100}, headers={'Authorization':'Bearer '+deploy['RENDER_API_KEY']}, timeout=25)
         response.raise_for_status()
         entries = response.json()

@@ -1,10 +1,10 @@
 # Kế hoạch tăng tốc website Bin Spa
 
-Ngày 29/11/2026. Ưu tiên giảm dữ liệu tải thừa và thời gian chờ API, sau đó tối ưu chuyển trang và tài nguyên máy chủ. Mã nguồn được lưu trên nhánh `cleanup-v1`; cập nhật website thật cần phê duyệt triển khai riêng.
+Ngày 29/11/2026. Ưu tiên giảm dữ liệu tải thừa và thời gian chờ API, sau đó tối ưu chuyển trang và tài nguyên máy chủ. Người dùng đã duyệt triển khai, cấu hình production, lưu ảnh trong Neon và xử lý lịch/thông báo tồn đọng. Bản phát hành đã lên `main` và website thật; kết quả nghiệm thu được cập nhật ở cuối tài liệu.
 
-## Hiện trạng đã xác định
+## Hiện trạng trước triển khai
 
-- Website đang chạy `main` cũ. Những cải tiến trong nhánh làm việc chưa có trên website thật.
+- Website trước phát hành chạy `main` cũ; các cải tiến trong nhánh làm việc chưa có trên website thật.
 - Trang chủ gọi danh mục hai lần dù chỉ hiển thị sáu dịch vụ. Mỗi phản hồi cũ chứa ảnh base64, khoảng 12,86 MB JSON chưa nén với 36 dịch vụ; các lần đo trước ghi nhận API này mất khoảng 5–9 giây.
 - Log máy chủ có lỗi kết nối PostgreSQL bị đóng bất ngờ. Cần đo truy vấn và xử lý kết nối thay vì chỉ tăng thời gian chờ trên trình duyệt.
 - Build hiện có một JavaScript chunk khoảng 549 kB trước nén. Cần đo lượng JavaScript thực sự tải ở từng trang rồi tách các phần ít dùng.
@@ -72,3 +72,61 @@ Bản staging không chứa file môi trường thật, khóa riêng, ảnh tron
 5. Nếu tốc độ xấu hơn hoặc hành trình chính lỗi, đưa mã về commit tốt rồi triển khai lại. Khi rollback trực tiếp không dùng được, có thể chuẩn bị và kiểm thử mã cũ ở localhost rồi push và deploy lại. Duy trì quy tắc bảo vệ bí mật và file riêng trong bản quay lại.
 
 Rollback mã nguồn không tự khôi phục database, ảnh hoặc tiền đã giao dịch. Nếu có migration, kiểm tra tương thích với mã cũ và có kế hoạch dữ liệu riêng trước phát hành; không phục hồi database máy móc làm mất giao dịch mới.
+
+## Kết quả triển khai ngày 29/11/2026
+
+Website `https://binspa.id.vn` chạy bản ứng dụng `25d7e78` trên Render Free Ohio, dịch vụ `binspa-web-ohio` (`srv-dc5uh0s9v7es73c2ml60`). Neon hiện ở AWS Ohio; đưa backend về cùng vùng đã giảm thời gian chờ database. Tên miền gốc và `www` đã chuyển sang dịch vụ mới; `www` chuyển hướng về tên miền gốc. Dịch vụ Singapore `srv-d4eeq2p5pdvs73fr0hq0` được giữ lại, tắt tự deploy và tạm dừng sau khi kiểm tra website mới hoạt động. Không đăng ký gói trả phí.
+
+Các thay đổi đã phát hành:
+
+- Trang chủ chỉ gọi một API lấy sáu dịch vụ, dùng URL ảnh và thumbnail WebP 480 px. Cache thumbnail có giới hạn bộ nhớ; ảnh gốc vẫn có endpoint riêng.
+- Kiểm tra kết nối PostgreSQL trước khi tái sử dụng, tái tạo kết nối cũ và đặt thời gian chờ kết nối hữu hạn. Gộp các GET giống nhau đang chạy; các thao tác ghi vẫn gửi riêng. Menu trong cổng nhân viên chuyển trang bằng router React.
+- Gemini xử lý hàng đợi theo yêu cầu trên web, dùng model đã kiểm tra phản hồi được; không chờ máy chạy model da. Model C3 và Skinive trên máy cá nhân đi qua gateway có khóa riêng và Cloudflare Tunnel HTTPS `ai.binspa.id.vn`.
+- Ảnh tải lên lưu trong bảng `stored_upload` của Neon. Đã chuyển năm ảnh đại diện còn tồn tại từ web cũ; ảnh da yêu cầu đúng quyền và không đọc được qua đường dẫn avatar công khai.
+- Gunicorn dùng một worker với bốn luồng; health check `/health/live`. Đã bật cấu hình các tính năng hiện có được phát hành, gồm phân tích da, đề xuất dịch vụ, IoT/chấm công và các cổng React.
+- Firmware ESP32 đã chuyển sang HTTPS, kiểm tra CA và đồng bộ giờ NTP. Firmware biên dịch thành công; chưa nạp và thử quẹt thẻ vì máy không phát hiện ESP32 qua USB.
+
+### Số đo thực tế
+
+| Phép đo | Kết quả |
+| --- | --- |
+| JSON danh mục trang chủ trước tối ưu | Khoảng 12,86 MB chưa nén, 36 dịch vụ và ảnh base64 |
+| JSON danh mục sau tối ưu trên web thật | 5.642 byte chưa nén, sáu dịch vụ, không nhúng ảnh |
+| API mới, Singapore, ba lần máy chủ sẵn sàng | 2,270 / 1,820 / 1,820 giây; trung vị 1,820 giây |
+| Cùng API và dữ liệu, Ohio | 1,628 giây lần đầu; 0,315 / 0,323 giây các lần tiếp theo; trung vị 0,323 giây |
+| Trang chủ thật trong trình duyệt kiểm tra | Một API danh mục; 284 ms, khoảng 1,9 kB truyền qua mạng; sáu ảnh thumbnail tải thành công |
+| Gemini qua API hàng đợi thật | Thành công trong 4,195 giây; API danh mục trong khi AI chạy vẫn trả trong 0,595 giây |
+| Phân tích ảnh tổng hợp qua web → tunnel → C3 → Neon | HTTP 200; tổng kiểm tra lưu, đọc và xóa 7,847 giây; ảnh lưu 1.650 byte |
+
+Đây là các phép kiểm tra nhỏ trên máy thử, không phải p95 dưới tải hoặc cam kết tốc độ cho mọi mạng. Chưa nghiệm thu mục tiêu LCP, 30 mẫu mỗi API và tải đồng thời. Gói Free vẫn có thời gian chờ khi web vừa thức dậy sau lúc không có truy cập; chưa nâng gói để xử lý giới hạn này.
+
+### Kiểm thử và dữ liệu
+
+GitHub CI của bản phát hành đã thành công: [run 46244430859](https://github.com/dangkhoa18052004/SPA/actions/runs/46244430859). Backend 1.193 ca qua, frontend 106 ca qua, JavaScript 83 ca qua; các nhóm browser trong suite CI hoàn tất. Bộ backend local trên PostgreSQL thử nghiệm trước thay đổi tương thích migration có 1.191 ca qua; nhóm migration được kiểm tra lại riêng trên cả SQLite và PostgreSQL.
+
+Đã phục hồi bản sao database thật vào database thử, chạy migration tới `20261129_0033`, so sánh số bản ghi nghiệp vụ và tổng tiền thanh toán/lương. Khi chạy migration production, giữ bốn bảng bảo mật nhân viên cũ bằng `PRESERVE_LEGACY_SECURITY_TABLES=true` để không phá phiên bản cũ trong lúc chuyển tiếp. Không có dữ liệu trong bốn bảng này trước chuyển đổi. Năm ảnh đại diện đã sao lưu và nhập vào Neon.
+
+Kiểm tra production bằng dữ liệu tổng hợp riêng: Gemini thành công, C3 trả kết quả, ảnh da đã lưu trong Neon, chủ sở hữu đọc được ảnh (200), khách chưa đăng nhập bị từ chối (401), đường dẫn công khai bị chặn (404). Kết quả và tài khoản thử đã được xóa. IoT ping với khóa đang dùng trả 200, khóa sai trả 401; chưa kiểm tra thiết bị vật lý. Trình duyệt điện thoại 390 px mở danh sách dịch vụ không tràn ngang, không có lỗi JavaScript hoặc request thất bại trong hành trình kiểm tra; phiên khách chưa đăng nhập trả 401 ở API khôi phục phiên đúng dự kiến.
+
+Worker thông báo đã chạy theo phê duyệt: tự hủy hai lịch quá hạn, hủy bốn tác vụ thông báo không còn phù hợp; vòng xử lý đầu ghi nhận gửi thất bại bằng 0. Không gửi lại hàng loạt thông báo cũ. Chưa kiểm chứng thư mới tới hộp thư khách thật; khóa Resend và tên miền gửi đã được kiểm tra hợp lệ.
+
+### Vận hành và quay lại
+
+Chạy trên máy chứa model:
+
+```powershell
+python scripts/start_local_services.py --notifications
+```
+
+Lệnh kiểm tra để không khởi động trùng tiến trình. `.env.deploy.local` có `RENDER_SERVICE_ID` của dịch vụ Ohio; gateway, tunnel token, PID và log được lưu ở các file riêng Git đã bỏ qua. Máy này cần bật và có mạng để C3, Skinive và worker thông báo hoạt động. Gemini trên web chạy độc lập. Chưa thiết lập tự khởi động cùng Windows.
+
+Bản sao trước phát hành nằm tại `backups/deploy-20261129-150522/`: database dump PostgreSQL 18, ảnh đại diện và cấu hình Render được mã hóa bằng Windows DPAPI. Không đưa các file này lên Git. Tag Git `pre-release-2026-11-29` giữ commit trước phát hành `2d706e5`; `main` và `cleanup-v1` chứa bản mới.
+
+Nếu lỗi vùng máy chủ, có thể khởi động lại Singapore, kiểm tra health rồi chuyển lại custom domain và CNAME `www`; không cần phục hồi database. Nếu lỗi mã ứng dụng, chọn bản mã tương thích schema hiện tại và triển khai lại. Bản cũ trước phát hành chưa đọc ảnh từ bảng mới, nên phải giữ phần đọc ảnh bền vững khi chuẩn bị rollback. Không tự hạ schema hoặc khôi phục dump cũ đè giao dịch phát sinh sau phát hành.
+
+### Phần đo và tối ưu tiếp theo
+
+1. Đo p95 các API lịch hẹn, hóa đơn, hội thoại và dashboard bằng dữ liệu thử đại diện; chỉ bổ sung index sau khi có kế hoạch truy vấn.
+2. Đo LCP trên điện thoại và lượng JavaScript tải đầu; chunk chung khoảng 549 kB vẫn là mục tiêu tách tiếp nếu kết quả đo xác nhận cần thiết.
+3. Sau khi cắm ESP32, nạp firmware và thử kết nối/quẹt thẻ trên dữ liệu thử. Kiểm tra một thông báo mới từ lúc tạo đến hộp thư đích khi có ca nghiệp vụ được phép.
+4. Theo dõi dung lượng ảnh Neon, lỗi 5xx và thời gian thức dậy của Render Free. Mọi thay đổi gói trả phí hoặc schema tiếp theo cần được duyệt theo phạm vi mới.
