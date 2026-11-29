@@ -8,7 +8,7 @@
   {% for stylesheet in portal_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='portal/' + stylesheet) }}">{% endfor %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/loyalty.css', v='2.3') }}">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-chat.css', v='1.3') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-chat.css', v='1.5') }}">
 </head><body class="customer-booking">
 <header class="booking-header"><a href="/" class="booking-brand"><img src="{{ url_for('static', filename='images/logo.jpg') }}" alt="Bin Spa Logo" width="50" height="50"> Bin Spa</a><nav aria-label="Điều hướng"><a href="/services">Dịch vụ</a><a href="/profile#appointments">Lịch hẹn của tôi</a></nav></header>
 <main class="booking-page"><div class="booking-intro"><p class="booking-eyebrow">DÀNH MỘT CHÚT THỜI GIAN CHO BẢN THÂN</p><h1>Đặt lịch chăm sóc</h1><p>Chọn dịch vụ bạn yêu thích và thời gian thuận tiện.</p></div><div id="root"></div>
@@ -18,6 +18,6 @@
 <script src="{{ url_for('static', filename='js/customers/recommendations.js', v='2.2') }}"></script>
 {% if config.get('RECOMMENDATION_METRICS_ENABLED') %}<script src="{{ url_for('static', filename='js/customers/recommendation-metrics.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/loyalty-payment.js', v='2.4') }}"></script>
-<script src="{{ url_for('static', filename='js/ai_chat.js', v='1.6') }}"></script>
+<script src="{{ url_for('static', filename='js/ai_chat.js', v='1.9') }}"></script>
 <script type="module" src="{{ url_for('static', filename='portal/' + portal_entry) }}"></script>
 </body></html>

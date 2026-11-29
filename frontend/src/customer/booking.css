@@ -27,6 +27,12 @@
 .booking-summary-dialog { position:static; width:100%; max-width:none; padding:0; margin:0; border:0; background:transparent; color:inherit; overflow:visible; }
 .booking-mobile-summary, .booking-summary-close { display:none; }
 .booking-summary select { width:100%; min-width:0; }
+/* Keep inline padding on the wrapper: iOS date inputs can add their own
+   padding to width:100% even with border-box (WebKit issue 301648). */
+.booking-date-control { box-sizing:border-box; min-width:0; }
+.booking-date-input { display:block; box-sizing:border-box; min-width:0; max-width:100%; padding-inline:0; -webkit-appearance:none; appearance:none; }
+.booking-date-input::-webkit-date-and-time-value { min-width:0; text-align:left; }
+.booking-date-input::-webkit-datetime-edit { padding:0; }
 @media(max-width:767px) {
   /* The footer is the last block: it, not the page, must clear the fixed summary bar. */
   .booking-page { padding-bottom:36px; }
@@ -37,6 +43,8 @@
   .booking-summary-close { display:inline-flex; }
   .booking-mobile-summary { position:fixed; left:0; right:0; bottom:0; display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:68px; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); z-index:20; background:var(--customer-primary); color:#fff; box-shadow:0 -2px 12px #182e251a; font-size:14px; }
   .booking-mobile-summary:disabled { background:var(--customer-secondary); color:var(--customer-muted); }
+  .customer-booking:has(.ai-widget) .booking-mobile-summary { padding-right:80px; }
+  .booking-mobile-summary > span { min-width:0; }
   .booking-actions { bottom:68px; }
 }
 body:has(.booking-summary-dialog:modal) { overflow:hidden; }

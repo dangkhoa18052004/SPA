@@ -53,7 +53,7 @@ function TimeSelection({ selected, date, setDate, time, setTime, onUnavailable, 
     if (time && day && !selectedSlot) onUnavailable();
   }, [time, day, selectedSlot, onUnavailable]);
   return <><h2 className="mb-2 text-xl font-semibold">Chọn ngày và giờ</h2><p className="mb-6 text-sm text-muted-foreground">Khung giờ trống được cập nhật theo tổng thời lượng dịch vụ.</p>
-    <label className="mb-5 block font-medium">Ngày hẹn<Input disabled={disabled} data-testid="booking-date" className="mt-2 max-w-sm" type="date" min={localDate()} value={date} required onChange={e => { if (e.target.value) setDate(e.target.value); }} /></label>
+    <label className="mb-5 block min-w-0 font-medium">Ngày hẹn<span className="booking-date-control mt-2 block w-full max-w-sm rounded-xl border border-border bg-card px-3 focus-within:ring-2 focus-within:ring-primary"><Input disabled={disabled} data-testid="booking-date" className="booking-date-input border-0 px-0 focus-visible:ring-0" type="date" min={localDate()} value={date} required onChange={e => { if (e.target.value) setDate(e.target.value); }} /></span></label>
     {loading ? <p role="status">Đang tìm giờ trống…</p> : resource.error ? <Notice retry={resource.reload}>{resource.error}</Notice> : <>
       <div className="mb-5 grid grid-cols-3 gap-2 sm:grid-cols-5" role="group" aria-label="Giờ hẹn">
         {slots.map(slot => <Button key={slot.time} data-slot={slot.time} variant={time === slot.time ? 'default' : 'outline'} aria-pressed={time === slot.time} disabled={disabled} onClick={() => setTime(slot.time)}>{slot.time}</Button>)}
