@@ -38,6 +38,13 @@
 .care-chart-row .ant-progress { margin:0; }
 .care-summary-facts { padding-left:20px; }
 .care-summary-facts li { margin-bottom:8px; }
+.revenue-chart { max-width:100%; overflow-x:auto; overscroll-behavior-x:contain; }
+.care-section .revenue-chart .revenue-bars { height:250px; padding:36px 16px 36px; gap:12px; border-bottom:1px solid #dbe3df; }
+.care-section .revenue-chart .revenue-bar { justify-content:center; }
+.care-section .revenue-chart .revenue-bar-fill { position:relative; max-width:40px; }
+.care-section .revenue-chart .revenue-bar small { display:block; bottom:-28px; white-space:nowrap; font-size:11px; }
+.revenue-bar-value { position:absolute; top:-26px; left:50%; transform:translateX(-50%); white-space:nowrap; font-size:12px; font-weight:600; color:#243d31; }
+.revenue-chart-note { margin:12px 0; font-size:13px; line-height:1.6; color:#52645d; }
 @media(max-width:767px) {
  .care-tabs { display:none; }
  .care-mobile-tabs { display:grid; gap:8px; margin-bottom:20px; }
