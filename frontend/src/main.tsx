@@ -5,7 +5,7 @@ import viVN from 'antd/locale/vi_VN';
 import { ResourceState, useResource } from './components';
 import type { Me } from './types';
 import './style.css';
-import { useLocation } from './router';
+import { isPlainClick, navigate, useLocation } from './router';
 import { AdminShell } from './admin/AdminShell';
 import { normalizePath } from './admin/navigation';
 import { useChatConversations } from './chat-state';
@@ -95,7 +95,9 @@ function EmployeePortal({ me, path }: { me: Me; path: string }) {
         {screens[screen] || <Result status="404" title="Không tìm thấy trang" extra={<Button href="/employee/attendance">Về trang chính</Button>} />}
       </React.Suspense></main>
     <nav className="employee-nav" aria-label="Cổng nhân viên">
-      {items.map(([key, label]) => <a key={key} href={`/employee/${key}`} aria-current={screen === key || (key === 'attendance' && screen === 'history') ? 'page' : undefined}>{label}</a>)}
+      {items.map(([key, label]) => <a key={key} href={`/employee/${key}`} onClick={event => {
+        if (isPlainClick(event)) { event.preventDefault(); navigate(`/employee/${key}`); }
+      }} aria-current={screen === key || (key === 'attendance' && screen === 'history') ? 'page' : undefined}>{label}</a>)}
     </nav>
     <FloatingChat me={me} path={path} />
   </div>;

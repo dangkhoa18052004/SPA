@@ -9,6 +9,7 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
+#include <time.h>
 
 #include "config.h"
 
@@ -177,9 +178,14 @@ static int httpRequest(const char *method, const String &path, const String &bod
   WiFiClient *client = &plainClient;
   if (isHttps()) {
 #ifdef API_ROOT_CA
+    if (time(nullptr) < 1700000000) {
+      Serial.println(F("HTTPS waiting for NTP clock. Will retry."));
+      return -11;
+    }
     secureClient.setCACert(API_ROOT_CA);
 #else
-    secureClient.setInsecure();
+    Serial.println(F("HTTPS requires API_ROOT_CA in secrets.h."));
+    return -11;
 #endif
     client = &secureClient;
   }
@@ -365,6 +371,9 @@ void setup() {
   Serial.printf("Device: %s\n", DEVICE_ID);
   Serial.printf("API: %s\n", API_BASE_URL);
   connectWifiAtBoot();
+#ifdef API_ROOT_CA
+  if (isHttps()) configTime(0, 0, "time.cloudflare.com", "pool.ntp.org", "time.google.com");
+#endif
   pingApi();
 #else
   Serial.println(F("include/secrets.h not found -> RFID-only test mode (no WiFi/API)."));

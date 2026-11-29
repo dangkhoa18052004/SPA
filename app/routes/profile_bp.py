@@ -127,6 +127,16 @@ def get_avatar(filename):
     
     if not filename or filename in ['placeholder.png', 'default-avatar.png', 'null', 'undefined', 'None']:
         return send_from_directory(static_images, 'default-avatar.svg')
+
+    from ..services import upload_storage
+    if not upload_storage.public_avatar(filename):
+        return jsonify(success=False, message='Không tìm thấy ảnh'), 404
+    if upload_storage.database_enabled():
+        from io import BytesIO
+        from flask import send_file
+        stored = upload_storage.read(filename)
+        if stored:
+            return send_file(BytesIO(stored[0]), mimetype=stored[1], max_age=0)
     
     filepath = os.path.join(upload_folder, filename) if upload_folder else None
     if not filepath or not os.path.exists(filepath):

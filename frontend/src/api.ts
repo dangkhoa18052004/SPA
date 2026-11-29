@@ -7,7 +7,26 @@ export class ApiError extends Error {
 // These endpoints answer 401 for a wrong current password while the session is still valid.
 const PASSWORD_CHECKS = new Set(['/api/profile/change-password']);
 
-export async function api<T>(path: string, options: RequestInit = {}, timeoutMs = 20000): Promise<T> {
+const pendingReads = new Map<string, Promise<unknown>>();
+
+// Share only simultaneous default GETs. Completed results and mutations are never cached.
+export function api<T>(path: string, options: RequestInit = {}, timeoutMs = 20000): Promise<T> {
+  if (Object.keys(options).length) {
+    if ((options.method || 'GET').toUpperCase() === 'GET') return request<T>(path, options, timeoutMs);
+    pendingReads.clear();
+    return request<T>(path, options, timeoutMs).finally(() => pendingReads.clear());
+  }
+  const key = JSON.stringify([path, localStorage.getItem('admin_token'), timeoutMs]);
+  const existing = pendingReads.get(key);
+  if (existing) return existing as Promise<T>;
+  const pending = request<T>(path, options, timeoutMs).finally(() => {
+    if (pendingReads.get(key) === pending) pendingReads.delete(key);
+  });
+  pendingReads.set(key, pending);
+  return pending;
+}
+
+async function request<T>(path: string, options: RequestInit, timeoutMs: number): Promise<T> {
   const token = localStorage.getItem('admin_token');
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);

@@ -32,7 +32,7 @@ export function rewardPayload(values: Record<string, unknown>) {
 export function safeImage(value: string) {
   if (value.length <= 4000000 && /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value)) return value;
   if (value.startsWith('/static/') || value.startsWith('/api/profile/avatar/')) return value;
-  if (/^\/api\/services\/[1-9]\d*\/image$/.test(value)) return value;
+  if (/^\/api\/services\/[1-9]\d*\/image(?:\?width=(?:480|960))?$/.test(value)) return value;
   try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password ? u.href : ''; } catch { return ''; }
 }
 export function richMessage(text: string) {

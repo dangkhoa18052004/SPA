@@ -84,6 +84,8 @@ def submit_chat_job():
         return jsonify(success=False, msg='Nguồn yêu cầu không hợp lệ.'), 403
     actor, owner = _job_owner()
     job = ai_chat_jobs.submit(request.get_json(silent=True), actor, owner)
+    if job.status in ('PENDING', 'PROCESSING'):
+        ai_chat_jobs.wake_worker(current_app._get_current_object())
     return jsonify(ai_chat_jobs.serialize(job)), 202 if job.status in ('PENDING', 'PROCESSING') else 200
 
 
@@ -91,7 +93,10 @@ def submit_chat_job():
 def get_chat_job(request_id):
     if not current_app.config.get('AI_CHAT_JOBS_ENABLED'): abort(404)
     _, owner = _job_owner()
-    return jsonify(ai_chat_jobs.serialize(ai_chat_jobs.get_job(ai_chat_jobs.valid_id(request_id), owner)))
+    job = ai_chat_jobs.get_job(ai_chat_jobs.valid_id(request_id), owner)
+    if job.status in ('PENDING', 'PROCESSING'):
+        ai_chat_jobs.wake_worker(current_app._get_current_object())
+    return jsonify(ai_chat_jobs.serialize(job))
 
 
 @ai_bp.cli.command('chat-worker')

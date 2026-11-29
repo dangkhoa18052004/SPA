@@ -6,6 +6,7 @@ __pycache__/
 .Python
 .pytest_cache/
 .test-tmp/
+.local/
 backups/
 tests/runtime_uploads/*
 !tests/runtime_uploads/.gitkeep
@@ -27,7 +28,7 @@ ENV/
 .env
 .env.*
 !.env.example
-
+.env. example
 # Private certificates and local credential bundles
 *.pem
 *.key
