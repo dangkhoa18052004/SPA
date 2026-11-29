@@ -18,13 +18,13 @@ class Resp:
 
 def tx(tx_id, content, amount, minutes_ago=1):
     when = ps.local_now() - timedelta(minutes=minutes_ago)
-    return {'id': str(tx_id), 'transaction_date': when.strftime('%Y-%m-%d %H:%M:%S'), 'account_number': '27572201',
+    return {'id': str(tx_id), 'transaction_date': when.strftime('%Y-%m-%d %H:%M:%S'), 'account_number': '000000000000',
             'amount_in': f'{amount}.00', 'amount_out': '0.00', 'transaction_content': content, 'reference_number': 'R'}
 
 
 @pytest.fixture
 def invoice(app, monkeypatch):
-    app.config.update(SEPAY_POLL_ENABLED=True, SEPAY_API_KEY='test-sepay-key', VIETQR_ACCOUNT_NO='27572201')
+    app.config.update(SEPAY_POLL_ENABLED=True, SEPAY_API_KEY='test-sepay-key', VIETQR_ACCOUNT_NO='000000000000')
     monkeypatch.setattr(sepay_sync_service, '_last_run', 0.0)
     with app.app_context():
         row = HoaDon(makh=app.config['TEST_CUSTOMER_ID'], manv=app.config['TEST_STAFF_ID'], tongtien=150000,
@@ -44,7 +44,7 @@ def test_sync_pays_invoice_once_and_is_idempotent(app, invoice, monkeypatch):
         assert ThanhToan.query.filter_by(mahd=invoice).count() == 1
         assert PaymentWebhookEvent.query.filter_by(provider='sepay').count() == 2
     assert calls[0]['headers']['Authorization'] == 'Bearer test-sepay-key'
-    assert calls[0]['params']['account_number'] == '27572201'
+    assert calls[0]['params']['account_number'] == '000000000000'
 
 
 def test_webhook_and_sync_do_not_double_count(app, client, invoice, monkeypatch):

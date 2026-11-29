@@ -13,7 +13,7 @@ from test_phase4_packages_care import package_data, activate  # noqa: F401
 
 @pytest.fixture
 def qr(app, package_data):
-    app.config.update(VIETQR_BANK_ID='970416', VIETQR_ACCOUNT_NO='27572201', VIETQR_ACCOUNT_NAME='DANG VAN KHOA')
+    app.config.update(VIETQR_BANK_ID='970416', VIETQR_ACCOUNT_NO='000000000000', VIETQR_ACCOUNT_NAME='DANG VAN KHOA')
     return package_data
 
 
@@ -38,7 +38,7 @@ def test_prepay_creates_invoice_and_completion_needs_no_new_payment(app, client,
         assert invoice.malh == malh and invoice.trangthai == 'Chưa thanh toán' and invoice.tongtien == 600000
         assert ChiTietHoaDon.query.filter_by(mahd=mahd).count() == 2
     qr_res = client.post(f'/api/payment/invoices/{mahd}/generate-qr', headers=customer_auth_headers)
-    assert qr_res.status_code == 200 and '970416-27572201' in qr_res.json['qrCodeUrl'] and qr_res.json['description'] == f'HD{mahd}'
+    assert qr_res.status_code == 200 and '970416-000000000000' in qr_res.json['qrCodeUrl'] and qr_res.json['description'] == f'HD{mahd}'
     assert sepay(client, mahd, 600000).status_code == 200
     row = next(a for a in client.get('/api/appointments/my-appointments', headers=customer_auth_headers).json['appointments'] if a['malh'] == malh)
     assert row['invoice']['trangthai'] == 'Đã thanh toán' and row['can_change_services'] is False
@@ -117,7 +117,7 @@ def test_customer_package_purchase_is_vietqr_only(app, client, customer_auth_hea
     r = client.post(f"/api/packages/{qr['id']}/purchase", headers=customer_auth_headers, json={'payment_method': 'cash'})
     assert r.status_code == 400 and 'VietQR' in r.json['message']
     r = client.post(f"/api/packages/{qr['id']}/purchase", headers=customer_auth_headers, json={'payment_method': 'vietqr'})
-    assert r.status_code == 201 and r.json['purchase']['payment']['qrCodeUrl'].startswith('https://img.vietqr.io/image/970416-27572201')
+    assert r.status_code == 201 and r.json['purchase']['payment']['qrCodeUrl'].startswith('https://img.vietqr.io/image/970416-000000000000')
     with open('app/static/js/packages.js', encoding='utf-8') as f:
         js = f.read()
     assert '<option value="cash"' not in js.split('async function loadCustomerPackages')[1].split('function treatmentHtml')[0]

@@ -25,9 +25,17 @@ ENV/
 
 # Environment variables
 .env
-.env.local
-.env.*.local
+.env.*
 !.env.example
+
+# Private certificates and local credential bundles
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+credentials-*.json
+service-account*.json
 
 # Flask / Databases / Logs
 instance/
@@ -44,6 +52,8 @@ uploads/**/*
 # Local runtime / temporary files
 *.tmp
 *.bak
+*.dump
+*.sql.gz
 
 # IDE & Editor files
 .vscode/
