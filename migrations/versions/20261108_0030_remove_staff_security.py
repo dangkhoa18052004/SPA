@@ -3,7 +3,7 @@
 Downgrade recreates empty tables. Removed factors/audit require a pre-upgrade
 backup to recover; passwords, staff and business records are never changed.
 """
-from alembic import op
+from alembic import op, context
 import sqlalchemy as sa
 
 revision = '20261108_0030'
@@ -15,12 +15,21 @@ TABLES = ('staff_security_audit', 'staff_step_up', 'staff_recovery_code', 'staff
 
 
 def upgrade():
+    # Expand/contract deploys can retain these unused tables while the previous
+    # application is still serving traffic, including a possible code rollback.
+    if context.get_tag_argument() == 'preserve_staff_security':
+        return
     # No CASCADE: unexpected consumers must block the retirement, not lose data.
     for name in TABLES:
         op.drop_table(name)
 
 
 def downgrade():
+    existing = set(sa.inspect(op.get_bind()).get_table_names())
+    if set(TABLES) <= existing:
+        return  # Compatibility-preserving deployment never removed them.
+    if set(TABLES) & existing:
+        raise RuntimeError('Partial legacy staff security schema needs review')
     op.create_table('staff_mfa',
         sa.Column('staff_id', sa.Integer(), sa.ForeignKey('nhanvien.manv'), primary_key=True),
         sa.Column('secret_ciphertext', sa.Text()), sa.Column('pending_ciphertext', sa.Text()),

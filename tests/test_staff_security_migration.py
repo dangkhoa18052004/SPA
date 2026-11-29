@@ -3,6 +3,23 @@ from sqlalchemy import create_engine, text, inspect
 from test_fresh_migration import db_url, make_app, _cli  # noqa: F401
 
 
+def test_release_tag_preserves_legacy_tables_for_a_code_rollback(db_url, make_app):
+    application = make_app(db_url)
+    _cli(application, 'upgrade', '20261107_0029')
+    runner = application.test_cli_runner()
+    result = runner.invoke(args=['db', 'upgrade', '--tag', 'preserve_staff_security'])
+    assert result.exit_code == 0, result.output
+    engine = create_engine(db_url)
+    with engine.connect() as connection:
+        names = set(inspect(connection).get_table_names())
+        assert {'staff_mfa', 'staff_recovery_code', 'staff_step_up', 'staff_security_audit', 'stored_upload'} <= names
+    # Data migrations can also unwind without recreating tables already retained.
+    _cli(application, 'downgrade', '20261107_0029')
+    with engine.connect() as connection:
+        assert 'staff_mfa' in inspect(connection).get_table_names()
+    engine.dispose()
+
+
 def test_security_upgrade_downgrade_preserves_business_rows(db_url, make_app):
     app = make_app(db_url)
     _cli(app, 'upgrade', '20261015_0022')

@@ -21,7 +21,8 @@ def main():
     from app import create_app
     from flask_migrate import upgrade
     with create_app().app_context():
-        upgrade(directory=str(ROOT / 'migrations'))
+        preserve = os.environ.get('PRESERVE_LEGACY_SECURITY_TABLES', '').lower() == 'true'
+        upgrade(directory=str(ROOT / 'migrations'), tag='preserve_staff_security' if preserve else None)
 
 
 if __name__ == '__main__':

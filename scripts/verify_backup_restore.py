@@ -29,6 +29,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
     parser.add_argument('--postgres-bin', type=Path, default=Path(r'C:\Program Files\PostgreSQL\17\bin'))
+    parser.add_argument('--preserve-staff-tables', action='store_true')
     args = parser.parse_args()
     archive = args.archive.resolve(strict=True)
     directory = ROOT / '.test-tmp' / ('restore-drill-' + uuid4().hex[:10]); directory.mkdir(parents=True)
@@ -57,7 +58,8 @@ def main():
             SECRET_KEY='restore-drill', JWT_SECRET_KEY='restore-drill-only-at-least-32-characters',
             GEMINI_API_KEY='', SEPAY_POLL_ENABLED=False, BI_REPORTS_ENABLED=False,
             OBSERVABILITY_ENABLED=False, AUTH_RATE_LIMIT_ENABLED=False))
-        result = app.test_cli_runner().invoke(args=['db', 'upgrade'])
+        command = ['db', 'upgrade'] + (['--tag', 'preserve_staff_security'] if args.preserve_staff_tables else [])
+        result = app.test_cli_runner().invoke(args=command)
         (directory / 'migration.log').write_text(result.output, encoding='utf-8')
         if result.exit_code: raise RuntimeError('Restored database did not migrate; see migration.log')
         after = snapshot(engine)
