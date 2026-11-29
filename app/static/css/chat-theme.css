@@ -17,4 +17,4 @@ body .chat-box :is(.chat-input-area,.chat-quick-replies) { background:var(--bins
 body .chat-box :is(#chatInput,.quick-reply-btn) { background:var(--binspa-chat-surface); color:var(--binspa-chat-text); border-color:var(--binspa-chat-border); }
 body .chat-box .chat-messages { background:var(--binspa-chat-bg); }
 body :is(.chat-box,.ai-widget) :focus-visible { outline:2px solid var(--binspa-chat-text); outline-offset:3px; }
-@media(max-width:767px) { body .ai-widget.is-open .ai-panel { top:env(safe-area-inset-top); bottom:calc(80px + env(safe-area-inset-bottom)); height:auto; max-height:calc(100dvh - 96px); } body .chat-box { bottom:calc(80px + env(safe-area-inset-bottom)); max-height:calc(100dvh - 160px); } }
+@media(max-width:767px) { body .chat-box { bottom:calc(80px + env(safe-area-inset-bottom)); max-height:calc(100dvh - 160px); } }

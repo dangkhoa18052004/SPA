@@ -261,6 +261,29 @@
         const input = form.querySelector('input');
         const historyButton = root.querySelector('[data-history]');
         const historyView = root.querySelector('[data-history-view]');
+        const mobile = () => window.matchMedia('(max-width: 900px)').matches;
+        // iOS moves/shrinks the visual viewport for its keyboard without resizing
+        // the layout viewport used by fixed elements and vh/dvh units.
+        const fitViewport = () => {
+            const open = !panel.hidden;
+            document.body.classList.toggle('ai-chat-open', open && mobile());
+            if (!open || !mobile()) { root.classList.remove('is-compact', 'is-short'); return; }
+            const viewport = window.visualViewport;
+            root.classList.toggle('is-compact', (viewport?.height || window.innerHeight) < 420);
+            root.classList.toggle('is-short', (viewport?.height || window.innerHeight) < 260);
+            root.style.setProperty('--ai-viewport-top', `${viewport?.offsetTop || 0}px`);
+            root.style.setProperty('--ai-viewport-left', `${viewport?.offsetLeft || 0}px`);
+            root.style.setProperty('--ai-viewport-height', `${viewport?.height || window.innerHeight}px`);
+            root.style.setProperty('--ai-viewport-width', `${viewport?.width || window.innerWidth}px`);
+        };
+        let viewportFrame;
+        const scheduleViewport = () => {
+            cancelAnimationFrame(viewportFrame);
+            viewportFrame = requestAnimationFrame(fitViewport);
+        };
+        window.visualViewport?.addEventListener('resize', scheduleViewport);
+        window.visualViewport?.addEventListener('scroll', scheduleViewport);
+        window.addEventListener('resize', scheduleViewport);
         const showHistory = show => {
             root.classList.toggle('show-history', show);
             historyView.hidden = !show;
@@ -297,12 +320,19 @@
             panel.hidden = !open;
             fab.setAttribute('aria-expanded', String(open));
             root.classList.toggle('is-open', open);
+            fitViewport();
             writeValue('.open', open ? '1' : '0');
             if (open) {
                 document.getElementById('chatBox')?.classList.remove('show');
                 fab.querySelector('span').textContent = 'Trợ lý AI';
-                if (focus) input.focus();
+                if (focus) {
+                    if (mobile()) root.querySelector('[data-close]').focus({ preventScroll: true });
+                    else input.focus();
+                }
                 requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+            } else if (panel.contains(document.activeElement)) {
+                document.activeElement.blur();
+                if (focus) fab.focus({ preventScroll: true });
             }
         };
         fab.onclick = () => toggle(panel.hidden);
