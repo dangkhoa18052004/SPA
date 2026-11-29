@@ -7,9 +7,10 @@ const current = () => window.location.pathname + window.location.search;
 
 export function navigate(href: string, replace = false) {
   if (href === current()) return;
+  const changedPage = new URL(href, window.location.origin).pathname !== window.location.pathname;
   window.history[replace ? 'replaceState' : 'pushState'](null, '', href);
   window.dispatchEvent(new Event(EVENT));
-  if (!replace) window.scrollTo(0, 0);
+  if (!replace && changedPage) window.scrollTo(0, 0);
 }
 
 export function useLocation() {

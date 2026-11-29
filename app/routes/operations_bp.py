@@ -81,8 +81,9 @@ def branch_data(branch, include_policy=False):
     if include_policy:
         policy = att.policy_for(branch.id)
         result['policy'] = dict(id=policy.id, version=policy.version, **policy.settings) if policy else None
-        result['members'] = [dict(staff_id=m.staff_id, can_manage=m.can_manage,
-            name=db.session.get(NhanVien, m.staff_id).hoten) for m in BranchMembership.query.filter_by(branch_id=branch.id)]
+        result['members'] = [dict(staff_id=staff_id, can_manage=can_manage, name=name)
+            for staff_id, can_manage, name in db.session.query(BranchMembership.staff_id, BranchMembership.can_manage, NhanVien.hoten)
+            .join(NhanVien, NhanVien.manv == BranchMembership.staff_id).filter(BranchMembership.branch_id == branch.id)]
     return result
 
 
@@ -90,9 +91,10 @@ def branch_data(branch, include_policy=False):
 @staff_api()
 def me():
     actor = g.current_user
+    branch_ids = att.allowed_branches(actor)
     return jsonify(user=dict(id=actor.manv, name=actor.hoten, role=actor.role),
-        branches=[branch_data(b) for b in Branch.query.filter(Branch.id.in_(att.allowed_branches(actor)))],
-        managed_branch_ids=att.allowed_branches(actor, True),
+        branches=[branch_data(b) for b in Branch.query.filter(Branch.id.in_(branch_ids))],
+        managed_branch_ids=branch_ids if actor.role == 'admin' else att.allowed_branches(actor, True),
         features=dict(attendance=bool(current_app.config.get('ATTENDANCE_ENABLED')),
             bi=bool(current_app.config.get('BI_REPORTS_ENABLED')), observability=bool(current_app.config.get('OBSERVABILITY_ENABLED')),
             crm=bool(current_app.config.get('CRM_ENABLED')), recommendation_metrics=bool(current_app.config.get('RECOMMENDATION_METRICS_ENABLED')),
@@ -151,7 +153,7 @@ def employee_appointments():
         status = AppointmentStatus.normalize(request.args['status'])
         if status not in AppointmentStatus.ALL:
             raise att.OperationsError('Trạng thái lịch hẹn không hợp lệ')
-        query = query.filter(LichHen.trangthai == status)
+        query = query.filter(LichHen.trangthai.in_(AppointmentStatus.filter_values(status)))
     search = request.args.get('q', '').strip()
     if len(search) > 100:
         raise att.OperationsError('Từ khóa tìm kiếm tối đa 100 ký tự')
@@ -231,8 +233,10 @@ def adjustments():
 @staff_api()
 def payslips():
     query = PayrollLine.query.join(PayrollPeriod).filter(PayrollLine.staff_id == g.current_user.manv,
-        PayrollPeriod.status == 'LOCKED').order_by(PayrollPeriod.from_date.desc())
-    return jsonify(page(query, payroll.line_data))
+        or_(PayrollPeriod.status == 'LOCKED', OperationsAudit.query.filter(
+            OperationsAudit.entity_type == 'payroll_period', OperationsAudit.entity_id == PayrollPeriod.id,
+            OperationsAudit.action == 'payroll_reopen').exists())).order_by(PayrollPeriod.from_date.desc())
+    return jsonify(page(query, payroll.published_line_data))
 
 
 @operations_bp.get('/api/me/income-summary')
@@ -249,9 +253,9 @@ def income_summary():
 def payslip(line_id):
     line = get_item(PayrollLine, line_id)
     period = get_item(PayrollPeriod, line.period_id)
-    if line.staff_id != g.current_user.manv or period.status != 'LOCKED':
+    if line.staff_id != g.current_user.manv:
         raise att.OperationsError('Không có quyền xem phiếu lương', 403)
-    return jsonify(payroll.line_data(line))
+    return jsonify(payroll.published_line_data(line))
 
 
 @operations_bp.get('/api/me/commissions')
@@ -287,6 +291,34 @@ def branches():
     return jsonify(branch_data(branch, True)), 201
 
 
+@operations_bp.delete('/api/admin/branches/<int:branch_id>')
+@staff_api(admin=True)
+def delete_branch(branch_id):
+    if att.simple_mode():
+        raise att.OperationsError('Không thể xóa địa điểm chấm công cố định đang sử dụng', 409)
+    active = Branch.query.filter_by(active=True).order_by(Branch.id).with_for_update().all()
+    branch = next((b for b in active if b.id == branch_id), None)
+    if not branch:
+        raise att.OperationsError('Không tìm thấy cơ sở', 404)
+    if len(active) <= 1:
+        raise att.OperationsError('Cần giữ ít nhất một cơ sở đang hoạt động', 409)
+    att.lock_branch(branch_id)
+    # Keep configuration/audit history. Operational data must never disappear.
+    from sqlalchemy import select
+    config_tables = {'branch_membership', 'branch_geo_policy', 'operations_audit'}
+    for table in db.metadata.tables.values():
+        if table.name in config_tables:
+            continue
+        for foreign_key in table.foreign_keys:
+            if foreign_key.column is Branch.__table__.c.id:
+                if db.session.execute(select(foreign_key.parent).where(foreign_key.parent == branch_id).limit(1)).first() is not None:
+                    raise att.OperationsError('Không thể xóa cơ sở đã có ca làm, dữ liệu chấm công hoặc công/lương. Hãy giữ cơ sở để tra cứu lịch sử.', 409)
+    branch.active = False
+    att.audit(g.current_user, branch_id, 'branch_removed', branch, dict(active=True), dict(active=False), 'Xóa cơ sở chưa sử dụng khỏi danh sách hoạt động')
+    db.session.commit()
+    return jsonify(success=True, message='Đã xóa cơ sở khỏi danh sách hoạt động. Nhật ký cấu hình được giữ lại.')
+
+
 @operations_bp.post('/api/admin/branches/<int:branch_id>/policy')
 @staff_api(admin=True)
 def policy(branch_id):
@@ -294,6 +326,37 @@ def policy(branch_id):
     item = att.save_policy(g.current_user, branch_id, data.get('settings'), data.get('reason'))
     db.session.commit()
     return jsonify(id=item.id, version=item.version, settings=item.settings), 201
+
+
+@operations_bp.post('/api/admin/branches/<int:branch_id>/members')
+@staff_api(admin=True)
+def bulk_membership(branch_id):
+    if att.simple_mode():
+        raise att.OperationsError('Địa điểm cố định đã tự động áp dụng cho mọi nhân viên', 409)
+    data = body()
+    reason = att.reason_text(data.get('reason'))
+    att.lock_branch(branch_id)
+    branch = get_item(Branch, branch_id)
+    if not branch.active:
+        raise att.OperationsError('Cơ sở đã ngừng hoạt động', 409)
+    staff_query = NhanVien.query.filter(NhanVien.trangthai.is_(True), NhanVien.role.in_(['staff', 'letan', 'manager', 'admin']))
+    if data.get('all_active') is not True:
+        ids = data.get('staff_ids')
+        if not isinstance(ids, list) or not ids or len(ids) > 1000 or any(type(i) is not int or i < 1 for i in ids):
+            raise att.OperationsError('Chọn nhân viên hợp lệ')
+        ids = set(ids)
+        staff_query = staff_query.filter(NhanVien.manv.in_(ids))
+    staff_ids = {s.manv for s in staff_query.with_entities(NhanVien.manv).all()}
+    if data.get('all_active') is not True and staff_ids != ids:
+        raise att.OperationsError('Có nhân viên không tồn tại hoặc đã ngừng hoạt động')
+    existing = {m.staff_id for m in BranchMembership.query.filter_by(branch_id=branch_id)}
+    added = sorted(staff_ids - existing)
+    for staff_id in added:
+        db.session.add(BranchMembership(branch_id=branch_id, staff_id=staff_id, can_manage=False))
+    att.audit(g.current_user, branch_id, 'branch_members_added', branch, None,
+              dict(staff_ids=added, can_manage=False), reason)
+    db.session.commit()
+    return jsonify(success=True, added=len(added), msg=f'Đã thêm {len(added)} nhân viên vào cơ sở')
 
 
 @operations_bp.put('/api/admin/branches/<int:branch_id>/members/<int:staff_id>')
@@ -447,6 +510,25 @@ def create_payroll_period():
     return jsonify(payroll.period_data(period)), 201
 
 
+@operations_bp.post('/api/admin/payroll-month')
+@staff_api(manage=True)
+def payroll_month():
+    require_payroll()
+    period = payroll.monthly_payroll(g.current_user, body())
+    db.session.commit()
+    return jsonify(payroll.period_data(period))
+
+
+@operations_bp.post('/api/admin/payroll-periods/<int:period_id>/finalize')
+@operations_bp.post('/api/admin/payroll-periods/<int:period_id>/reopen')
+@staff_api(manage=True)
+def payroll_month_transition(period_id):
+    require_payroll()
+    period = payroll.monthly_transition(g.current_user, get_item(PayrollPeriod, period_id), body(), request.path.rsplit('/', 1)[1])
+    db.session.commit()
+    return jsonify(payroll.period_data(period))
+
+
 
 @operations_bp.get('/api/admin/payroll-periods/<int:period_id>')
 @staff_api(manage=True)
@@ -492,12 +574,13 @@ def payroll_export(period_id):
     att.require_branch(g.current_user, period.branch_id, True)
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(['Nhân viên', 'Phút công', 'Lương công', 'Tăng ca', 'Hoa hồng', 'Phụ cấp', 'Khấu trừ', 'Tổng trước thuế/bảo hiểm'])
+    writer.writerow(['Nhân viên', 'Phút công', 'Lương công', 'Tăng ca', 'Hoa hồng', 'Phụ cấp', 'Khấu trừ', 'Tổng trước thuế/bảo hiểm', 'Trạng thái', 'Phiên bản'])
     for line in PayrollLine.query.filter_by(period_id=period_id).order_by(PayrollLine.staff_id):
         name = line.source_snapshot['staff_name']
         if name.startswith(('=', '+', '-', '@', '\t', '\r')):
             name = "'" + name
-        writer.writerow([name, line.paid_minutes, line.base, line.overtime, line.commission, line.allowance, line.deduction, line.net])
+        writer.writerow([name, line.paid_minutes, line.base, line.overtime, line.commission, line.allowance, line.deduction, line.net,
+            'Đã chốt' if period.status == 'LOCKED' else 'Bản nháp', period.version])
     response = Response('\ufeff' + output.getvalue(), mimetype='text/csv')
     response.headers['Content-Disposition'] = f'attachment; filename="payroll-{period_id}.csv"'
     response.headers['Cache-Control'] = 'no-store'

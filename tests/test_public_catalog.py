@@ -21,7 +21,7 @@ def test_public_categories_counts_and_no_phantoms(client, public_catalog):
     response = client.get('/api/services/categories')
     assert response.status_code == 200
     rows = response.json['categories']
-    assert {c['slug']:c['service_count'] for c in rows} == {'facial':12,'acne':12}
+    assert {c['slug']:c['service_count'] for c in rows} == {'facial':12,'acne':12,'empty':0}
     assert all(set(c)=={'id','name','slug','service_count'} for c in rows)
     assert 'no-store' in response.headers['Cache-Control']
 
@@ -92,3 +92,47 @@ def test_paged_images_are_loaded_in_one_bounded_read(app,client):
     assert len(result['services'])==9 and result['total']==25
     assert all(r['anhdichvu']==base64.b64encode(b'fixture-image').decode() for r in result['services'])
     assert len(statements)==1 and ' IN (' in statements[0]
+
+
+def test_light_catalog_never_selects_image_blobs_and_preserves_legacy(app, client):
+    from sqlalchemy import event
+    with app.app_context():
+        db.session.add_all([DichVu(tendv=f'Large image {i}', gia=100000, active=True,
+                                  anhdichvu=b'photo' * 30000) for i in range(12)])
+        db.session.commit(); db.session.remove()
+        statements = []
+        def capture(conn, cursor, statement, parameters, context, executemany):
+            statements.append(statement.lower())
+        event.listen(db.engine, 'before_cursor_execute', capture)
+        try:
+            lightweight = client.get('/api/services?page=1&per_page=6&images=url')
+        finally:
+            event.remove(db.engine, 'before_cursor_execute', capture)
+        data = lightweight.json
+        assert data['total'] == 12 and len(data['services']) == 6
+        assert all(s['anhdichvu'] is None and s['image_url'] == f"/api/services/{s['madv']}/image" for s in data['services'])
+        assert not any('dichvu.anhdichvu' in sql.partition('from')[0] for sql in statements)
+        assert len(lightweight.data) < 15000
+        legacy = client.get('/api/services?page=1&per_page=6')
+        assert all(s['anhdichvu'] for s in legacy.json['services'])
+        assert len(legacy.data) > len(lightweight.data) * 100
+
+
+def test_service_images_are_cached_and_hide_inactive_or_missing_records(app, client):
+    from io import BytesIO
+    from PIL import Image
+    image = BytesIO(); Image.new('RGB', (10, 10), 'green').save(image, 'PNG')
+    with app.app_context():
+        live = DichVu(tendv='Public image', gia=100, active=True, anhdichvu=image.getvalue())
+        hidden = DichVu(tendv='Inactive image', gia=100, active=False, anhdichvu=image.getvalue())
+        empty = DichVu(tendv='No image', gia=100, active=True)
+        db.session.add_all([live, hidden, empty]); db.session.commit()
+        live_id, hidden_id, empty_id = live.madv, hidden.madv, empty.madv
+    response = client.get(f'/api/services/{live_id}/image')
+    assert response.status_code == 200 and response.data == image.getvalue()
+    assert response.mimetype == 'image/png' and 'public' in response.headers['Cache-Control']
+    assert client.get(f'/api/services/{live_id}/image', headers={'If-None-Match': response.headers['ETag']}).status_code == 304
+    for service_id in (hidden_id, empty_id, 999999):
+        assert client.get(f'/api/services/{service_id}/image').status_code == 404
+    rows = {s['madv']: s for s in client.get('/api/services?images=url').json['services']}
+    assert rows[empty_id]['image_url'] is None and hidden_id not in rows

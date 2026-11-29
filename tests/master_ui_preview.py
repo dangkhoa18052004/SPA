@@ -18,8 +18,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=5088)
     parser.add_argument('--all-ui', action='store_true', help='Enable all UI modules in the disposable review fixture.')
+    parser.add_argument('--staff-workflows', action='store_true', help='Seed a completed review for moderation and staff workflow checks.')
     parser.add_argument('--payments',action='store_true',help='Only offline test account/SQLite transactions; browser intercepts QR image.')
     parser.add_argument('--discounts', action='store_true', help='Seed isolated Gold/Silver service-discount browser fixtures.')
+    parser.add_argument('--booking-journey', action='store_true', help='Add a same-day shift and earlier appointment for the booking journey.')
+    parser.add_argument('--legacy-pending', action='store_true', help='Keep one old pending appointment to verify canonical confirmed views.')
     args = parser.parse_args()
     fixture = conftest.app.__wrapped__()
     app = next(fixture)
@@ -45,7 +48,7 @@ def main():
     if args.all_ui:
         app.config.update(ADMIN_BILLING_REACT_ENABLED=True, ADMIN_CATALOG_REACT_ENABLED=True,
             CRM_ENABLED=True, BI_REPORTS_ENABLED=True, ATTENDANCE_ENABLED=True,
-            PAYROLL_V2_ENABLED=True)
+            PAYROLL_V2_ENABLED=True, PAYROLL_V2_CUTOVER_DATE='2026-01-01')
     if args.payments:
         app.config.update(VIETQR_BANK_ID='970407',VIETQR_ACCOUNT_NO='000000000000',VIETQR_ACCOUNT_NAME='QA NOT A REAL ACCOUNT')
     # app/config.py loads .env, so the real Resend key is in this process. Remove it (any missed path then
@@ -62,6 +65,24 @@ def main():
             module.send_email = capture_email
     appointment_service.send_appointment_confirmation_email_async = lambda *a, **k: None
     with app.app_context():
+        if args.all_ui:
+            from app.operations_models import Branch, BranchMembership, BranchGeoPolicy, AttendanceSession
+            from app.services import attendance_service as att
+            branch = Branch(name='Cơ sở QA lương', address='Dữ liệu thử cục bộ')
+            db.session.add(branch); db.session.flush()
+            policy = BranchGeoPolicy(branch_id=branch.id, version=1, settings=dict(att.DEFAULT_POLICY), created_by=app.config['TEST_ADMIN_ID'])
+            db.session.add(policy); db.session.flush()
+            payroll_shift = CaLam(ngay=datetime(2026,10,14).date(), giobatdau=time(9), gioketthuc=time(17), sogio=8, hesoluong=1, branch_id=branch.id)
+            db.session.add(payroll_shift); db.session.flush()
+            employee = db.session.get(NhanVien, app.config['TEST_STAFF_ID'])
+            employee.calam.append(payroll_shift)
+            db.session.add(BranchMembership(branch_id=branch.id, staff_id=employee.manv))
+            begin = datetime(2026,10,14,2,tzinfo=att.UTC)
+            db.session.add(AttendanceSession(branch_id=branch.id, staff_id=employee.manv, shift_id=payroll_shift.maca,
+                work_date=payroll_shift.ngay, planned_start=begin, planned_end=begin+timedelta(hours=8),
+                actual_start=begin, actual_end=begin+timedelta(hours=8), policy_id=policy.id,
+                worked_minutes=480, paid_minutes=480, overtime_minutes=0, hourly_rate=100000,
+                shift_multiplier=1, approval_status='APPROVED'))
         categories = [DanhMucDichVu(name=name, slug=slug, active=active) for name,slug,active in
             [('Chăm sóc da mụn','acne',True),('Chăm sóc cơ thể','body-care',True),('Danh mục trống','empty',True),('Ẩn','hidden',False)]]
         db.session.add_all(categories); db.session.flush()
@@ -90,11 +111,25 @@ def main():
         db.session.add(HoaDon(makh=customer_id,manv=staff_id,tongtien=500000,trangthai='Chưa thanh toán'))
         # Two appointments today (two customers, two staff) for dashboard -> exact appointment deep links.
         today=appointment_service.vn_now().date()
+        booking_clock = datetime.combine(today, time(8)) if args.booking_journey else None
+        if booking_clock:
+            appointment_service.vn_now = lambda: booking_clock
+            same_day_shift = CaLam(ngay=today, giobatdau=time(8), gioketthuc=time(18), sogio=10)
+            db.session.add(same_day_shift)
+            db.session.flush()
+            db.session.execute(nhanvien_calam.insert().values(manv=staff_id, maca=same_day_shift.maca))
         walk_in=KhachHang(hoten='Khách lịch hôm nay',taikhoan='qa-today',sdt='0900000099',matkhau='unused-test-hash',trangthai='active')
         db.session.add(walk_in);db.session.flush()
         for hour,makh,manv,madv in [(9,customer_id,staff_id,first.madv),(15,walk_in.makh,app.config['TEST_STAFF2_ID'],first.madv+1)]:
-            visit=LichHen(ngaygio=datetime.combine(today,time(hour)),trangthai='confirmed',makh=makh,manv=manv,booking_source='admin')
+            visit=LichHen(ngaygio=datetime.combine(today,time(hour)),trangthai='pending' if args.legacy_pending and hour == 9 else 'confirmed',makh=makh,manv=manv,booking_source='admin')
             db.session.add(visit);db.session.flush();db.session.add(ChiTietLichHen(malh=visit.malh,madv=madv))
+        old_booking_id = None
+        if booking_clock:
+            old_booking = LichHen(ngaygio=booking_clock - timedelta(days=1), trangthai='completed', makh=walk_in.makh, manv=staff_id, booking_source='admin')
+            db.session.add(old_booking)
+            db.session.flush()
+            old_booking_id = old_booking.malh
+            db.session.add(ChiTietLichHen(malh=old_booking_id, madv=first.madv))
         conv = Hoithoai(makh=customer_id, manv=staff_id, tin_nhan_cuoi_noi_dung='Xin tư vấn dịch vụ', tin_nhan_cuoi_thoi_gian=vn_now())
         db.session.add(conv); db.session.flush()
         db.session.add(TinNhan(maht=conv.maht, nguoigui_makh=customer_id, noidung='Xin tư vấn dịch vụ', da_doc=False))
@@ -111,6 +146,13 @@ def main():
             loyalty_service.redeem_reward(customer_id, reward.id, 'qa-'+kind)
             if args.payments and kind=='voucher_percent':
                 loyalty_service.redeem_reward(customer_id,reward.id,'qa-voucher-desktop')
+        if args.staff_workflows:
+            from app.models import DanhGia, DanhGiaDichVu, ReviewReply
+            completed = LichHen(makh=customer_id, manv=staff_id, ngaygio=datetime.combine(today, time(8)), trangthai='completed')
+            db.session.add(completed); db.session.flush()
+            db.session.add(ChiTietLichHen(malh=completed.malh, madv=first.madv))
+            db.session.add(DanhGia(malh=completed.malh, makh=customer_id, manv=staff_id, rating=3, comment='Nhận xét để kiểm tra quyền ẩn và xóa',
+                service_links=[DanhGiaDichVu(madv=first.madv)], reply=ReviewReply(staff_id=app.config['TEST_ADMIN_ID'], content='Phản hồi QA')))
         discount_fixture = None
         if args.discounts:
             from werkzeug.security import generate_password_hash
@@ -158,7 +200,8 @@ def main():
 
     @app.route('/__qa/ping')
     def ping():
-        return jsonify(success=True, environment='isolated-sqlite', services=25, packages=25, discounts=discount_fixture)
+        booking_journey = dict(now=booking_clock.isoformat() + '+07:00', old_booking_id=old_booking_id) if booking_clock else None
+        return jsonify(success=True, environment='isolated-sqlite', services=25, packages=25, discounts=discount_fixture, booking_journey=booking_journey)
 
     @app.route('/__qa/pages')
     def pages():

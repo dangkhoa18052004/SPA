@@ -11,6 +11,7 @@ from flask import (
     abort,
 )
 from ..ui_assets import portal_assets, customer_public_assets, customer_account_assets
+from ..services.spa_information import public_locations
 
 customer_bp = Blueprint('customer', __name__)
 
@@ -18,14 +19,14 @@ customer_bp = Blueprint('customer', __name__)
 @customer_bp.app_context_processor
 def customer_ui_context():
     # Package pages belong to a separate blueprint but share the customer layout.
-    eligible = request.blueprint == 'customer' or request.endpoint == 'packages.package_page'
+    eligible = request.blueprint in ('customer', 'skin') or request.endpoint == 'packages.package_page'
     account = customer_account_assets() if request.endpoint == 'customer.profile' else None
     assets = account if request.endpoint == 'customer.profile' else customer_public_assets() if eligible else None
     return {'customer_ui_assets': assets}
 
 @customer_bp.route('/')
 def index():
-    return render_template('customer/index.html')
+    return render_template('customer/index.html', spa_locations=public_locations())
 
 
 @customer_bp.route('/google0835245852bdc722.html')
@@ -59,27 +60,26 @@ def service_detail_page(service_id):
         db.session.rollback()
     return render_template('customer/service_detail.html', public_service=service)
 
+def _auth_return_path():
+    target = request.args.get('redirect', '')
+    if target.startswith('/') and not target.startswith(('//', '/auth/')) and '\\' not in target and all(ord(c) >= 32 for c in target):
+        return target
+    return None
+
+
 @customer_bp.route('/auth/login')
 def login_page():
-    if session.get('user_id') and session.get('user_type') == 'customer':
-        target = request.args.get('redirect', '/')
-        if not target.startswith('/') or target.startswith('//') or '\\' in target or any(ord(c)<32 for c in target):
-            target = '/'
-        return redirect(target)
-    
-    return render_template('customer/login.html')
+    target = _auth_return_path()
+    return render_template('customer/login.html', auth_return=target)
 
 @customer_bp.route('/auth/register')
 def register_page():
-    if session.get('user_id') and session.get('user_type') == 'customer':
-        return redirect(url_for('customer.index'))
-    
-    return render_template('customer/register.html')
+    return render_template('customer/register.html', auth_return=_auth_return_path())
 
 @customer_bp.route('/auth/verify-otp')
 def verify_otp_page():
     email = session.get('registration_email')  # None: JS lấy từ sessionStorage (otp_email)
-    return render_template('customer/verify_otp.html', email=email)
+    return render_template('customer/verify_otp.html', email=email, auth_return=_auth_return_path())
 
 @customer_bp.route('/auth/forgot-password')
 def forgot_password_page():

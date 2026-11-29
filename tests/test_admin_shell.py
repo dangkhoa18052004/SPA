@@ -107,8 +107,8 @@ def test_staff_list_and_personal_schedule_expose_ids(app, client, admin_auth_hea
 ADMIN_PATHS = ['/admin/login', '/admin/dashboard', '/admin/profile', '/admin/appointments',
     '/admin/customers', '/admin/invoices', '/admin/package-sales', '/admin/services', '/admin/packages',
     '/admin/packages/new', '/admin/packages/3', '/admin/packages/3/edit', '/admin/staff', '/admin/roles',
-    '/admin/shifts', '/admin/approve-shifts', '/admin/my-schedule', '/admin/register-shift', '/admin/salary',
-    '/admin/loyalty', '/admin/reviews', '/admin/chat', '/admin/skin-service-map']
+    '/admin/shifts', '/admin/approve-shifts', '/admin/my-schedule', '/admin/register-shift',
+    '/admin/loyalty', '/admin/reviews', '/admin/chat']
 
 
 @pytest.mark.parametrize('path', ADMIN_PATHS)
@@ -127,6 +127,12 @@ def test_admin_renderer_is_stable_without_retired_flags(app, client, tmp_path, m
     assert client.get(path + '?ui=legacy').status_code == 503
 
 
+def test_retired_skin_service_map_uses_not_found_page(app, client, tmp_path, monkeypatch):
+    monkeypatch.setattr(app, 'static_folder', str(tmp_path))
+    _build(tmp_path)
+    assert client.get('/admin/skin-service-map?ui=legacy').status_code == 404
+
+
 def test_admin_capabilities_are_no_longer_rollout_flags(app, client, staff_auth_headers):
     app.config.update(BUSINESS_PORTAL_ENABLED=False, ADMIN_BOOKING_REACT_ENABLED=False,
         ADMIN_BILLING_REACT_ENABLED=False, ADMIN_CATALOG_REACT_ENABLED=False,
@@ -137,8 +143,14 @@ def test_admin_capabilities_are_no_longer_rollout_flags(app, client, staff_auth_
     assert body['user']['role'] == 'staff'
 
 
-def test_salary_calculation_remains_available_when_gps_payroll_is_off(app, client):
-    app.config['PAYROLL_V2_ENABLED'] = False
-    page = client.get('/admin/salary')
-    assert page.status_code == 200 and b'js/admin/salaries.js' in page.data
-    assert b'openCalculateSalaryModal()' in page.data
+@pytest.mark.parametrize('payroll', [True, False])
+@pytest.mark.parametrize('old, new', [
+    ('/admin/salary', '/admin/operations/payroll'),
+    ('/admin/my-salary', '/employee/income'),
+])
+def test_old_salary_links_only_open_current_portal(app, client, payroll, old, new):
+    app.config.update(EMPLOYEE_PORTAL_ENABLED=True, PAYROLL_V2_ENABLED=payroll)
+    response = client.get(old + '?ui=legacy')
+    assert response.status_code == 302 and response.location == new
+    app.config['EMPLOYEE_PORTAL_ENABLED'] = False
+    assert client.get(old).status_code == 404

@@ -93,7 +93,7 @@ def serialize_review(review, public=False):
         reply=dict(id=reply.id, content=reply.content, created_at=vn_iso(reply.created_at),
             updated_at=vn_iso(reply.updated_at) if reply.updated_at else None) if reply else None)
     if not public:
-        result.update(malh=review.malh, manv=review.manv,
+        result.update(malh=review.malh, manv=review.manv, hidden=review.hidden,
             staff_name=review.nhanvien.hoten if review.nhanvien else 'N/A',
             nhanvien=review.nhanvien.hoten if review.nhanvien else 'N/A',
             appointment_date=vn_iso(review.lichhen.ngaygio) if review.lichhen else None)
@@ -185,7 +185,7 @@ def get_my_reviews(customer_id):
 def rating_summary(manv_ids=None):
     """{manv: {"average": float, "count": int}} cho các nhân viên có đánh giá (chỉ số tổng hợp, không lộ nội dung)."""
     query = db.session.query(DanhGia.manv, func.avg(DanhGia.rating), func.count(DanhGia.madg)).filter(
-        DanhGia.manv.isnot(None))
+        DanhGia.manv.isnot(None), DanhGia.hidden.is_(False))
     if manv_ids is not None:
         query = query.filter(DanhGia.manv.in_(list(manv_ids)))
     return {manv: {"average": round(float(avg), 1), "count": int(count)}
@@ -199,7 +199,7 @@ def get_staff_reviews(manv):
         raise ReviewNotFoundError("Không tìm thấy nhân viên.")
 
     reviews = (
-        DanhGia.query.filter_by(manv=manv)
+        DanhGia.query.filter_by(manv=manv, hidden=False)
         .order_by(DanhGia.created_at.desc())
         .all()
     )
@@ -350,12 +350,21 @@ def manage_reviews(staff, filters):
         query = query.filter(DanhGia.reply.has() if filters['replied'] == 'yes' else ~DanhGia.reply.has())
     if filters.get('search'):
         query = query.filter(KhachHang.hoten.ilike('%' + filters['search'].strip() + '%'))
+    if filters.get('visibility') in ('visible', 'hidden'):
+        query = query.filter(DanhGia.hidden.is_(filters['visibility'] == 'hidden'))
     page = max(1, int(filters.get('page', 1)))
     total = query.count()
-    rows = query.order_by(DanhGia.created_at.desc(), DanhGia.madg.desc()).offset((page-1)*20).limit(20).all()
+    from ..models import ReviewReply
+    rows = query.options(
+        joinedload(DanhGia.khachhang).load_only(KhachHang.makh, KhachHang.hoten),
+        joinedload(DanhGia.nhanvien).load_only(NhanVien.manv, NhanVien.hoten),
+        joinedload(DanhGia.reply).joinedload(ReviewReply.staff).load_only(NhanVien.manv, NhanVien.hoten),
+        selectinload(DanhGia.service_links).joinedload(DanhGiaDichVu.service).load_only(DichVu.madv, DichVu.tendv),
+        joinedload(DanhGia.lichhen).selectinload(LichHen.chitiet)
+    ).order_by(DanhGia.created_at.desc(), DanhGia.madg.desc()).offset((page-1)*20).limit(20).all()
     return dict(success=True, reviews=[serialize_review(r) for r in rows], page=page, total=total, per_page=20,
-        services=[dict(madv=s.madv, tendv=s.tendv) for s in DichVu.query.order_by(DichVu.tendv).all()],
-        staff=[dict(manv=s.manv, hoten=s.hoten) for s in NhanVien.query.filter_by(trangthai=True).all()] if staff.role != 'staff' else [])
+        services=[dict(madv=s.madv, tendv=s.tendv) for s in db.session.query(DichVu.madv, DichVu.tendv).order_by(DichVu.tendv).all()],
+        staff=[dict(manv=s.manv, hoten=s.hoten) for s in db.session.query(NhanVien.manv, NhanVien.hoten).filter_by(trangthai=True).all()] if staff.role != 'staff' else [])
 
 
 def public_service_reviews(service_id, page=1, per_page=10):
@@ -363,7 +372,7 @@ def public_service_reviews(service_id, page=1, per_page=10):
         raise ReviewNotFoundError('Không tìm thấy dịch vụ.')
     query = DanhGia.query.join(LichHen, DanhGia.malh == LichHen.malh).join(DanhGiaDichVu).join(
         ChiTietLichHen, and_(ChiTietLichHen.malh == DanhGia.malh, ChiTietLichHen.madv == DanhGiaDichVu.madv)).filter(
-        DanhGiaDichVu.madv == service_id, LichHen.trangthai == 'completed', LichHen.makh == DanhGia.makh)
+        DanhGiaDichVu.madv == service_id, DanhGia.hidden.is_(False), LichHen.trangthai == 'completed', LichHen.makh == DanhGia.makh)
     total = query.count()
     ratings = query.with_entities(DanhGia.rating, func.count(DanhGia.madg)).group_by(DanhGia.rating).all()
     distribution = {str(n): 0 for n in range(1, 6)}

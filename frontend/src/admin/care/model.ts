@@ -7,7 +7,7 @@ export type Redemption = { id: number; code: string; reward: Reward; status: str
   issuance_source?: string;
   expires_at: string | null; fulfilled_at: string | null; used_at: string | null; fulfilled_by_name: string | null;
   customer: { makh: number; hoten: string; sdt: string; email: string } };
-export type Conversation = { maht: number; customer_name: string; customer_avatar?: string; last_message: string;
+export type Conversation = { maht: number; makh?: number | null; customer_name: string; customer_avatar?: string; last_message: string;
   last_message_time: string | null; unread_count: number; assigned_staff_id?: number | null; assigned_staff_name?: string | null };
 export type ChatMessage = { matn: number; noidung: string; thoigian: string; is_from_staff: boolean; sender_staff_id?: number | null };
 export const rewardKinds = { voucher_amount: 'Voucher giảm tiền', voucher_percent: 'Voucher giảm %', physical_gift: 'Quà tại cửa hàng' };
@@ -32,6 +32,7 @@ export function rewardPayload(values: Record<string, unknown>) {
 export function safeImage(value: string) {
   if (value.length <= 4000000 && /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value)) return value;
   if (value.startsWith('/static/') || value.startsWith('/api/profile/avatar/')) return value;
+  if (/^\/api\/services\/[1-9]\d*\/image$/.test(value)) return value;
   try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password ? u.href : ''; } catch { return ''; }
 }
 export function richMessage(text: string) {

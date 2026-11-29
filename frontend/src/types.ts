@@ -23,9 +23,7 @@ export type Period = { id: number; branch_id: number; from_date: string; to_date
 export type IncomeSummary = { from_date: string; to_date: string; worked_minutes: number; pending_minutes: number;
   approved_minutes: number; approved_overtime_minutes: number; pending_sessions: number; open_sessions: number;
   pending_estimate: string; approved_earnings: string };
-export type LegacySalary = { maluong: number; thang: number; nam: number; luongcoban: string; hoahong: string;
-  thuong: string; khautru: string; tongluong: string };
-export type PayrollLine = { id: number; period_id: number; staff_id: number; staff_name: string;
+export type PayrollLine = { id: number; period_id: number; staff_id: number; staff_name: string; adjusting?: boolean;
   from_date: string; to_date: string; status: string; paid_minutes: number;
   base: string; overtime: string; commission: string; allowance: string; deduction: string; net: string;
   source_snapshot: { staff_name: string; attendance: Session[]; commissions: Commission[]; commission_deltas: { commission_id: number; amount: string }[] } };

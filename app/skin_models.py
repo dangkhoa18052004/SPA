@@ -4,6 +4,21 @@ from datetime import datetime
 from .extensions import db
 
 
+class SkinServiceMap(db.Model):
+    """Archived mapping retained to match published migration 20261024_0026."""
+    __tablename__ = 'skin_service_map'
+    id = db.Column(db.Integer, primary_key=True)
+    type_code = db.Column(db.String(30), nullable=False)
+    madv = db.Column(db.Integer, db.ForeignKey('dichvu.madv', ondelete='CASCADE'), nullable=False)
+    approved_by = db.Column(db.Integer, db.ForeignKey('nhanvien.manv', ondelete='SET NULL'))
+    approved_at = db.Column(db.DateTime, nullable=False)
+    __table_args__ = (
+        db.CheckConstraint("type_code IN ('closed_comedo','open_comedo','papule','pustule','nodule')", name='ck_skin_service_map_type'),
+        db.UniqueConstraint('type_code', 'madv', name='uq_skin_service_map_type_service'),
+        db.Index('ix_skin_service_map_madv', 'madv'),
+    )
+
+
 class SkinAnalysis(db.Model):
     __tablename__ = 'skin_analysis'
     id = db.Column(db.Integer, primary_key=True)

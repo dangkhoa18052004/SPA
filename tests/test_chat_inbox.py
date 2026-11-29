@@ -15,8 +15,10 @@ def test_newest_null_tiebreak_and_list_never_marks_read(app,client,admin_auth_he
     result=client.get('/api/chat/conversations',headers=admin_auth_headers).json['conversations']
     assert [r['maht'] for r in result]==[ids[1],ids[0],ids[3],ids[2]]
     assert sum(r['unread_count'] for r in result)==4
+    assert all(r['makh'] == app.config['TEST_CUSTOMER_ID'] for r in result)
     visible=client.get('/api/chat/conversations',headers=staff_auth_headers).json['conversations']
     assert {r['maht'] for r in visible}==set(ids[:3])
+    assert all(r['makh'] == app.config['TEST_CUSTOMER_ID'] for r in visible)
     assert sum(r['unread_count'] for r in visible)==3
     assert client.get(f'/api/chat/conversations/{ids[3]}/messages',headers=staff_auth_headers).status_code==403
     assert client.get(f'/api/chat/conversations/{ids[1]}/messages',headers=admin_auth_headers).status_code==200

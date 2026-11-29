@@ -27,7 +27,7 @@ from app.extensions import db
 from app.models import ChucVu, NhanVien, CaLam, KhachHang, DichVu, LichHen, ChiTietLichHen
 from app.operations_models import (Branch, BranchMembership, BranchGeoPolicy, AttendanceSession,
     AttendanceEvent, AttendancePeriod, PayrollPeriod)
-from app.services import attendance_service as att, payroll_service as pay
+from app.services import attendance_service as att
 
 
 artifacts = ROOT / '.test-tmp' / ('operations-browser-' + uuid4().hex[:8])
@@ -77,7 +77,7 @@ with app.app_context():
     db.session.add(LichHen(makh=foreign_customer.makh, manv=staff_ids['manager'],
         ngaygio=(local + timedelta(minutes=45)).replace(tzinfo=None), trangthai='confirmed'))
     db.session.commit()
-    app.config['PAYROLL_V2_CUTOVER_DATE'] = work_date.isoformat()
+    app.config['PAYROLL_V2_CUTOVER_DATE'] = work_date.replace(day=1).isoformat()
 
 app.config['BROWSER_ROLE'] = 'staff'
 
@@ -248,18 +248,14 @@ try:
         for screen in ['dashboard', 'attendance', 'adjustments', 'payroll', 'branches', 'audit']:
             browser.navigate('/admin/operations/' + screen); browser.screenshot(f'manager-{screen}-{width}')
     browser.viewport(390); browser.navigate('/admin/operations/payroll')
-    browser.click('.section-toolbar button')
-    browser.js("window.__createModal=()=>[...document.querySelectorAll('.ant-modal-wrap')].find(e=>e.getBoundingClientRect().width>0&&e.querySelector('.ant-modal-title')?.textContent==='Tạo kỳ công')")
-    browser.wait("window.__createModal()")
-    browser.screenshot('manager-create-period-empty-390')
-    for field in ['from_date', 'to_date']:
-        browser.js("(()=>{const input=window.__createModal().querySelector('input[id=" + field + "]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input," + json.dumps(work_date.isoformat()) + ");input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));})()")
-        browser.wait("window.__createModal().querySelector('input[id=" + field + "]').value === " + json.dumps(work_date.isoformat()))
-    browser.screenshot('manager-create-period-390')
-    browser.js("window.__createModal().setAttribute('data-test-create','1')")
-    browser.click('[data-test-create="1"] button[type=submit]')
-    browser.wait("!window.__createModal() && document.body.textContent.includes('Chờ duyệt:')")
-    browser.screenshot('manager-period-readiness-390')
+    browser.wait("document.querySelector('input[type=month]') && document.querySelector('.section-title .ant-btn-primary:not([disabled])')")
+    assert browser.js("document.querySelector('input[type=month]').value") == work_date.strftime('%Y-%m')
+    browser.click('.section-title .ant-btn-primary')
+    browser.wait("document.querySelector('.ant-drawer-content .ant-table') && document.body.textContent.includes('Bản nháp')")
+    with app.app_context():
+        draft = PayrollPeriod.query.one()
+        assert draft.from_date == work_date.replace(day=1) and draft.status == 'DRAFT'
+    browser.screenshot('manager-monthly-draft-390')
     browser.navigate('/admin/operations/attendance')
     browser.wait("document.querySelector('.mobile-review-button')")
     browser.click('.mobile-review-button')
@@ -269,7 +265,7 @@ try:
     browser.click('.ant-drawer-content button[type=submit]')
     browser.wait("!document.querySelector('.ant-drawer-open') && document.body.textContent.includes('Đã duyệt')")
     original_now = att.now_utc
-    att.now_utc = lambda: original_now() + timedelta(days=2)
+    att.now_utc = lambda: original_now() + timedelta(days=35)
     with app.app_context():
         admin = db.session.get(NhanVien, staff_ids['admin'])
         manager = db.session.get(NhanVien, staff_ids['manager'])
@@ -277,14 +273,20 @@ try:
             att.approve_session(manager, submitted, dict(version=submitted.version,
                 paid_minutes=120, overtime_minutes=0, reason='Đối chiếu phiên chấm công bổ sung trong kiểm thử'))
         db.session.commit()
-        period = pay.create_attendance_period(admin, dict(branch_id=branch_id, from_date=work_date.isoformat(), to_date=work_date.isoformat()))
-        pay.lock_attendance_period(admin, period, 'Đã đối chiếu kỳ công trong kiểm thử')
-        payroll = pay.build_payroll(admin, period)
-        db.session.commit()
-        pay.transition(manager, payroll, dict(version=payroll.version, reason='Kiểm tra bảng lương bởi người khác'), 'approve')
-        db.session.commit()
-        pay.transition(admin, payroll, dict(version=payroll.version, reason='Chốt phiếu lương kiểm thử'), 'lock')
-        db.session.commit()
+    browser.navigate('/admin/operations/payroll')
+    browser.wait("document.querySelector('.section-title .ant-btn-primary:not([disabled])')")
+    browser.click('.section-title .ant-btn-primary')
+    browser.wait("document.querySelector('.ant-drawer-content .ant-table')")
+    browser.screenshot('manager-monthly-reviewed-390')
+    browser.click('.ant-drawer-close')
+    browser.wait("!document.querySelector('.ant-drawer-open')")
+    browser.js("[...document.querySelectorAll('button')].find(b=>b.textContent==='Chốt bảng lương').click()")
+    browser.wait("document.querySelector('.ant-modal textarea')")
+    browser.fill('.ant-modal textarea', 'Đã đối chiếu công và bảng lương tháng trong kiểm thử')
+    browser.click('.ant-modal button[type=submit]')
+    browser.wait("!document.querySelector('.ant-modal-wrap:not([style*=\"display: none\"])') && document.body.textContent.includes('Đã chốt')")
+    with app.app_context():
+        assert PayrollPeriod.query.one().status == 'LOCKED'
     app.config['BROWSER_ROLE'] = 'staff'
     browser.navigate('/employee/income')
     browser.wait("document.body.textContent.includes('Xem phiếu lương')")

@@ -147,8 +147,15 @@ def test_reserve_release_consume_and_invoice_revenue(app,client,customer_auth_he
     response=book(client,customer_auth_headers,package_data,record_id)
     assert response.status_code==201,response.json
     appointment_id=response.json['appointment']['malh']
+    with app.app_context():
+        apt = db.session.get(LichHen, appointment_id)
+        apt.manv = app.config['TEST_STAFF_ID']
+        expected_technician = db.session.get(NhanVien, apt.manv).hoten
+        db.session.commit()
     details=client.get(f'/api/packages/my-treatments/{record_id}',headers=customer_auth_headers).json['treatment']
     assert details['items'][0]['reserved']==1 and details['items'][0]['available_sessions']==4
+    assert details['history'][0]['technician_name'] == expected_technician
+    assert details['history'][0]['appointment_at'].startswith(package_data['slot'].strftime('%Y-%m-%dT%H:%M'))
     endpoint=f'/api/admin/appointments/{appointment_id}/{action}'
     first=client.post(endpoint,headers=admin_auth_headers,json={})
     assert first.status_code==200,first.json

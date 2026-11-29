@@ -18,8 +18,9 @@ from . import skin_analysis_service as skin
 from .recommendation_service import serialize_service
 
 CONSENT_VERSION = '2026-11-18'
-PROMPT_VERSION = 3
+PROMPT_VERSION = 4
 MAX_RESULTS = 3
+MAX_CANDIDATES = 9
 CACHE_SECONDS = 30 * 60
 CACHE_MAX = 500
 CALLS_PER_WINDOW, WINDOW_SECONDS = 15, 10 * 60
@@ -28,23 +29,31 @@ UNSAFE = re.compile(r'chữa khỏi|khỏi hẳn|khỏi hoàn toàn|dứt điể
                     r'|https?://|www\.|[<>{}]', re.I)
 
 MESSAGES = {
-    'insufficient': 'Chưa đủ dữ liệu nốt mụn để gợi ý dịch vụ. Bạn có thể đặt lịch để chuyên viên tư vấn trực tiếp.',
+    'insufficient': 'Chưa đủ dữ liệu phân loại để gợi ý dịch vụ. Bạn có thể đặt lịch để chuyên viên tư vấn trực tiếp.',
     'no_match': 'Hiện chưa tìm thấy dịch vụ phù hợp trong danh mục. Bạn có thể đặt lịch để được chuyên viên tư vấn.',
 }
 
 PROMPT = (
     'Bạn là chuyên gia tư vấn chăm sóc da và thẩm mỹ tại Bin Spa.\n'
     'Dựa trên tình trạng da của khách hàng (kết quả soi da AI) và danh mục dịch vụ thực tế của Spa bên dưới, '
-    'hãy chọn tối đa 3 dịch vụ phù hợp nhất để hỗ trợ cải thiện tình trạng da cho khách hàng.\n\n'
+    'hãy đề xuất tối đa 9 ứng viên phù hợp để hệ thống chọn tối đa 3 dịch vụ theo mức độ ưu tiên.\n\n'
     'Quy tắc chọn dịch vụ:\n'
     '1. Chỉ chọn từ danh sách "services" được cung cấp, sử dụng đúng service_id.\n'
-    '2. Ưu tiên dịch vụ giải quyết đúng tình trạng chính của khách: '
+    '2. condition_counts và priority_groups là số vùng đã phân loại và thứ tự ưu tiên do hệ thống tính. '
+    'Nhóm có nhiều vùng hơn phải được ưu tiên, không mặc định mụn là tình trạng chính. '
+    'Nếu sẹo chiếm ưu thế, tìm nhiều ứng viên chăm sóc sẹo phù hợp hơn ứng viên chăm sóc mụn khi danh mục có đủ. '
+    'Giữ đúng phân loại: sẹo lõm và sẹo lồi là hai loại riêng; không dùng dịch vụ dành riêng cho sẹo lõm để gợi ý cho sẹo lồi và ngược lại. '
+    'Không suy ra loại da, mức độ bệnh hoặc độ nặng chỉ từ số vùng nhận diện. '
+    'Chỉ đối chiếu loại có trong type_counts với tên, mô tả và danh mục thực tế của dịch vụ. '
     'mụn viêm/sưng đỏ cần liệu trình làm dịu/kháng viêm; bít tắc/mụn ẩn/đầu đen cần liệu trình làm sạch sâu/lấy nhân mụn; '
-    'thâm nám/sẹo cần liệu trình phục hồi/peel/laser tái tạo.\n'
+    'nám và từng loại sẹo phải được đối chiếu riêng với phạm vi dịch vụ. '
+    'Không chọn dịch vụ không có căn cứ phù hợp; không chọn đủ số lượng bằng mọi giá.\n'
     '3. reason: 1-2 câu tiếng Việt ngắn gọn, giọng tư vấn chuyên nghiệp, ân cần. Nêu rõ dịch vụ này giúp ích gì cho tình trạng da '
     '(ví dụ: "Giúp giải phóng bít tắc lỗ chân lông vùng chữ T và làm sạch nhân mụn nhẹ nhàng"). Tuyệt đối không hứa hẹn chữa khỏi 100%, không nhắc đến thuốc kê đơn.\n'
-    '4. summary: 1 câu đúc kết tổng quan về hướng chăm sóc da cho khách.\n'
-    '5. Trả về đúng JSON theo schema.\n\n'
+    '4. matched_type_codes: các mã loại thực tế dịch vụ này phù hợp, chỉ lấy từ type_counts. '
+    'Mỗi dịch vụ phải có ít nhất một mã; không gán mã sẹo cho dịch vụ chỉ chăm sóc mụn để tăng ưu tiên.\n'
+    '5. summary: 1 câu đúc kết hướng chăm sóc, nhắc nhóm đứng đầu priority_groups trước; không mặc định làm sạch mụn.\n'
+    '6. Trả về đúng JSON theo schema.\n\n'
     'DỮ LIỆU ĐẦU VÀO:\n'
 )
 
@@ -55,13 +64,14 @@ SCHEMA = {
         'recommendations': {'type': 'ARRAY', 'items': {'type': 'OBJECT', 'properties': {
             'service_id': {'type': 'INTEGER'},
             'reason': {'type': 'STRING'},
-        }, 'required': ['service_id', 'reason']}},
+            'matched_type_codes': {'type': 'ARRAY', 'items': {'type': 'STRING', 'enum': list(skin.TYPE_LABELS)}},
+        }, 'required': ['service_id', 'reason', 'matched_type_codes']}},
     },
     'required': ['summary', 'recommendations'],
 }
 
 _lock = threading.Lock()
-_cache = {}      # (makh, analysis_id, catalog_version) -> (expires_at, data)
+_cache = {}      # (makh, analysis_id, catalog_version, prompt_version) -> (expires_at, data)
 _running = set()  # (makh, analysis_id)
 _calls = {}      # makh -> [call timestamps]
 
@@ -113,38 +123,56 @@ def _clean_text(text, limit):
 
 
 def summarize_skin_condition(result):
-    """Summarize customer's skin condition into structured findings for Gemini."""
+    """Count classified evidence without treating unknown or tentative points as acne."""
     lesions = result.get('lesions') or []
-    total = len(lesions)
-    
-    inflammatory_count = 0
-    non_inflammatory_count = 0
-    pigmentation_count = 0
-    scar_count = 0
-    
-    # Analyze by condition group
-    for l in lesions:
-        t = (l.get('type') or l.get('group') or l.get('guess_type') or '').lower()
-        if t in ('papule', 'pustule', 'nodule', 'inflammatory'):
-            inflammatory_count += 1
-        elif t in ('closed_comedo', 'open_comedo', 'non_inflammatory'):
-            non_inflammatory_count += 1
-        elif 'melasma' in t or 'pigment' in t or 'freckle' in t:
-            pigmentation_count += 1
-        elif 'scar' in t:
-            scar_count += 1
-        else:
-            non_inflammatory_count += 1
+    demo = result.get('status') == 'demo'
+    type_counts = {}
+    for lesion in lesions:
+        code = lesion.get('type')
+        if code in skin.TYPE_LABELS and (lesion.get('reliable') is True or demo):
+            type_counts[code] = type_counts.get(code, 0) + 1
+    counts = {'acne': 0, 'pigmentation': 0, 'scar': 0}
+    for code, count in type_counts.items():
+        counts[_condition_group(code)] += count
+    labels = {'acne': 'Mụn', 'pigmentation': 'Nám / tăng sắc tố', 'scar': 'Sẹo'}
+    priority = sorted((dict(group=group, label=labels[group], count=count) for group, count in counts.items() if count),
+                      key=lambda item: -item['count'])
+    leading = [item['label'] for item in priority if item['count'] == priority[0]['count']] if priority else []
+    return dict(total_focus_points=len(lesions), classified_points=sum(type_counts.values()),
+                unclassified_points=len(lesions) - sum(type_counts.values()), type_counts=type_counts,
+                inflammatory_points=sum(type_counts.get(code, 0) for code in ('papule', 'pustule', 'nodule')),
+                clogged_pores_and_comedones=sum(type_counts.get(code, 0) for code in ('closed_comedo', 'open_comedo')),
+                pigmentation_points=counts['pigmentation'], scar_points=counts['scar'],
+                condition_counts=counts, priority_groups=priority, primary_concern=', '.join(leading) or None)
 
-    findings = {
-        'total_focus_points': total,
-        'inflammatory_points': inflammatory_count,
-        'clogged_pores_and_comedones': non_inflammatory_count,
-        'pigmentation_points': pigmentation_count,
-        'scar_points': scar_count,
-        'primary_concern': 'Mụn viêm, sưng đỏ' if inflammatory_count >= non_inflammatory_count and inflammatory_count > 0 else 'Bít tắc bã nhờn, mụn cám, mụn ẩn',
-    }
-    return findings
+
+def _condition_group(code):
+    group = skin.TYPE_GROUPS[code]
+    return 'acne' if group in ('inflammatory', 'non_inflammatory') else group
+
+
+def _prioritize_recommendations(candidates, findings):
+    """Allocate limited slots by observed counts, keeping a dominant concern ahead of secondary ones."""
+    counts = findings['condition_counts']
+    priority = findings['priority_groups']
+    pools = {item['group']: [] for item in priority}
+    for candidate in candidates:
+        group = max((_condition_group(code) for code in candidate['matched_type_codes']), key=lambda group: counts[group])
+        pools[group].append(candidate)
+    for pool in pools.values():
+        pool.sort(key=lambda candidate: -sum(findings['type_counts'][code] for code in candidate['matched_type_codes']))
+    primary = priority[0]['group']
+    dominant = len(priority) == 1 or priority[0]['count'] > priority[1]['count']
+    selected, used = [], dict.fromkeys(pools, 0)
+    while len(selected) < MAX_RESULTS:
+        available = [group for group, pool in pools.items() if pool and
+                     (not dominant or group == primary or len(selected) - used[primary] < used[primary])]
+        if not available:
+            break
+        group = max(available, key=lambda group: (counts[group] / (used[group] + 1), -used[group]))
+        selected.append(pools[group].pop(0))
+        used[group] += 1
+    return selected
 
 
 def _ask_gemini(findings, catalog, demo=False):
@@ -158,7 +186,7 @@ def _ask_gemini(findings, catalog, demo=False):
         'contents': [{'role': 'user', 'parts': [{'text': PROMPT + json.dumps(facts, ensure_ascii=False)}]}],
         'generationConfig': {
             'temperature': 0.2,
-            'maxOutputTokens': 1024,
+            'maxOutputTokens': 2048,
             'responseMimeType': 'application/json',
             'responseSchema': SCHEMA,
         },
@@ -216,10 +244,10 @@ def recommend(makh, analysis_id, consent=None):
         return dict(base, status='no_matching_services', message=MESSAGES['no_match'])
         
     findings = summarize_skin_condition(result)
-    if result.get('status') == 'location_only' or findings['total_focus_points'] == 0:
+    if result.get('status') == 'location_only' or findings['classified_points'] == 0:
         return dict(base, status='insufficient_evidence', message=MESSAGES['insufficient'])
 
-    cache_key = (makh, row.id, catalog_version)
+    cache_key = (makh, row.id, catalog_version, PROMPT_VERSION)
     with _lock:
         hit = _cache.get(cache_key)
     if hit and hit[0] > time.monotonic():
@@ -237,7 +265,9 @@ def recommend(makh, analysis_id, consent=None):
             if not isinstance(item, dict):
                 continue
             madv = _service_id(item.get('service_id'))
-            if madv and madv in by_id and madv not in seen:
+            matched = item.get('matched_type_codes')
+            valid_match = isinstance(matched, list) and matched and all(isinstance(code, str) and code in findings['type_counts'] for code in matched)
+            if madv and madv in by_id and madv not in seen and valid_match:
                 seen.add(madv)
                 svc = by_id[madv]
                 reason = _clean_text(item.get('reason'), MAX_REASON)
@@ -251,14 +281,16 @@ def recommend(makh, analysis_id, consent=None):
                     'thoiluong': s_dict['thoiluong'],
                     'category_name': s_dict['category_name'],
                     'reason': reason,
+                    'matched_type_codes': list(dict.fromkeys(matched)),
                     'detail_url': f'/services/{s_dict["madv"]}',
                     'booking_url': f'/appointments/create?service={s_dict["madv"]}',
                 })
-                if len(picks) >= MAX_RESULTS:
+                if len(picks) >= MAX_CANDIDATES:
                     break
 
         if raw_recs and not picks:
             raise ai_service.AIUpstreamError('No valid matching services from Gemini recommendations')
+        picks = _prioritize_recommendations(picks, findings)
     except ai_service.AINotConfigured:
         raise skin.SkinAnalysisError('Hệ thống gợi ý dịch vụ tạm chưa sẵn sàng. Kết quả soi da vẫn được bảo lưu.', 503)
     except ai_service.AIError as error:

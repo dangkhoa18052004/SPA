@@ -79,7 +79,10 @@ def get_conversation_messages(maht):
     user, user_type = get_current_user_from_jwt()
     
     try:
-        messages, _ = chat_service.get_messages_for_conversation(maht, user, user_type)
+        raw = request.args.get('after_id')
+        if raw is not None and (len(raw) > 10 or not raw.isdigit() or not 0 <= int(raw) <= 2147483647):
+            return jsonify(success=False, message='Mốc tin nhắn không hợp lệ'), 400
+        messages, _ = chat_service.get_messages_for_conversation(maht, user, user_type, int(raw) if raw is not None else None)
         return jsonify({"success": True, "messages": messages}), 200
     except PermissionError as e:
         return jsonify({"success": False, "message": str(e)}), 403
@@ -105,7 +108,7 @@ def send_message(maht):
     
     try:
         # Kiểm tra quyền và lấy hội thoại
-        _, conversation = chat_service.get_messages_for_conversation(maht, user, user_type)
+        conversation = chat_service.authorized_conversation(maht, user, user_type)
         
         # Gửi tin nhắn và cập nhật hội thoại
         new_message = chat_service.send_message_as_user(conversation, noidung, user, user_type)

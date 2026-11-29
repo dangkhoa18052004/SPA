@@ -3,6 +3,10 @@
 .care-toolbar .ant-input-search { max-width:340px; }
 .care-toolbar .ant-select { min-width:180px; }
 .care-section { margin-top:20px; }
+.review-footer{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-top:20px}
+.review-statuses{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:none}
+.review-statuses .ant-tag{margin:0;white-space:normal}
+.review-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .skin-map-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:16px; align-items:start; }
 .skin-map-cards > .ant-card { min-width:0; }
 .skin-map-cards h2 { margin:0; font-size:18px; }
@@ -28,6 +32,7 @@
 .care-message.sent { align-self:flex-end; background:#e4f1eb; }
 .care-message img { max-width:100%; max-height:220px; object-fit:contain; }
 .care-message small { display:block; margin-top:6px; color:#52645d; }
+.care-message-book { margin-bottom:10px; }
 .care-compose { margin-top:14px; display:grid; gap:10px; }
 .care-chart-row { display:grid; grid-template-columns:minmax(100px,1fr) 2fr 55px; gap:12px; align-items:center; margin:12px 0; }
 .care-chart-row .ant-progress { margin:0; }

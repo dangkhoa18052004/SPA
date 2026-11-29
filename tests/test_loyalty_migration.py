@@ -70,6 +70,9 @@ def test_flask_db_upgrade_from_existing_head(migration_engine, monkeypatch):
             'CREATE TABLE calam (maca INTEGER PRIMARY KEY, ngay DATE, giobatdau TIME, gioketthuc TIME)',
             'CREATE TABLE lichhen (malh INTEGER PRIMARY KEY, manv INTEGER REFERENCES nhanvien(manv), makh INTEGER REFERENCES khachhang(makh), ngaygio TIMESTAMP)',
             'CREATE TABLE dichvu (madv INTEGER PRIMARY KEY)',
+            # Reviews already exist at 0008; later visibility migration adds a flag.
+            'CREATE TABLE danhgia (madg INTEGER PRIMARY KEY, rating INTEGER, comment TEXT)',
+            "INSERT INTO danhgia VALUES (17,5,'preserved review')",
             # These baseline tables also exist at 0008. Later booking-price
             # migrations legitimately add metadata; do not stamp an incomplete fixture.
             'CREATE TABLE chitietlichhen (malh INTEGER, madv INTEGER, PRIMARY KEY (malh,madv))',
@@ -100,5 +103,6 @@ def test_flask_db_upgrade_from_existing_head(migration_engine, monkeypatch):
         assert c.execute(text('SELECT version_num FROM alembic_version')).scalar()==ScriptDirectory.from_config(config).get_current_head()
         assert c.execute(text('SELECT payable_amount FROM hoadon')).scalar()==500000
         assert c.execute(text('SELECT id,source_type,gift_request_key FROM thelieutrinhitem')).one()==(11,'gift',None)
+        assert c.execute(text('SELECT madg,rating,comment,hidden FROM danhgia')).one()==(17,5,'preserved review',False)
     with application.app_context():
         db.session.remove();db.engine.dispose()

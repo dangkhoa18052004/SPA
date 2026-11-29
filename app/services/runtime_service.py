@@ -43,7 +43,7 @@ class RequestMeasurements:
             item['p95_ms'] = round(durations[max(0, math.ceil(len(durations) * .95) - 1)], 1)
         return dict(scope='current_process', window_seconds=1800, sample_limit=self.rows.maxlen,
             requests=len(rows), client_errors=sum(400 <= r[3] < 500 for r in rows), server_errors=sum(r[3] >= 500 for r in rows),
-            routes=sorted(groups.values(), key=lambda r: (-r['server_errors'], -r['requests'], r['route'])))
+            routes=sorted(groups.values(), key=lambda r: (-r['server_errors'], -r['client_errors'], -r['p95_ms'], r['route'])))
 
 
 LIMITS = {

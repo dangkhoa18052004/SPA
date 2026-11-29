@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
-import { customerTreatments, pendingPurchases, treatmentCard, treatmentHistory, type Treatment, type TreatmentItem } from './treatments';
+import { customerTreatments, pendingPurchases, treatmentCard, treatmentDetail, treatmentHistory, type Treatment, type TreatmentItem } from './treatments';
 
 const item: TreatmentItem = { id: 8, madv: 12, tendv: 'Chăm sóc da', source_type: 'package', total_sessions: 5, consumed: 2, reserved: 1, available_sessions: 2, usable: true, effective_expires_at: '2027-01-20T00:00:00' };
 const treatment: Treatment = { mathe: 4, tengoi: 'Gói chăm sóc', status: 'active', purchased_at: '2026-10-01', activated_at: '2026-10-01', expires_at: '2027-01-20', items: [item] };
 
 it('preserves all three booking identifiers and distinguishes reserved from consumed sessions', () => {
-  const html = treatmentCard(treatment);
+  const html = treatmentDetail(treatment);
   expect(html).toContain('/appointments/create?treatment=4&service=12&item=8');
   expect(html).toContain('Còn có thể đặt</dt><dd>2');
   expect(html).toContain('Đang giữ</dt><dd>1');
@@ -13,7 +13,7 @@ it('preserves all three booking identifiers and distinguishes reserved from cons
 });
 
 it('keeps an independently usable gift bookable after the original package expires', () => {
-  const html = treatmentCard({ ...treatment, status: 'expired', items: [
+  const html = treatmentDetail({ ...treatment, status: 'expired', items: [
     { ...item, usable: false },
     { ...item, id: 9, source_type: 'gift', usable: true, effective_expires_at: '2027-03-20', valid_from: '2026-10-01' },
   ] });
@@ -30,9 +30,25 @@ it('does not offer booking for cancelled, unavailable or fully reserved items', 
     { ...treatment, items: [{ ...item, usable: false }] },
     { ...treatment, items: [{ ...item, reserved: 3, available_sessions: 0 }] },
   ]) {
-    expect(treatmentCard(row)).not.toContain('/appointments/create?');
-    expect(treatmentCard(row)).not.toContain('Còn có thể đặt');
+    expect(treatmentDetail(row)).not.toContain('/appointments/create?');
+    expect(treatmentDetail(row)).not.toContain('Còn có thể đặt');
   }
+});
+
+it('keeps the listing compact and provides a detail action', () => {
+  const html = treatmentCard(treatment);
+  expect(html).toContain('data-treatment-detail="4"');
+  expect(html).toContain('Có thể đặt</dt><dd>2');
+  expect(html).not.toContain('customer-treatment-service');
+  expect(html).not.toContain('customer-treatment-history');
+});
+
+it('shows the technician and distinguishes appointment time from reservation time', () => {
+  const html = treatmentHistory([{id:1,malh:2,the_item_id:8,tendv:'Massage',state:'consumed',
+    technician_name:'KTV <An>',appointment_at:'2026-11-20T09:00:00+07:00',reserved_at:'2026-11-10'}]);
+  expect(html).toContain('Kỹ thuật viên thực hiện');
+  expect(html).toContain('KTV &lt;An&gt;');
+  expect(html).toContain('20/11/2026');
 });
 
 it('escapes service, treatment, history and error text received from APIs', () => {

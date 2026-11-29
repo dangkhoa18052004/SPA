@@ -7,7 +7,7 @@ function setup(fetcher){
     const nodes={},calls=[],rendered=[];
     for(const id of ['searchInput','sortSelect','min_price','max_price','min_duration','max_duration','servicesGrid','catalogResultCount','catalogActiveFilters','catalogPagination','noResults'])
         nodes[id]={value:id==='sortSelect'?'default':'',innerHTML:'',textContent:'',setAttribute(){},replaceChildren(){},append(){},focus(){},scrollIntoView(){}};
-    nodes.sortSelect.options=[{value:'default'},{value:'price-desc'}];
+    nodes.sortSelect.options=[{value:'default'},{value:'price-desc'},{value:'discount'}];
     const location={href:'http://localhost/services',search:''};
     const context={console,Map,Number,Intl,URL,URLSearchParams,AbortController,CSS:{escape:v=>v},location,
         history:{pushState(_a,_b,path){location.href='http://localhost'+path;location.search=new URL(location.href).search;}},
@@ -25,6 +25,17 @@ test('category uses exact persisted slug, with no acne/facial alias',async()=>{
     const s=setup();await s.context.filterByCategory('acne');
     assert.equal(new URL(s.calls.at(-1),'http://localhost').searchParams.get('category'),'acne');
     assert.equal(new URL(s.location.href).searchParams.get('category'),'acne');
+});
+
+test('discount filter survives reload, combines with search and resets pagination',async()=>{
+    const s=setup();s.location.search='?sort=discount&page=2&search=spa';s.context.restoreCatalogFilters();await s.context.loadAllServices();
+    assert.equal(s.nodes.sortSelect.value,'discount');
+    let p=new URL(s.calls.at(-1),'http://localhost').searchParams;
+    assert.equal(p.get('sort'),'discount');assert.equal(p.get('page'),'2');assert.equal(p.get('search'),'spa');
+    await s.context.filterByCategory('acne');p=new URL(s.calls.at(-1),'http://localhost').searchParams;
+    assert.equal(p.get('sort'),'discount');assert.equal(p.get('category'),'acne');assert.equal(p.get('page'),'1');
+    assert.match(s.nodes.catalogActiveFilters.textContent,/Dịch vụ đang giảm giá/);
+    await s.context.clearServiceFilters();assert.equal(s.nodes.sortSelect.value,'default');assert.equal(s.location.search,'');
 });
 test('search, ranges and explicit sort are combined by the server before paging',async()=>{
     const s=setup();s.nodes.searchInput.value='Massage %';s.nodes.min_price.value='100000';s.nodes.max_duration.value='60';s.nodes.sortSelect.value='price-desc';

@@ -16,7 +16,12 @@ export async function api<T>(path: string, options: RequestInit = {}, timeoutMs 
       headers: { Accept: 'application/json', ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers }, credentials: 'same-origin' });
     // Error pages from a proxy (413, 502…) may not be JSON; the status still tells the outcome.
-    const result = response.ok ? await response.json() : await response.json().catch(() => ({}));
+    const result = await response.json().catch(() => {
+      if (response.ok) throw new ApiError('Máy chủ trả về dữ liệu không hợp lệ. Vui lòng tải lại trang.', response.status, 'invalid_response');
+      return {};
+    });
+    if (token && token !== localStorage.getItem('admin_token'))
+      throw new ApiError('Phiên đăng nhập đã thay đổi.', 401, 'session_changed');
     if (!response.ok) {
       if (response.status === 401 && !PASSWORD_CHECKS.has(path)) { expireSession(); throw new ApiError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 401, 'session_expired'); }
       throw new ApiError(result.message || result.msg || (response.status === 413 ? 'Tệp quá lớn.' : 'Không thể thực hiện yêu cầu'), response.status, result.code || 'request_failed', result);
@@ -24,6 +29,7 @@ export async function api<T>(path: string, options: RequestInit = {}, timeoutMs 
     return result as T;
   } catch (error) {
     if (error instanceof ApiError) throw error;
+    if (controller.signal.aborted) throw new ApiError('Máy chủ phản hồi quá lâu. Vui lòng thử lại.', 0, 'request_timeout');
     throw new ApiError('Không thể kết nối máy chủ. Vui lòng thử lại.', 0, 'network_error');
   } finally { window.clearTimeout(timeout); }
 }

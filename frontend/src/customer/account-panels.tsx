@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Alert, App, Button, ConfigProvider, Descriptions, Drawer, Empty, Form, Input, Select, Space, Table, Tag } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import { customerApi } from './api';
+import { appointmentStatus, appointmentStatusLabels as appointmentLabels } from '../appointment-status';
 import { customerTheme } from './theme';
 import { price } from './catalog';
 
@@ -83,7 +84,6 @@ function useMobile() {
   useEffect(()=>{const media=matchMedia('(max-width:767px)');const update=()=>setMobile(media.matches);media.addEventListener('change',update);return()=>media.removeEventListener('change',update);},[]);
   return mobile;
 }
-const appointmentLabels: Record<string,string>={pending:'Chờ xác nhận',confirmed:'Đã xác nhận',in_progress:'Đang thực hiện',completed:'Đã hoàn thành',cancelled:'Đã hủy'};
 const date=(value:string)=>new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 function Appointments({rows}:{rows:Appointment[]}) {
   const [filter,setFilter]=useState('all');
@@ -91,8 +91,8 @@ function Appointments({rows}:{rows:Appointment[]}) {
   const [detail,setDetail]=useState<Appointment>();
   const {modal}=App.useApp();
   const mobile=useMobile();
-  const visible=rows.filter(row=>filter==='all'||row.trangthai===filter);
-  const status=(row:Appointment)=><Tag>{row.trangthai_vi||appointmentLabels[row.trangthai]||'Không xác định'}</Tag>;
+  const visible=rows.filter(row=>filter==='all'||appointmentStatus(row.trangthai)===filter);
+  const status=(row:Appointment)=><Tag>{appointmentLabels[appointmentStatus(row.trangthai)]||row.trangthai_vi||'Không xác định'}</Tag>;
   const actions=(row:Appointment)=><Space wrap>
     <Button onClick={()=>setDetail(row)}>Chi tiết</Button>
     {row.can_change_services&&<Button onClick={()=>window.openChangeServices(row.malh)}>Đổi dịch vụ</Button>}

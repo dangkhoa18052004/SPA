@@ -45,11 +45,9 @@ export function adminMenu(me: Me): NavGroup[] {
     { key: 'payroll', label: 'Công và lương', icon: 'C', items: [
       ...(finance && employeePortal ? [{ href: `${OPERATIONS}/dashboard`, label: 'Tổng quan công' },
         { href: `${OPERATIONS}/attendance`, label: 'Bảng công' }, { href: `${OPERATIONS}/adjustments`, label: 'Yêu cầu chấm công' },
-        { href: `${OPERATIONS}/payroll`, label: 'Kỳ công và lương' },
+        { href: `${OPERATIONS}/payroll`, label: 'Bảng lương tháng' },
         { href: `${OPERATIONS}/branches`, label: f.simple_attendance ? 'Địa điểm chấm công' : 'Cơ sở và GPS' }] : []),
-      ...(employeePortal ? [...(f.attendance ? [] : [{ href: '/employee/attendance', label: 'Ca của tôi' }]), { href: '/employee/income', label: 'Thu nhập của tôi' }]
-        : [{ href: '/admin/my-salary', label: 'Lương của tôi' }]),
-      ...(admin ? [{ href: '/admin/salary', label: 'Lịch sử lương cũ' }] : [])] },
+      ...(employeePortal ? [...(f.attendance ? [] : [{ href: '/employee/attendance', label: 'Ca của tôi' }]), { href: '/employee/income', label: 'Thu nhập của tôi' }] : [])] },
     { key: 'catalog', label: 'Danh mục', icon: 'D', items: [
       ...(admin ? [{ href: '/admin/services', label: 'Dịch vụ' }] : []),
       { href: '/admin/packages', label: finance ? 'Gói dịch vụ' : 'Liệu trình khách hàng' }] },
@@ -79,7 +77,7 @@ export function isAppPath(href: string, me: Me) {
     '/admin/invoices': !!f.admin_billing, '/admin/package-sales': !!f.admin_billing,
     '/admin/services': !!f.admin_catalog, '/admin/packages': !!f.admin_catalog,
     '/admin/staff': !!f.admin_people, '/admin/roles': !!f.admin_people, '/admin/shifts': !!f.admin_people, '/admin/approve-shifts': !!f.admin_people,
-    '/admin/my-schedule': !!f.admin_people, '/admin/register-shift': !!f.admin_people, '/admin/salary': !!f.admin_people && !!f.payroll,
+    '/admin/my-schedule': !!f.admin_people, '/admin/register-shift': !!f.admin_people,
     '/admin/crm': !!f.crm, '/admin/reports': !!f.bi,
     '/admin/loyalty': !!f.admin_care, '/admin/reviews': !!f.admin_care, '/admin/chat': !!f.admin_care,
   } as Record<string, boolean>)[path] ?? false;

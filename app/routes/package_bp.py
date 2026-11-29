@@ -303,7 +303,7 @@ def admin_packages():
                   for s in DichVu.query.filter_by(active=True).all()])
 
 
-@package_bp.route('/api/admin/packages/<int:package_id>', methods=['GET', 'PUT'])
+@package_bp.route('/api/admin/packages/<int:package_id>', methods=['GET', 'PUT', 'DELETE'])
 @package_manager_required
 def update_package(package_id):
     query = GoiDichVu.query.filter_by(magoi=package_id)
@@ -312,6 +312,14 @@ def update_package(package_id):
         return jsonify(success=False, message='Không tìm thấy gói'), 404
     if request.method == 'GET':
         return jsonify(success=True, package=service.serialize_package(package))
+    if request.method == 'DELETE':
+        from ..services.catalog_deletion import delete_unused_entry, CatalogEntryInUse
+        try:
+            delete_unused_entry(package, owned_tables=('goidichvuitem',))
+        except CatalogEntryInUse:
+            db.session.rollback()
+            return jsonify(success=False, message='Không thể xóa gói đã có giao dịch mua, liệu trình hoặc dữ liệu liên quan. Bạn có thể sửa và ngừng bán gói.'), 409
+        return jsonify(success=True, message='Đã xóa gói dịch vụ')
     data, image = package_payload()
     updated = service.save_package(data, package)
     if image is not None:

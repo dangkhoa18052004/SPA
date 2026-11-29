@@ -41,7 +41,7 @@ def test_all_history_and_details_are_scoped_to_current_employee(client, staff_au
     assert first['ends_at'] == '2026-10-15T15:00:00+07:00'
     assert first['customer_name'] == 'Khách hàng Test' and first['customer_phone'] is None
     assert first['services'][0]['name'] == 'Massage thử'
-    assert first['status_label'] == 'Chờ xác nhận'
+    assert first['status_label'] == 'Đã xác nhận' and first['status'] == 'confirmed'
     assert 'PRIVATE' not in result.get_data(as_text=True)
     assert 'matkhau' not in result.get_data(as_text=True)
 
@@ -59,8 +59,9 @@ def test_filters_and_pagination_keep_ownership(client, staff_auth_headers, booki
     assert {item['id'] for item in today.json['items']} == set(bookings['ids'][::2][:2])
     for status in ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled']:
         filtered = client.get('/api/me/appointments?status=' + status, headers=staff_auth_headers)
-        assert filtered.status_code == 200 and filtered.json['total'] == 1
-        assert filtered.json['items'][0]['status'] == status
+        expected = 'confirmed' if status == 'pending' else status
+        assert filtered.status_code == 200 and filtered.json['total'] == (2 if expected == 'confirmed' else 1)
+        assert all(row['status'] == expected for row in filtered.json['items'])
     first = client.get('/api/me/appointments?per_page=2&page=1', headers=staff_auth_headers).json
     second = client.get('/api/me/appointments?per_page=2&page=2', headers=staff_auth_headers).json
     assert first['total'] == second['total'] == 5

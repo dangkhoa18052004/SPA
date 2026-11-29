@@ -1,25 +1,118 @@
-/* Trợ lý AI đặt lịch (Gemini) cho trang khách.
+/* Trợ lý AI tư vấn Bin Spa (Gemini) cho trang khách.
    - Ẩn hoàn toàn nếu server chưa cấu hình AI (/api/ai/status).
    - AI chỉ tạo BẢN NHÁP; lịch hẹn chỉ được tạo khi khách bấm "Xác nhận đặt lịch".
    - Câu hỏi được xử lý nền; trang mới nối lại bằng mã yêu cầu, không gửi trùng cho AI.
-   - Lịch sử trong sessionStorage được tách theo tài khoản/phiên khách. */
+   - Tin nhắn lưu trên trình duyệt, tách theo tài khoản; yêu cầu đang xử lý theo phiên. */
 (() => {
     'use strict';
     const KEY = 'binspa.ai.history';
-    let scopeKey = KEY;
+    const HISTORY_LIMIT = 200;
+    let scopeKey = KEY + '.anonymous';
+    let sessionKey = scopeKey;
+    let activeConversationId = null;
+    function setScope(status) {
+        sessionKey = status.conversation_scope ? KEY + '.' + status.conversation_scope : KEY + '.anonymous';
+        const nextScope = status.conversation_kind === 'anonymous' ? KEY + '.anonymous' : sessionKey;
+        if (nextScope !== scopeKey) activeConversationId = null;
+        scopeKey = nextScope;
+    }
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const money = v => new Intl.NumberFormat('vi-VN').format(Number(v) || 0) + 'đ';
-    // Markdown tối giản và an toàn: escape trước, rồi **đậm** và gạch đầu dòng.
-    const format = text => esc(text)
+    // Only known site destinations can become clickable model-provided links.
+    const adviceLink = url => /^\/(?:services(?:\/\d+)?|packages(?:\/\d+)?|profile(?:#[a-z-]+)?|auth\/login|skin-analysis|terms|privacy|#contact)$/.test(url)
+        || /^\/appointments\/create(?:\?service=\d+)?$/.test(url);
+    // Old stored replies may contain model-invented link references. Their
+    // suffix is not a verified service ID, so use the ordinary booking page.
+    const normalizeBookingLinks = text => {
+        const marker = String.raw`(?:\\?_){1,2}booking(?:\\?_)url(?:(?:\\?_)\d+)?(?:\\?_){1,2}`;
+        return String(text ?? '')
+            .replace(new RegExp(String.raw`\[([^\]\n]+)\]\(\s*${marker}\s*\)`, 'gi'), (_, label) => `[${label}](/appointments/create)`)
+            .replace(new RegExp(marker, 'gi'), '[Đặt lịch](/appointments/create)');
+    };
+    // Models sometimes escape Markdown delimiters or put spaces around URLs.
+    // Parse those variants before applying the same internal-link allowlist.
+    const adviceMarkdownLink = /\\?\[([^\\\]\n]+)\\?\]\\?\(\s*([^\s)\\]+)\s*\\?\)/g;
+    const normalizeAdviceMarkdown = text => normalizeBookingLinks(text)
+        .replace(/\\(?=\r?$)/gm, '')
+        .replace(/\\\*\\\*/g, '**');
+    // Escape first; model output never supplies HTML or arbitrary navigation.
+    const format = text => esc(normalizeAdviceMarkdown(text))
+        .replace(adviceMarkdownLink, (_, label, url) => adviceLink(url) ? `<a href="${url}">${label}</a>` : `${label} (${url})`)
         .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
         .replace(/^\s*[*-]\s+(.*)$/gm, '<span class="ai-bullet">• $1</span>')
         .replace(/\n/g, '<br>');
     const store = {
-        load() { try { const items = JSON.parse(sessionStorage.getItem(scopeKey) || '[]'); return Array.isArray(items) ? items.filter(h => h && ['user', 'model'].includes(h.role) && typeof h.text === 'string').slice(-20) : []; } catch (e) { return []; } },
-        save(items) { try { sessionStorage.setItem(scopeKey, JSON.stringify(items.slice(-20))); } catch (e) { /* bỏ qua */ } },
+        read() {
+            let raw;
+            try { raw = localStorage.getItem(scopeKey); } catch { /* use session fallback */ }
+            try {
+                if (raw == null) raw = sessionStorage.getItem(sessionKey);
+                const data = JSON.parse(raw || 'null');
+                if (Array.isArray(data)) {
+                    const thread = this.thread(data);
+                    return { version: 2, activeId: thread.id, conversations: [thread] };
+                }
+                if (data?.version === 2 && Array.isArray(data.conversations)) {
+                    const seen = new Set();
+                    const conversations = data.conversations.filter(c => c && typeof c.id === 'string' && !seen.has(c.id) && seen.add(c.id))
+                        .map(c => ({...c, title: String(c.title || 'Cuộc trò chuyện mới').slice(0, 80), messages: this.messages(c.messages)}));
+                    return {version: 2, activeId: data.activeId, conversations};
+                }
+            } catch { /* invalid or unavailable storage */ }
+            return {version: 2, activeId: null, conversations: []};
+        },
+        messages(items) {
+            return Array.isArray(items) ? items.filter(h => h && ['user', 'model'].includes(h.role) && typeof h.text === 'string').slice(-HISTORY_LIMIT) : [];
+        },
+        thread(items = []) {
+            const messages = this.messages(items), now = Date.now();
+            return {id: newRequestId(), title: messages.find(h => h.role === 'user')?.text.slice(0, 80) || 'Cuộc trò chuyện mới', createdAt: now, updatedAt: now, messages};
+        },
+        write(data) {
+            const raw = JSON.stringify(data);
+            try { localStorage.setItem(scopeKey, raw); }
+            catch { try { sessionStorage.setItem(sessionKey, raw); } catch { /* storage unavailable */ } }
+        },
+        active(data) {
+            let thread = data.conversations.find(c => c.id === (activeConversationId || data.activeId));
+            if (!thread) thread = data.conversations.find(c => c.id === data.activeId);
+            if (!thread) { thread = this.thread(); data.conversations.push(thread); }
+            data.activeId = thread.id; activeConversationId = thread.id;
+            return thread;
+        },
+        load() {
+            const data = this.read(), thread = this.active(data);
+            this.write(data);
+            return thread.messages;
+        },
+        current() { const data = this.read(); return this.active(data); },
+        save(items, id) {
+            const data = this.read(), thread = id ? data.conversations.find(c => c.id === id) : this.active(data);
+            if (!thread) return;
+            thread.messages = this.messages(items); thread.updatedAt = Date.now();
+            if (thread.title === 'Cuộc trò chuyện mới') thread.title = thread.messages.find(h => h.role === 'user')?.text.slice(0, 80) || thread.title;
+            this.write(data);
+        },
+        create() {
+            const data = this.read(), current = this.active(data);
+            if (current.messages.length) { const thread = this.thread(); data.conversations.push(thread); data.activeId = thread.id; activeConversationId = thread.id; }
+            this.write(data); return this.active(data).messages;
+        },
+        select(id) {
+            const data = this.read(), thread = data.conversations.find(c => c.id === id);
+            if (!thread) return null;
+            data.activeId = id; activeConversationId = id; this.write(data); return thread.messages;
+        },
+        list() { return this.read().conversations.filter(c => c.messages.length).sort((a, b) => b.updatedAt - a.updatedAt); },
+        updateDraft(conversationId, draftId, fields) {
+            const data = this.read(), thread = data.conversations.find(c => c.id === conversationId);
+            if (!thread) return;
+            for (const item of thread.messages) if (item.draft?.draft_id === draftId) Object.assign(item.draft, fields);
+            this.write(data);
+        },
     };
-    const readValue = key => { try { return sessionStorage.getItem(scopeKey + key); } catch { return null; } };
-    const writeValue = (key, value) => { try { if (value === null) sessionStorage.removeItem(scopeKey + key); else sessionStorage.setItem(scopeKey + key, value); } catch { /* storage unavailable */ } };
+    const readValue = key => { try { return sessionStorage.getItem(sessionKey + key); } catch { return null; } };
+    const writeValue = (key, value) => { try { if (value === null) sessionStorage.removeItem(sessionKey + key); else sessionStorage.setItem(sessionKey + key, value); } catch { /* storage unavailable */ } };
     const readPending = () => { try { const p = JSON.parse(readValue('.pending') || 'null'); return p && typeof p.id === 'string' && /^[0-9a-f-]{36}$/.test(p.id) && typeof p.text === 'string' && Array.isArray(p.history) ? p : null; } catch { return null; } };
     const savePending = p => writeValue('.pending', p ? JSON.stringify(p) : null);
     let history = [];
@@ -70,20 +163,28 @@
         const root = document.createElement('div');
         root.className = 'ai-widget';
         root.innerHTML = `
-            <button type="button" class="ai-fab" aria-expanded="false" aria-controls="aiPanel" aria-label="Mở trợ lý AI đặt lịch">
+            <button type="button" class="ai-fab" aria-expanded="false" aria-controls="aiPanel" aria-label="Mở trợ lý AI tư vấn">
                 <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Trợ lý AI</span></button>
-            <section class="ai-panel" id="aiPanel" role="dialog" aria-label="Trợ lý AI đặt lịch" hidden>
-                <header class="ai-head"><div><strong>Trợ lý đặt lịch AI</strong><small>Tư vấn dịch vụ & đặt lịch Bin Spa</small></div>
-                    <button type="button" class="ai-icon-btn" data-reset title="Cuộc trò chuyện mới" aria-label="Cuộc trò chuyện mới"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
+            <section class="ai-panel" id="aiPanel" role="dialog" aria-label="Trợ lý AI tư vấn" hidden>
+                <header class="ai-head"><div><strong>Trợ lý Bin Spa</strong><small>Dịch vụ · Ưu đãi · Gói liệu trình</small></div>
+                    <button type="button" class="ai-icon-btn" data-reset title="Cuộc trò chuyện mới" aria-label="Cuộc trò chuyện mới"><i class="fas fa-plus" aria-hidden="true"></i></button>
                     <button type="button" class="ai-icon-btn" data-close aria-label="Đóng trợ lý"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+                <div class="ai-thread-bar"><span data-thread-title>Cuộc trò chuyện mới</span><button type="button" data-history aria-expanded="false" aria-controls="aiHistory"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Lịch sử</button></div>
+                <section class="ai-history" id="aiHistory" data-history-view aria-label="Lịch sử trò chuyện" hidden>
+                    <div class="ai-history-heading"><h3>Lịch sử trò chuyện</h3><button type="button" data-history-back aria-label="Quay lại cuộc trò chuyện"><i class="fas fa-arrow-left" aria-hidden="true"></i> Quay lại</button></div>
+                    <p class="ai-history-note">Mở một cuộc trò chuyện để xem lại và chat tiếp. Lịch sử được lưu trên trình duyệt này.</p>
+                    <div class="ai-history-list" data-history-list></div>
+                </section>
                 <div class="ai-log" data-log aria-live="polite"></div>
                 <div class="ai-quick" data-quick>
-                    <button type="button">Spa có dịch vụ chăm sóc da nào?</button>
-                    <button type="button">Đặt massage chiều mai</button>
-                    <button type="button">Giá gội đầu dưỡng sinh?</button>
+                    <button type="button" data-question="Dịch vụ nào đang giảm giá?">Ưu đãi hôm nay</button>
+                    <button type="button" data-question="Tư vấn gói liệu trình cho tôi">Gói liệu trình</button>
+                    <button type="button" data-question="Chăm sóc da trong ngân sách 500.000đ">Chọn theo ngân sách</button>
+                    <button type="button" data-question="Địa chỉ và giờ mở cửa của spa?">Địa chỉ & giờ mở cửa</button>
+                    <button type="button" data-question="Đặt massage chiều mai">Đặt lịch</button>
                 </div>
                 <form class="ai-input" data-form>
-                    <input type="text" maxlength="1000" placeholder="Hỏi về dịch vụ hoặc đặt lịch..." aria-label="Tin nhắn cho trợ lý AI" required>
+                    <input type="text" maxlength="1000" placeholder="Hỏi về dịch vụ, ưu đãi, gói liệu trình..." aria-label="Tin nhắn cho trợ lý AI" required>
                     <button type="submit" aria-label="Gửi"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>
                 </form>
                 <p class="ai-note">AI có thể nhầm lẫn. Giá và giờ trống lấy từ hệ thống; lịch chỉ được đặt khi bạn bấm xác nhận.</p>
@@ -102,6 +203,7 @@
     }
 
     function draftCard(log, draft) {
+        const conversationId = store.current().id;
         const card = message(log, 'model', `
             <div class="ai-draft">
                 <p class="ai-draft-title"><i class="fas fa-calendar-check" aria-hidden="true"></i> Bản nháp đặt lịch (chưa đặt)</p>
@@ -125,8 +227,8 @@
                 status.innerHTML = `✅ ${esc(data.msg)} Mã lịch #${esc(malh)}. <a href="/profile#appointments">Xem lịch hẹn</a>`;
                 card.querySelector('[data-dismiss]').remove();
                 confirm.remove();
-                for (const item of history) if (item.draft?.draft_id === draft.draft_id) item.draft.confirmed_appointment_id = malh;
-                store.save(history);
+                store.updateDraft(conversationId, draft.draft_id, {confirmed_appointment_id: malh});
+                if (store.current().id === conversationId) history = store.load();
             } catch (error) {
                 status.textContent = error.message;
                 confirm.disabled = error.status === 410 || error.status === 403;
@@ -135,8 +237,8 @@
         card.querySelector('[data-dismiss]').onclick = () => {
             card.querySelector('.ai-draft-actions').remove();
             status.textContent = 'Đã bỏ bản nháp. Bạn có thể nhờ trợ lý chọn giờ khác.';
-            for (const item of history) if (item.draft?.draft_id === draft.draft_id) item.draft.dismissed = true;
-            store.save(history);
+            store.updateDraft(conversationId, draft.draft_id, {dismissed: true});
+            history = store.load();
         };
         if (draft.confirmed_appointment_id || draft.dismissed) {
             card.querySelector('.ai-draft-actions').remove();
@@ -147,18 +249,45 @@
     }
 
     function init(status) {
-        scopeKey = status.chat_jobs && status.conversation_scope ? KEY + '.' + status.conversation_scope : KEY;
+        setScope(status);
         history = store.load();
+        const pending = status.chat_jobs ? readPending() : null;
+        if (pending?.conversationId) history = store.select(pending.conversationId) || history;
         const root = build();
         const fab = root.querySelector('.ai-fab');
         const panel = root.querySelector('.ai-panel');
         const log = root.querySelector('[data-log]');
         const form = root.querySelector('[data-form]');
         const input = form.querySelector('input');
+        const historyButton = root.querySelector('[data-history]');
+        const historyView = root.querySelector('[data-history-view]');
+        const showHistory = show => {
+            root.classList.toggle('show-history', show);
+            historyView.hidden = !show;
+            historyButton.setAttribute('aria-expanded', String(show));
+            if (show) {
+                const activeId = store.current().id;
+                const threads = store.list();
+                const date = value => new Intl.DateTimeFormat('vi-VN', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}).format(new Date(Number(value) || Date.now()));
+                const preview = text => normalizeAdviceMarkdown(text).replace(adviceMarkdownLink, '$1').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^\s*[-*]\s+/gm, '').replace(/\s+/g, ' ').slice(0, 100);
+                root.querySelector('[data-history-list]').innerHTML = threads.length ? threads.map(c => `
+                    <button type="button" class="ai-history-item" data-conversation="${esc(c.id)}" ${c.id === activeId ? 'aria-current="true"' : ''}>
+                        <span class="ai-history-title">${esc(c.title)}</span><time>${esc(date(c.updatedAt))}</time>
+                        <span class="ai-history-preview">${esc(preview(c.messages[c.messages.length - 1].text))}</span>
+                        ${c.id === activeId ? '<small>Đang mở</small>' : ''}</button>`).join('') : '<p class="ai-history-empty">Chưa có cuộc trò chuyện nào. Hãy gửi tin nhắn để bắt đầu.</p>';
+                root.querySelectorAll('[data-conversation]').forEach(button => button.onclick = () => {
+                    if (busy) return;
+                    const messages = store.select(button.dataset.conversation);
+                    if (!messages) return;
+                    history = messages; input.value = ''; greet(); showHistory(false); input.focus();
+                });
+            }
+        };
 
         const greet = () => {
+            root.querySelector('[data-thread-title]').textContent = store.current().title;
             log.innerHTML = '';
-            message(log, 'model', 'Xin chào! Mình là trợ lý AI của Bin Spa. Mình có thể tư vấn dịch vụ, báo giá và giúp bạn đặt lịch. Bạn cần gì ạ?');
+            message(log, 'model', 'Xin chào! Mình có thể giúp bạn chọn dịch vụ, xem ưu đãi đang áp dụng, so sánh gói liệu trình và đặt lịch tại Bin Spa. Bạn đang muốn chăm sóc gì và dự kiến ngân sách bao nhiêu ạ?');
             history.forEach(h => {
                 message(log, h.role, h.role === 'user' ? esc(h.text) : format(h.text));
                 if (h.role === 'model' && h.draft && token()) draftCard(log, h.draft);
@@ -179,12 +308,14 @@
         fab.onclick = () => toggle(panel.hidden);
         document.addEventListener('binspa:open-human-chat', () => toggle(false, false));
         root.querySelector('[data-close]').onclick = () => toggle(false);
-        root.querySelector('[data-reset]').onclick = () => { if (!busy) { history = []; store.save(history); savePending(null); greet(); } };
-        document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) toggle(false); });
-        root.querySelectorAll('[data-quick] button').forEach(b => b.onclick = () => send(b.textContent));
+        root.querySelector('[data-reset]').onclick = () => { if (!busy) { history = store.create(); savePending(null); input.value = ''; greet(); showHistory(false); input.focus(); } };
+        historyButton.onclick = () => { if (!busy) showHistory(historyView.hidden); };
+        root.querySelector('[data-history-back]').onclick = () => { showHistory(false); input.focus(); };
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { if (!historyView.hidden) showHistory(false); else toggle(false); } });
+        root.querySelectorAll('[data-quick] button').forEach(b => b.onclick = () => send(b.dataset.question || b.textContent));
 
         function controls(disabled) {
-            root.querySelectorAll('[data-quick] button, [data-reset], [data-form] button').forEach(b => { b.disabled = disabled; });
+            root.querySelectorAll('[data-quick] button, [data-reset], [data-history], [data-form] button').forEach(b => { b.disabled = disabled; });
         }
         function fail(typing, text, error, pending) {
             if (pending) { pending.failed = true; pending.error = error.message; savePending(pending); }
@@ -198,6 +329,7 @@
             if (!requestId || !history.some(h => h.role === 'model' && h.request_id === requestId)) {
                 history.push({ role: 'user', text, request_id: requestId }, { role: 'model', text: data.reply, request_id: requestId, ...(data.draft ? { draft: data.draft } : {}) });
                 store.save(history);
+                root.querySelector('[data-thread-title]').textContent = store.current().title;
             }
             if (data.draft) {
                 if (!token()) message(log, 'model', 'Vui lòng <a href="/auth/login">đăng nhập</a> để xác nhận đặt lịch.');
@@ -242,7 +374,7 @@
             typing.innerHTML = '<span class="ai-typing"><i></i><i></i><i></i></span>';
             controls(true);
             if (status.chat_jobs) {
-                const pending = { id: newRequestId(), text, history: history.slice(-10).map(h => ({ role: h.role, text: h.text.slice(0, 1000) })), accepted: false };
+                const pending = { id: newRequestId(), conversationId: store.current().id, text, history: history.slice(-10).map(h => ({ role: h.role, text: h.text.slice(0, 1000) })), accepted: false };
                 savePending(pending);
                 await resume(pending, typing);
                 return;
@@ -262,7 +394,6 @@
         greet();
         const open = readValue('.open') === '1';
         toggle(open, false);
-        const pending = status.chat_jobs ? readPending() : null;
         if (pending && !history.some(h => h.role === 'model' && h.request_id === pending.id)) {
             message(log, 'user', esc(pending.text));
             const typing = message(log, 'model', '<span class="ai-progress">Đang lấy tiếp câu trả lời…</span>');
@@ -274,8 +405,8 @@
     document.addEventListener('DOMContentLoaded', async () => {
         try {
             if (window.CustomerAuth?.restoreAccessToken) await window.CustomerAuth.restoreAccessToken();
-            const status = await (await fetch('/api/ai/status')).json();
-            scopeKey = status.chat_jobs && status.conversation_scope ? KEY + '.' + status.conversation_scope : KEY;
+            const status = await post('/api/ai/status', undefined, true, 'GET');
+            setScope(status);
             if (status.configured || status.chat_jobs && readPending()) init(status);
         } catch (e) { /* AI tùy chọn: lỗi thì không hiện widget */ }
     });

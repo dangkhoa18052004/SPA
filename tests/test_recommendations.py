@@ -432,7 +432,7 @@ def test_detail_payment_unavailable_and_inactive_service(app, client, catalog):
 
 def test_catalog_template_has_no_separate_recommendation_sections(client):
     html = client.get('/services').get_data(as_text=True)
-    assert 'servicesGrid' in html and 'filter-categories' in html and 'sortSelect' in html
+    assert 'servicesGrid' in html and 'catalogCategorySelect' in html and 'sortSelect' in html
     assert 'Dịch vụ dành cho bạn' not in html and 'Gói phù hợp với bạn' not in html
     assert 'data-recommended-services' not in html and 'data-recommended-packages' not in html
     detail = client.get('/services/1').get_data(as_text=True)

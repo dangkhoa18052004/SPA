@@ -24,16 +24,23 @@ async (page, {base, out, args, context}) => {
   const myAppointments = async () => (await call('/api/appointments/my-appointments')).data;
   const list = d => Array.isArray(d) ? d : (d.appointments || d.data || []);
   // Booking wizard on /appointments/create (service already chosen by the URL): date +3 (fixture shift), first free slot.
-  const bookThroughWizard = async () => {
-    await page.getByTestId('booking-next').click();
+  const chooseTime = async () => {
     await page.getByTestId('booking-date').fill(vnDay(3));
     const slot = page.locator('[data-slot]:not([disabled])').first();
     await slot.waitFor({timeout: 10000});
     const time = await slot.getAttribute('data-slot');
     await slot.click();
+    return time;
+  };
+  const submitBooking = async () => {
     await page.getByTestId('booking-next').click();
     await page.getByTestId('booking-submit').click();
     await page.getByTestId('booking-success').waitFor({timeout: 10000});
+  };
+  const bookThroughWizard = async () => {
+    await page.getByTestId('booking-next').click();
+    const time = await chooseTime();
+    await submitBooking();
     return time;
   };
   // Internal row actions on /admin/appointments (desktop table): confirm/check-in until "Hoàn thành" is done.
@@ -71,15 +78,17 @@ async (page, {base, out, args, context}) => {
       const serviceName = (await page.locator('h1').first().innerText()).trim();
       await page.getByRole('link', {name: /Đặt lịch ngay/}).click();
       await page.waitForURL(u => u.pathname === '/appointments/create');
-      await page.getByRole('link', {name: 'Đăng nhập / Đăng ký'}).click();
+      const time = await chooseTime();
+      await page.getByRole('link', {name: 'Đăng nhập để tiếp tục'}).click();
       await page.waitForURL(/\/auth\/login\?redirect=/);
       await page.locator('#taikhoan').fill('customer_test');
       await page.locator('#matkhau').fill('password');
       await page.locator('#loginForm button[type=submit]').click();
       await page.waitForURL(u => u.pathname === '/appointments/create' && u.search.includes('service=' + madv), {timeout: 10000});
       step('J01 login returned to booking for service ' + madv);
+      await page.locator(`[data-slot="${time}"][aria-pressed="true"]`).waitFor();
       const before = list(await myAppointments()).length;
-      const time = await bookThroughWizard();
+      await submitBooking();
       const after = list(await myAppointments());
       assert(after.length === before + 1, `J01 exactly one appointment created (${before} -> ${after.length})`);
       const created = after.map(a => ({...a, text: JSON.stringify(a)})).find(a => a.text.includes(vnDay(3).split('-').reverse().join('/')) || a.text.includes(vnDay(3)));

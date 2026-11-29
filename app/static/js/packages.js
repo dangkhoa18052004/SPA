@@ -271,33 +271,34 @@
                 const result = await api('/api/packages/my-treatments');
                 if (!current()) return;
                 list.innerHTML = result.treatments.length ? result.treatments.map(view.card).join('') : view.empty();
-                list.querySelectorAll('[data-history]').forEach(button => button.onclick = async () => {
-                    const region = list.querySelector('#history-' + Number(button.dataset.history));
-                    if (button.getAttribute('aria-expanded') === 'true' && button.dataset.historyState !== 'error') {
-                        region.hidden = true;
-                        button.setAttribute('aria-expanded', 'false');
-                        button.textContent = 'Xem lịch sử sử dụng';
-                        return;
+                list.querySelectorAll('[data-treatment-detail]').forEach(button => button.onclick = () => {
+                    const id = Number(button.dataset.treatmentDetail);
+                    const dialog = document.createElement('dialog');
+                    dialog.className = 'customer-treatment-dialog';
+                    dialog.setAttribute('aria-labelledby', 'treatment-dialog-title');
+                    dialog.innerHTML = `<header class="customer-treatment-dialog-heading"><h2 id="treatment-dialog-title">Chi tiết liệu trình</h2><button type="button" class="btn btn-outline" data-close-detail aria-label="Đóng chi tiết liệu trình">Đóng</button></header><div data-treatment-content></div>`;
+                    document.body.append(dialog);
+                    const content = dialog.querySelector('[data-treatment-content]');
+                    let loading = false;
+                    async function loadDetail() {
+                        if (loading) return;
+                        loading = true;
+                        content.setAttribute('aria-busy', 'true');
+                        content.innerHTML = view.loading('Đang tải chi tiết liệu trình…');
+                        try {
+                            const detail = await api('/api/packages/my-treatments/' + id);
+                            if (dialog.isConnected && current()) content.innerHTML = view.detail(detail.treatment);
+                        } catch (error) {
+                            if (dialog.isConnected) {
+                                content.innerHTML = view.error('Chưa tải được chi tiết liệu trình. ' + error.message) + '<button type="button" class="btn btn-outline" data-retry-detail>Thử lại</button>';
+                                content.querySelector('[data-retry-detail]').onclick = loadDetail;
+                            }
+                        } finally { loading = false; content.setAttribute('aria-busy', 'false'); }
                     }
-                    region.hidden = false;
-                    region.setAttribute('aria-busy', 'true');
-                    region.innerHTML = view.loading('Đang tải lịch sử sử dụng…');
-                    button.setAttribute('aria-expanded', 'true');
-                    button.disabled = true;
-                    try {
-                        const detail = await api('/api/packages/my-treatments/' + Number(button.dataset.history));
-                        if (!current() || !button.isConnected) return;
-                        region.innerHTML = view.history(detail.treatment.history || []);
-                        button.dataset.historyState = 'loaded';
-                        button.textContent = 'Ẩn lịch sử sử dụng';
-                    } catch (error) {
-                        if (!current() || !button.isConnected) return;
-                        region.innerHTML = view.error('Chưa tải được lịch sử sử dụng. ' + error.message);
-                        button.dataset.historyState = 'error';
-                        button.textContent = 'Thử lại lịch sử';
-                    } finally {
-                        if (button.isConnected) { button.disabled = false; region.setAttribute('aria-busy', 'false'); }
-                    }
+                    dialog.querySelector('[data-close-detail]').onclick = () => dialog.close();
+                    dialog.addEventListener('close', () => { dialog.remove(); if (button.isConnected) button.focus({preventScroll:true}); });
+                    dialog.showModal();
+                    void loadDetail();
                 });
             } catch (error) {
                 if (!current()) return;

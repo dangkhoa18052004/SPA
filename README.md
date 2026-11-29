@@ -155,6 +155,10 @@ AI_CHAT_JOBS_ENABLED=false
 
 Mật khẩu quản trị khởi tạo cần ít nhất **12 ký tự**. Không đưa `.env`, khóa API hoặc bản sao dữ liệu cá nhân vào Git. Email, ngân hàng và AI cần cấu hình riêng khi muốn thử các luồng tương ứng.
 
+Git chỉ lưu `.env.example` với giá trị mẫu. Các file `.env.*`, khóa riêng, bản sao cơ sở dữ liệu và `uploads/` được loại khỏi các commit mới; ảnh tải lên vẫn giữ trên máy đang chạy. Firmware dùng `include/secrets.h` riêng, sao chép từ `secrets.example.h`. Cấu hình trên Render được quản lý trong Environment của dịch vụ, không upload `.env` lên GitHub.
+
+Lịch sử Git trước đây từng chứa `.env` và ảnh tải lên. `.gitignore` không xóa các phiên bản đó: cần thu hồi hoặc thay các khóa cũ nếu còn hiệu lực. Việc viết lại lịch sử phải được thực hiện riêng và phối hợp với các máy đã clone repo.
+
 ### 4. Khởi tạo database và quản trị viên
 
 Với **database mới** đã tạo ở bước chuẩn bị:
@@ -183,6 +187,16 @@ Mở `http://127.0.0.1:5000`. Đăng nhập quản trị ở `/admin/login`; kh�
 | Chạy qua WSGI | Entry point `wsgi:app`; tham khảo `render.yaml` cho web và worker riêng. |
 
 Sau khi khởi tạo, thêm nhân viên, dịch vụ và ca làm qua giao diện quản trị. Bộ dữ liệu dùng chụp ảnh không phải dữ liệu mặc định của ứng dụng.
+
+Nếu log xuất hiện `400 Bad request version` hoặc `Bad HTTP/0.9 request type` kèm
+`\x16\x03\x01`, thiết bị đang gửi HTTPS vào cổng HTTP. Dừng server cũ bằng Ctrl+C,
+rồi chạy `python run.py --https` (web cùng các worker) hoặc
+`python run_dev.py --https`. Nếu chỉ cần web, dùng `python run.py --web-only --https`.
+Mở `https://<IP-máy-chạy-server>:5000` (thay `5000` nếu đã đặt `PORT`) và chấp nhận
+chứng chỉ tự ký khi thử trên mạng LAN. Chế độ này cũng chuyển truy cập HTTP sang HTTPS.
+Có thể đặt `DEV_HTTPS=1` trong `.env` để các lần chạy local sau tiếp tục dùng HTTPS.
+Nếu giữ chế độ HTTP mặc định, mở đúng `http://`; GPS trên điện thoại qua LAN cần HTTPS.
+Các phản hồi `200` và `304` trong log là bình thường.
 
 ## Kiến trúc
 

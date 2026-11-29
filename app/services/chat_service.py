@@ -24,6 +24,19 @@ def require_active(user, user_type):
     if user_type == 'staff' and not user.trangthai or user_type == 'customer' and user.trangthai != 'active':
         raise PermissionError('Tài khoản đã ngừng hoạt động')
 
+
+def can_book_for_assigned_customer(user, customer_id):
+    """A technician can book only for a customer whose conversation is currently assigned to them."""
+    if not user or user.role != 'staff' or not user.trangthai or isinstance(customer_id, bool) or not isinstance(customer_id, (int, str)):
+        return False
+    try:
+        customer_id = int(customer_id)
+    except (TypeError, ValueError):
+        return False
+    if not 0 < customer_id <= 2147483647:
+        return False
+    return db.session.query(Hoithoai.maht).filter_by(makh=customer_id, manv=user.manv).first() is not None
+
 def get_conversations_for_user(user, user_type):
     """
     Lấy danh sách hội thoại.
@@ -97,6 +110,7 @@ def get_conversations_for_user(user, user_type):
             conversations_list.append({
                 "maht": conv.maht,
                 "customer_name": customer_name or "Khách vãng lai",
+                "makh": conv.makh,
                 "customer_avatar": customer_avatar_file,
                 "assigned_staff_id": conv.manv,
                 "assigned_staff_name": staff_names.get(conv.manv),
@@ -107,13 +121,9 @@ def get_conversations_for_user(user, user_type):
             
     return conversations_list
 
-def get_messages_for_conversation(conversation_id, user, user_type):
-    """
-    Lấy tin nhắn.
-    ✅ FIX: Convert timezone và đánh dấu đã đọc
-    """
+def authorized_conversation(conversation_id, user, user_type):
     require_active(user, user_type)
-    conversation = Hoithoai.query.get(conversation_id)
+    conversation = db.session.get(Hoithoai, conversation_id)
     if not conversation:
         raise PermissionError("Không tìm thấy hội thoại")
 
@@ -129,23 +139,23 @@ def get_messages_for_conversation(conversation_id, user, user_type):
         else:
             raise PermissionError("Bạn không có quyền truy cập chức năng chat")
                 
-    if user_type == 'staff':
-        db.session.query(TinNhan).filter(
-            TinNhan.maht == conversation_id,
-            TinNhan.nguoigui_makh != None,
-            TinNhan.da_doc == False       
-        ).update({"da_doc": True}, synchronize_session=False)
-        
-    elif user_type == 'customer':
-        db.session.query(TinNhan).filter(
-            TinNhan.maht == conversation_id,
-            TinNhan.nguoigui_manv != None,
-            TinNhan.da_doc == False        
-        ).update({"da_doc": True}, synchronize_session=False)
-    
-    db.session.commit()
+    return conversation
 
-    messages_query = TinNhan.query.filter_by(maht=conversation_id).order_by(TinNhan.thoigiangui.asc()).all()
+
+def get_messages_for_conversation(conversation_id, user, user_type, after_id=None):
+    conversation = authorized_conversation(conversation_id, user, user_type)
+    sender = TinNhan.nguoigui_makh if user_type == 'staff' else TinNhan.nguoigui_manv
+    unread = TinNhan.query.filter(TinNhan.maht == conversation_id, sender.isnot(None), TinNhan.da_doc.is_(False))
+    # Most polling requests have nothing to mark. Avoid write locks and a
+    # database commit (plus expired-object reloads) for those reads.
+    if unread.with_entities(TinNhan.matn).first() is not None:
+        unread.update({'da_doc': True}, synchronize_session=False)
+        db.session.commit()
+
+    query = TinNhan.query.filter_by(maht=conversation_id)
+    if after_id is not None:
+        query = query.filter(TinNhan.matn > after_id)
+    messages_query = query.order_by(TinNhan.thoigiangui.asc(), TinNhan.matn.asc()).all()
     
     messages = []
     for msg in messages_query:

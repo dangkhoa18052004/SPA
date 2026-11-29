@@ -10,6 +10,10 @@ import { AdminShell } from './admin/AdminShell';
 import { normalizePath } from './admin/navigation';
 import { useChatConversations } from './chat-state';
 import { expireSession, logout } from './session';
+import FloatingChat from './admin/care/FloatingChat';
+import { installChunkRecovery } from './chunk-recovery';
+
+installChunkRecovery();
 
 const Today = React.lazy(() => import('./Employee').then(m => ({ default: m.Today })));
 const Schedule = React.lazy(() => import('./Employee').then(m => ({ default: m.Schedule })));
@@ -20,7 +24,7 @@ const Appointments = React.lazy(() => import('./Appointments'));
 const Dashboard = React.lazy(() => import('./Manager').then(m => ({ default: m.Dashboard })));
 const ReviewAttendance = React.lazy(() => import('./Manager').then(m => ({ default: m.ReviewAttendance })));
 const ReviewAdjustments = React.lazy(() => import('./Manager').then(m => ({ default: m.ReviewAdjustments })));
-const Payroll = React.lazy(() => import('./Manager').then(m => ({ default: m.Payroll })));
+const Payroll = React.lazy(() => import('./MonthlyPayroll'));
 const Branches = React.lazy(() => import('./Manager').then(m => ({ default: m.Branches })));
 const Audit = React.lazy(() => import('./Manager').then(m => ({ default: m.Audit })));
 const BusinessDashboard = React.lazy(() => import('./BusinessDashboard'));
@@ -41,7 +45,6 @@ const AdminShifts = React.lazy(() => import('./admin/people/Shifts'));
 const AdminApproveShifts = React.lazy(() => import('./admin/people/Shifts').then(m => ({ default: m.ApproveShifts })));
 const AdminMySchedule = React.lazy(() => import('./admin/people/MySchedule').then(m => ({ default: m.MySchedule })));
 const AdminRegisterShift = React.lazy(() => import('./admin/people/MySchedule').then(m => ({ default: m.RegisterShift })));
-const AdminLegacySalary = React.lazy(() => import('./admin/people/LegacySalary'));
 const AdminLoyalty = React.lazy(() => import('./admin/care/Loyalty'));
 const AdminReviews = React.lazy(() => import('./admin/care/Reviews'));
 const AdminChat = React.lazy(() => import('./admin/care/Chat'));
@@ -65,8 +68,7 @@ function adminScreen(me: Me, path: string): React.ReactNode {
     ...(me.features.admin_billing ? { '/admin/invoices': <AdminInvoices me={me} />, '/admin/package-sales': <AdminPackageSales me={me} /> } : {}),
     ...(me.features.admin_catalog ? { '/admin/services': <AdminServices me={me} />, '/admin/packages': <AdminPackages me={me} /> } : {}),
     ...(me.features.admin_people ? { '/admin/staff': <AdminStaff me={me} />, '/admin/roles': <AdminPositions me={me} />, '/admin/shifts': <AdminShifts me={me} />,
-      '/admin/approve-shifts': <AdminApproveShifts me={me} />, '/admin/my-schedule': <AdminMySchedule me={me} />, '/admin/register-shift': <AdminRegisterShift me={me} />,
-      '/admin/salary': <AdminLegacySalary me={me} /> } : {}) } as Record<string, React.ReactNode>)[path];
+      '/admin/approve-shifts': <AdminApproveShifts me={me} />, '/admin/my-schedule': <AdminMySchedule me={me} />, '/admin/register-shift': <AdminRegisterShift me={me} /> } : {}) } as Record<string, React.ReactNode>)[path];
 }
 
 function EmployeePortal({ me, path }: { me: Me; path: string }) {
@@ -95,17 +97,30 @@ function EmployeePortal({ me, path }: { me: Me; path: string }) {
     <nav className="employee-nav" aria-label="Cổng nhân viên">
       {items.map(([key, label]) => <a key={key} href={`/employee/${key}`} aria-current={screen === key || (key === 'attendance' && screen === 'history') ? 'page' : undefined}>{label}</a>)}
     </nav>
+    <FloatingChat me={me} path={path} />
   </div>;
 }
 
 function Portal({ path }: { path: string }) {
   const resource = useResource<Me>('/api/me/operations');
+  const [signedOut, setSignedOut] = useState(!localStorage.getItem('admin_token'));
+  useEffect(() => {
+    const clear = () => setSignedOut(true);
+    const sync = (event: StorageEvent) => {
+      if ((event.key === 'admin_token' || event.key === null) && !localStorage.getItem('admin_token')) {
+        clear(); window.location.replace('/admin/login');
+      }
+    };
+    window.addEventListener('staff-logout', clear); window.addEventListener('storage', sync);
+    return () => { window.removeEventListener('staff-logout', clear); window.removeEventListener('storage', sync); };
+  }, []);
   useEffect(()=>{
     const restore=(event:PageTransitionEvent)=>{if(event.persisted){if(!localStorage.getItem('admin_token'))expireSession();else resource.reload();}};
     window.addEventListener('pageshow',restore);return()=>window.removeEventListener('pageshow',restore);
   },[resource.reload]);
   const [, setClock] = useState(Date.now());
   useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 30000); return () => window.clearInterval(timer); }, []);
+  if (signedOut) return <div className="portal-loading"><a href="/admin/login">Đăng nhập</a></div>;
   if (resource.loading && !resource.data) return <div className="portal-loading">{loading}</div>;
   if (resource.error || !resource.data) return <div className="portal-loading"><ResourceState {...resource} /></div>;
   const me = resource.data;

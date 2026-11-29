@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
-import { Alert, App, Button, Card, Collapse, Descriptions, Drawer, Form, Input, Modal, Select, Space, Statistic, Table } from 'antd';
+import { Alert, App, Button, Card, Collapse, Descriptions, Drawer, Form, Input, Modal, Select, Space, Statistic } from 'antd';
 import { ApiError, post } from './api';
 import { logout } from './session';
 import { dateLabel, getPosition, nextShift, punchAction, punchBody, time, vnd } from './attendance';
 import { inputUtc, localInput, Pager, Reason, ResourceState, Status, useResource } from './components';
-import type { Adjustment, Commission, IncomeSummary, LegacySalary, Me, Page, PayrollLine, PunchBody, Session, Shift } from './types';
+import type { Adjustment, Commission, IncomeSummary, Me, Page, PayrollLine, PunchBody, Session, Shift } from './types';
 
 function Correction({ shifts, onDone }: { shifts: Shift[]; onDone: () => void }) {
   const [open, setOpen] = useState(false);
@@ -167,7 +167,6 @@ export function Income() {
   const resource = useResource<Page<PayrollLine>>(`/api/me/payslips?page=${page}`);
   const commissions = useResource<Page<Commission>>(`/api/me/commissions?page=${commissionPage}`);
   const summary = useResource<IncomeSummary>('/api/me/income-summary');
-  const legacy = useResource<{ salaries: LegacySalary[]; cutover_date: string | null; gps_payroll_enabled: boolean }>('/api/profile/my-salary');
   const [selected, setSelected] = useState<PayrollLine>();
   return <><div className="page-heading"><h1>Thu nhập</h1><p>Giờ thực tế, công chờ duyệt và công được trả được hiển thị riêng.</p></div>
     <ResourceState {...summary} />
@@ -184,25 +183,12 @@ export function Income() {
     {!resource.loading && !resource.error && !resource.data?.items.length && <Alert type="info" message="Phiếu lương sẽ hiển thị sau khi quản lý duyệt công, khóa kỳ công, tạo bảng lương và chốt phiếu." />}
     <div className="list-grid">{resource.data?.items.map(line => <Card key={line.id}>
       <div className="card-head"><b>{line.from_date} → {line.to_date}</b><Status value={line.status} /></div>
+      {line.adjusting && <Alert type="info" message="Đang điều chỉnh. Đây là phiếu đã chốt gần nhất." />}
       <h2>{vnd(line.net)}</h2><p className="muted">Trước thuế và bảo hiểm</p><Button onClick={() => setSelected(line)}>Xem phiếu lương</Button>
     </Card>)}</div><Pager data={resource.data} setPage={setPage} />
     <h2 className="section-title">Hoa hồng dịch vụ</h2><ResourceState {...commissions} empty={!commissions.data?.items.length} />
     {commissions.data?.items.map(item => <div className="ledger-row" key={item.id}><div><b>{item.service_name}</b><p>{dateLabel(item.earned_at)} · {item.source_label} · {item.status === 'active' ? 'Đủ điều kiện' : 'Đã hủy hiệu lực'}</p></div><strong>{vnd(item.amount)}</strong></div>)}
     <Pager data={commissions.data} setPage={setCommissionPage} />
-    <Collapse className="section-title" items={[{ key: 'legacy', label: 'Lịch sử lương trước khi chuyển sang GPS', children: <>
-      {legacy.data?.gps_payroll_enabled && legacy.data.cutover_date && <p>Từ {dateLabel(legacy.data.cutover_date + 'T00:00:00+07:00')}, lương hiện tại dùng công GPS đã duyệt. Các tháng dưới đây là lịch sử hệ thống cũ và không cộng vào lương GPS.</p>}
-      <ResourceState {...legacy} empty={!legacy.data?.salaries.length} />
-      <div className="mobile-cards">{legacy.data?.salaries.map(salary => <Card key={salary.maluong} className="small-card">
-        <h3>{salary.thang}/{salary.nam}</h3><Descriptions column={1} items={
-          (['luongcoban', 'hoahong', 'thuong', 'khautru', 'tongluong'] as const).map((key, i) => ({ key,
-            label: ['Lương ca cũ', 'Hoa hồng', 'Thưởng', 'Khấu trừ', 'Tổng lịch sử'][i], children: vnd(salary[key]) }))} />
-      </Card>)}</div>
-      <Table<LegacySalary> className="desktop-table" rowKey="maluong" dataSource={legacy.data?.salaries} pagination={false} scroll={{ x: 700 }} columns={[
-        { title: 'Tháng / năm', render: (_, row) => `${row.thang}/${row.nam}` },
-        ...(['luongcoban', 'hoahong', 'thuong', 'khautru', 'tongluong'] as const).map((key, i) => ({ title: ['Lương ca cũ', 'Hoa hồng', 'Thưởng', 'Khấu trừ', 'Tổng lịch sử'][i],
-          render: (_: unknown, row: LegacySalary) => vnd(row[key]) })),
-      ]} />
-    </> }]} />
     <Drawer title="Phiếu lương" open={!!selected} onClose={() => setSelected(undefined)} width={520}>
       {selected && <div className="payslip"><h2>{selected.source_snapshot.staff_name}</h2><p>{selected.from_date} → {selected.to_date}</p>
         <Descriptions column={1} bordered items={[

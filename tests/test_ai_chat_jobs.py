@@ -21,6 +21,23 @@ def payload(**kwargs):
     return dict(request_id=str(uuid4()), message='Spa có dịch vụ nào?', history=[], **kwargs)
 
 
+@pytest.mark.parametrize('jobs_enabled', [False, True])
+def test_history_scope_is_stable_per_account_even_without_background_jobs(queued, client, customer_auth_headers, jobs_enabled):
+    queued.config['AI_CHAT_JOBS_ENABLED'] = jobs_enabled
+    response = client.get('/api/ai/status', headers=customer_auth_headers)
+    assert response.status_code == 200 and response.headers['Cache-Control'] == 'no-store'
+    assert response.json['conversation_kind'] == 'customer'
+    scope = response.json['conversation_scope']
+    assert queued.test_client().get('/api/ai/status', headers=customer_auth_headers).json['conversation_scope'] == scope
+    guest = queued.test_client().get('/api/ai/status').json
+    assert guest['conversation_kind'] == 'anonymous' and guest['conversation_scope'] != scope
+    with queued.app_context():
+        user = KhachHang(hoten='Khách lưu chat', taikhoan='history-other', matkhau='hash', trangthai='active')
+        db.session.add(user); db.session.commit()
+        headers = {'Authorization': 'Bearer ' + create_access_token(identity=f'customer:{user.makh}')}
+    assert client.get('/api/ai/status', headers=headers).json['conversation_scope'] != scope
+
+
 def test_provider_selection_is_isolated_between_worker_jobs(queued, client, customer_auth_headers, monkeypatch):
     observed = []
     def chat(message, **kwargs):

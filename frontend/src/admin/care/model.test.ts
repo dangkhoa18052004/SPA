@@ -32,6 +32,8 @@ describe('care parity', () => {
     expect(safeImage('javascript:alert(1)')).toBe(''); expect(safeImage('//evil.example/pixel')).toBe('');
     expect(safeImage('data:image/jpeg;base64,YWJjZA==')).toBe('data:image/jpeg;base64,YWJjZA==');
     expect(safeImage('data:image/svg+xml;base64,YWJjZA==')).toBe('');
+    expect(safeImage('/api/services/7/image')).toBe('/api/services/7/image');
+    expect(safeImage('/api/services/7/image?private=1')).toBe('');
     expect(richMessage('[SERVICE_CARD:1|Massage|100000|60|/static/test.jpg] Xin chào')).toMatchObject({ serviceId: 1, name: 'Massage', image: '/static/test.jpg', text: 'Xin chào' });
     expect(richMessage('<script>alert(1)</script>')).toEqual({ text: '<script>alert(1)</script>' });
   });

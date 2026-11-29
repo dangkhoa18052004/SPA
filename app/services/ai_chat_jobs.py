@@ -71,7 +71,7 @@ def submit(data, actor, owner):
     if AIChatJob.query.filter(AIChatJob.owner_key == owner, AIChatJob.status.in_(['PENDING', 'PROCESSING']), AIChatJob.expires_at > vn_now()).count() >= 3:
         raise ai_service.AIError('Bạn đang có câu hỏi chờ trả lời. Vui lòng chờ một chút.', 429)
     # Keep only a bounded, scrubbed payload in the short-lived queue. Full history
-    # remains in sessionStorage; never store access tokens or request headers.
+    # remains in browser storage; never store access tokens or request headers.
     payload = ai_service._scrub_value(payload, [actor.get('name')] if actor.get('name') else [])
     job = AIChatJob(id=request_id, owner_key=owner, actor_kind=actor['kind'],
         actor_id=actor.get('makh') if actor['kind'] == 'customer' else actor.get('manv'),

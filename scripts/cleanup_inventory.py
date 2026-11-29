@@ -106,8 +106,8 @@ def main():
                 '<br>'.join(f'`{h}`' for h in tests) or 'No literal test match; review test matrix',
                 '410; mutation retired' if retired else 'Keep; no deletion inferred from absence of literal callers'))
         else:
-            renderer = ('Jinja salary when GPS payroll off; React history when on' if path == '/admin/salary' else
-                'Jinja personal salary or employee redirect' if path == '/admin/my-salary' else
+            renderer = ('Redirect to GPS payroll when employee portal is enabled, otherwise 404' if path == '/admin/salary' else
+                'Redirect to employee income when employee portal is enabled, otherwise 404' if path == '/admin/my-salary' else
                 'React main; incomplete build 503; rollout flags and legacy query retired') if path.startswith('/admin/') else (
                 'React main' if path.startswith('/employee') else
                 'React booking; complete build required; legacy query retired' if path == '/appointments/create' else

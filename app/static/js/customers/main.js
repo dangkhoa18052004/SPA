@@ -156,7 +156,6 @@ document.addEventListener('DOMContentLoaded', function() {
     initNavbar();
     initDropdowns();
     loadServices();
-    loadServicePicker();
     initSmoothScroll();
     checkLoginStatus(); // Kiểm tra đăng nhập và load unread count
     setupChatRefresh(); // Setup auto-refresh cho chat
@@ -331,7 +330,6 @@ const i18nDict = {
     'Mật khẩu mới': 'New Password',
     'Xác nhận mật khẩu mới': 'Confirm New Password',
     'Đang tải...': 'Loading...',
-    'Chờ xác nhận': 'Pending Confirmation',
     'Đã xác nhận': 'Confirmed',
     'Hoàn thành': 'Completed',
     'Đã hủy': 'Cancelled',
@@ -491,29 +489,12 @@ async function loadServices() {
     if (window.location.pathname !== '/') return;
     try {
         const fetcher = window.CustomerAuth ? window.CustomerAuth.fetch.bind(window.CustomerAuth) : fetch;
-        const [response, categoryResponse] = await Promise.all([
-            fetcher('/api/services', {headers: getAuthHeaders(false)}),
-            fetcher('/api/services/categories')
-        ]);
-        if (!response.ok || !categoryResponse.ok) throw new Error('Services unavailable');
+        const response = await fetcher('/api/services?page=1&per_page=6&images=url', {headers: getAuthHeaders(false)});
+        if (!response.ok) throw new Error('Services unavailable');
         const data = await response.json();
-        const categoryData = await categoryResponse.json();
         
         if (data.success && data.services) {
             allServices = data.services;
-            const filters = document.getElementById('homeCategories');
-            if (filters) {
-                filters.replaceChildren();
-                for (const category of [{slug:'all',name:'Tất cả'}, ...categoryData.categories]) {
-                    const button = document.createElement('button');
-                    button.type = 'button'; button.className = 'filter-chip';
-                    button.textContent = category.name;
-                    button.classList.toggle('active', category.slug === 'all');
-                    button.setAttribute('aria-pressed', String(category.slug === 'all'));
-                    button.onclick = () => filterServices(category.slug, button);
-                    filters.append(button);
-                }
-            }
             displayServices(allServices.slice(0, 6));
         } else throw new Error('Services unavailable');
     } catch (error) {
@@ -537,7 +518,7 @@ function displayServices(services) {
         return `
             <div class="service-card" data-service-id="${service.madv}" onclick="viewServiceDetail(${service.madv})">
                 <div class="service-image-container">
-                    <img src="${service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg'}" 
+                    <img src="${service.image_url || (service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg')}"
                          alt="${service.tendv}" 
                          class="service-image"
                          onerror="this.src='/static/images/default-service.jpg'">
@@ -591,7 +572,7 @@ function openQuickView(serviceId) {
     const body = document.getElementById('quickViewBody');
     if (!modal || !body) return;
 
-    const imgSrc = service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg';
+    const imgSrc = service.image_url || (service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg');
     
     body.innerHTML = `
         <div class="quick-view-grid">
@@ -1019,33 +1000,38 @@ window.addEventListener('beforeunload', function() {
 
 // ==================== SERVICE PICKER ====================
 let pickerServicesMap = {};
+let pickerServicesLoaded = false, pickerServicesPromise = null;
 
 function toggleServicePicker() {
     const servicePicker = document.getElementById('servicePicker');
     if (!servicePicker) return;
     
     servicePicker.classList.toggle('show');
+    if (servicePicker.classList.contains('show')) void loadServicePicker();
 }
 
 async function loadServicePicker() {
-    try {
-        const response = await fetch('/api/services');
+    const servicePickerList = document.getElementById('servicePickerList');
+    if (!servicePickerList || pickerServicesLoaded) return;
+    if (pickerServicesPromise) return pickerServicesPromise;
+    servicePickerList.innerHTML = '<p role="status">Đang tải dịch vụ…</p>';
+    pickerServicesPromise = (async () => {
+        const response = await fetch('/api/services?images=url');
+        if (!response.ok) throw new Error('Services unavailable');
         const data = await response.json();
         
         if (data.success && data.services) {
-            const servicePickerList = document.getElementById('servicePickerList');
-            if (!servicePickerList) return;
-            
             pickerServicesMap = {};
             servicePickerList.innerHTML = data.services.map(service => {
                 pickerServicesMap[service.madv] = service;
-                const imgSrc = service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg';
+                const imgSrc = service.image_url || (service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg');
                 const safeName = escapeHtml(service.tendv);
                 return `
                     <div class="service-picker-item" onclick="selectService(${service.madv})">
                         <img src="${imgSrc}" 
                              alt="${safeName}" 
                              class="service-picker-image"
+                             loading="lazy"
                              onerror="this.src='/static/images/default-service.jpg'">
                         <div class="service-picker-info">
                             <div class="service-picker-name">${safeName}</div>
@@ -1054,10 +1040,13 @@ async function loadServicePicker() {
                     </div>
                 `;
             }).join('');
-        }
-    } catch (error) {
+            pickerServicesLoaded = true;
+        } else throw new Error('Services unavailable');
+    })().catch(error => {
+        servicePickerList.innerHTML = '<p role="alert">Chưa tải được dịch vụ.</p><button type="button" onclick="loadServicePicker()">Thử lại</button>';
         console.error('Error loading service picker:', error);
-    }
+    }).finally(() => { pickerServicesPromise = null; });
+    return pickerServicesPromise;
 }
 
 function selectService(serviceId) {
@@ -1065,7 +1054,7 @@ function selectService(serviceId) {
     const input = document.getElementById('chatInput');
     if (input) {
         if (service) {
-            const imgSrc = service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg';
+            const imgSrc = service.image_url || (service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg');
             const duration = service.thoiluong || 60;
             input.value = `[SERVICE_CARD:${service.madv}|${service.tendv}|${service.gia}|${duration}|${imgSrc}] Tôi muốn đặt lịch dịch vụ: ${service.tendv}`;
         } else {
@@ -1153,6 +1142,7 @@ async function logout() {
     currentConversationId = null;
     unreadCount = 0;
     sessionStorage.removeItem('binspa.pending-booking');
+    if (window.CustomerAuth?.logout) return window.CustomerAuth.logout();
     if (window.CustomerAuth) {
         window.CustomerAuth.clearLocalSession();
     } else {
@@ -1174,6 +1164,7 @@ async function logout() {
 
 // ==================== CHECK LOGIN STATUS ====================
 async function checkLoginStatus() {
+    const ticket = window.CustomerAuth?.generation();
     try {
         let token = getAuthToken();
         
@@ -1200,6 +1191,7 @@ async function checkLoginStatus() {
         }
         
         const data = await response.json();
+        if (window.CustomerAuth?.isLoggedOut() || ticket !== window.CustomerAuth?.generation()) return;
         
         if (data.success && data.user) {
             // Cập nhật UI khi đã đăng nhập
@@ -1237,6 +1229,16 @@ async function checkLoginStatus() {
         console.error('Error checking login status:', error);
     }
 }
+
+window.addEventListener('customer-logout', () => {
+    // Remove account data immediately, even while the logout request is offline.
+    const content = document.getElementById('customer-content');
+    if (content) content.innerHTML = '<p>Đã đăng xuất. <a href="/auth/login">Đăng nhập</a></p>';
+    const menu = document.getElementById('userDropdown');
+    if (menu) menu.innerHTML = '<a href="/auth/login">Đăng nhập</a>';
+    const button = document.getElementById('userBtn');
+    if (button) button.innerHTML = '<i class="fas fa-user-circle"></i>';
+});
 
 // ==================== HELPER FUNCTIONS ====================
 function escapeHtml(text) {

@@ -1,8 +1,11 @@
 """Local preview of /skin-analysis on the disposable SQLite test fixture, with a fake AI service and fake Gemini.
 
 python tests/skin_analysis_preview.py [--port 5078]
+For a phone on the same LAN, use a locally trusted certificate:
+python tests/skin_analysis_preview.py --host 0.0.0.0 --port 5078 --cert <cert.pem> --key <key.pem>
+Trust the development CA on the phone and include the PC's LAN IP in the certificate.
 Open http://127.0.0.1:5078/__preview/session?customer=1, then switch the fake AI with /__preview/mode?ai=<mode>
-(ok | many | few | location_only | demo | empty | retake | tiered | real) and the fake Gemini with
+(ok | many | few | location_only | demo | empty | retake | tiered | c3 | real) and the fake Gemini with
 &gemini=<ok | fail | none>. ok..retake fake the legacy AI contract, tiered fakes the tiered one; real forwards the
 photo to the real BinSpa AI service at AI_SKIN_URL (default http://127.0.0.1:8008, start it first).
 No Gemini key, customer photo or production database is used.
@@ -77,6 +80,11 @@ def fake_ai(jpeg):
         return REAL_AI(jpeg)
     if mode == 'tiered':
         return fake_tiered(w, h)
+    if mode == 'c3':
+        types = ['atrophic_scar'] * 7 + ['hypertrophic_scar'] * 2 + ['closed_comedo'] * 3
+        return dict(engine='c3', analysis_status='ok', image_size=[w, h], predictions=[
+            dict(type=code, score=0.9 - i * .01, bbox=[w * (.2 + i % 4 * .15), h * (.3 + i // 4 * .15),
+                 w * (.23 + i % 4 * .15), h * (.33 + i // 4 * .15)]) for i, code in enumerate(types)])
     base = dict(image_size=[w, h], disclaimer='Kết quả chỉ mang tính tham khảo.')
     if mode == 'retake':
         return dict(base, analysis_status='retake_photo', lesion_count=None, predictions=[],
@@ -92,11 +100,21 @@ def fake_ai(jpeg):
 def fake_gemini(payload):
     if MODE['gemini'] == 'fail':
         raise ai_service.AIUpstreamError('preview failure')
-    facts = json.loads(payload['contents'][0]['parts'][0]['text'].split('DỮ LIỆU: ', 1)[1])
-    picks = [] if MODE['gemini'] == 'none' else facts['services'][:3]
-    text = json.dumps(dict(summary='Các dịch vụ này có thể tham khảo cho nhóm mụn AI ghi nhận đủ tin cậy.',
-                           recommendations=[dict(service_id=s['service_id'], matched_type_codes=s['allowed_type_codes'][:2],
-                                                 reason=f'Có thể tham khảo cho {s["allowed_type_codes"][0]} trong lần phân tích này.')
+    facts = json.loads(payload['contents'][0]['parts'][0]['text'].removeprefix(skin_recommendation_service.PROMPT))
+    picks = [] if MODE['gemini'] == 'none' else facts['available_spa_services'][:3]
+    if MODE['ai'] == 'c3' and MODE['gemini'] != 'none':
+        catalog = facts['available_spa_services']
+        picks = [catalog[i] for i in (0, 1, 4, 5)]  # Deliberately acne-first; the server must correct it.
+    def matched_types(service):
+        if MODE['ai'] == 'c3':
+            return ['atrophic_scar' if 'sẹo lõm' in service['name'] else
+                    'hypertrophic_scar' if 'sẹo lồi' in service['name'] else 'closed_comedo']
+        return list(facts['customer_skin_findings']['type_counts'])[:1]
+    summary = 'Ưu tiên chăm sóc vùng sẹo, kết hợp làm sạch vùng có mụn.' if MODE['ai'] == 'c3' else 'Các dịch vụ này có thể tham khảo cho nhóm mụn AI ghi nhận đủ tin cậy.'
+    text = json.dumps(dict(summary=summary,
+                           recommendations=[dict(service_id=s['service_id'],
+                                                 matched_type_codes=matched_types(s),
+                                                 reason='Có thể tham khảo để chăm sóc các vùng da cần lưu ý trong lần phân tích này.')
                                             for s in picks]), ensure_ascii=False)
     return {'candidates': [{'content': {'parts': [{'text': text}]}}]}
 
@@ -104,13 +122,21 @@ def fake_gemini(payload):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=5078)
+    parser.add_argument('--host', default='127.0.0.1')
+    parser.add_argument('--cert', type=Path)
+    parser.add_argument('--key', type=Path)
     args = parser.parse_args()
+    if bool(args.cert) != bool(args.key):
+        parser.error('--cert and --key must be supplied together')
+    if args.host not in ('127.0.0.1', 'localhost') and not args.cert:
+        parser.error('LAN phone testing requires a trusted HTTPS certificate (--cert and --key)')
+    ssl_context = (str(args.cert), str(args.key)) if args.cert else None
     fixture = conftest.app.__wrapped__()
     app = next(fixture)
     upload = Path(__file__).resolve().parents[1] / '.test-tmp/skin-preview/uploads'
     upload.mkdir(parents=True, exist_ok=True)
     app.config.update(SKIN_ANALYSIS_ENABLED=True, SKIN_RECOMMENDATIONS_ENABLED=True, GEMINI_API_KEY='',
-                      MAIL_SUPPRESS_SEND=True, SESSION_COOKIE_SECURE=False, UPLOAD_FOLDER=str(upload),
+                      MAIL_SUPPRESS_SEND=True, SESSION_COOKIE_SECURE=bool(ssl_context), UPLOAD_FOLDER=str(upload),
                       AI_SKIN_URL=os.environ.get('AI_SKIN_URL', 'http://127.0.0.1:8008'))
     skin_analysis_service.call_ai = fake_ai
     ai_service.call_gemini = fake_gemini
@@ -119,12 +145,12 @@ def main():
         db.session.add(category)
         db.session.flush()
         names = ['Lấy nhân mụn chuẩn y khoa', 'Chăm sóc da mụn chuyên sâu với tên dịch vụ dài để kiểm tra xuống dòng',
-                 'Làm sạch sâu lỗ chân lông', 'Massage thư giãn']
+                 'Làm sạch sâu lỗ chân lông', 'Massage thư giãn', 'Chăm sóc vùng sẹo lõm QA', 'Tư vấn chăm sóc sẹo lồi QA']
         services = [DichVu(tendv=n, gia=250000 + i * 100000, thoiluong=45 + i * 15, active=True,
                            category_id=category.id, mota='Dữ liệu kiểm thử giao diện local.') for i, n in enumerate(names)]
         db.session.add_all(services)
         db.session.commit()
-        a, b, c, _ = [s.madv for s in services]
+        a, b, c = [s.madv for s in services[:3]]
     app.config['SKIN_SERVICE_MAP'] = json.dumps({'papule': [a, b], 'pustule': [b], 'closed_comedo': [c],
                                                  'open_comedo': [c]})
 
@@ -147,7 +173,9 @@ def main():
         return '', 204
 
     try:
-        app.run(host='127.0.0.1', port=args.port, debug=False, use_reloader=False)
+        # The disposable in-memory SQLite fixture shares one connection; serialize
+        # preview requests so auth/chat reads cannot race an analysis transaction.
+        app.run(host=args.host, port=args.port, ssl_context=ssl_context, debug=False, use_reloader=False, threaded=False)
     finally:
         fixture.close()
 

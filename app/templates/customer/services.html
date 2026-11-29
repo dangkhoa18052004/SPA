@@ -1,5 +1,5 @@
 {% extends "customer/layout.html" %}
-{% block body_class %}is-subpage{% endblock %}
+{% block body_class %}is-subpage services-catalog{% endblock %}
 
 {% block title %}Dịch vụ - Bin Spa{% endblock %}
 
@@ -18,13 +18,12 @@
         <div class="container">
             <div class="filter-container">
                 
-                <div class="filter-categories" id="catalogCategories" aria-label="Danh mục dịch vụ">
-                    <button class="filter-btn active" onclick="filterByCategory('all')">
-                        <i class="fas fa-spa"></i> Tất cả
-                    </button>
-                </div>
-
+                <div class="catalog-category-heading"><span>Khám phá dịch vụ</span><h2>Chọn danh mục phù hợp với bạn</h2></div>
                 <div class="filter-controls">
+                    <div id="catalogCategories" class="catalog-category-select">
+                        <label for="catalogCategorySelect" class="visually-hidden">Danh mục dịch vụ</label>
+                        <select id="catalogCategorySelect" aria-label="Danh mục dịch vụ" onchange="filterByCategory(this.value)"><option value="all">Tất cả danh mục</option></select>
+                    </div>
                     <div class="search-box">
                         <i class="fas fa-search"></i>
                         <label for="searchInput" class="visually-hidden">Tìm dịch vụ</label>
@@ -33,6 +32,7 @@
                     
                     <select id="sortSelect" aria-label="Sắp xếp dịch vụ" onchange="sortServices()">
                         <option value="default">Sắp xếp mặc định</option>
+                        <option value="discount">Dịch vụ đang giảm giá</option>
                         <option value="price-asc">Giá: Thấp đến Cao</option>
                         <option value="price-desc">Giá: Cao đến Thấp</option>
                         <option value="name-asc">Tên: A-Z</option>
@@ -86,11 +86,13 @@
             <div id="noResults" class="no-results" hidden>
                 <i class="fas fa-search"></i>
                 <p>Không tìm thấy dịch vụ phù hợp</p>
+                <p class="catalog-empty-hint">Danh mục có thể chưa có dịch vụ đang mở. Bạn có thể xem danh mục khác hoặc xóa bộ lọc.</p>
+                <button type="button" class="btn btn-outline" onclick="clearServiceFilters()">Xem tất cả dịch vụ</button>
             </div>
         </div>
     </section>
 {% endblock %}
 
 {% block extra_js %}
-    <script src="{{ url_for('static', filename='js/customers/services.js') }}?v=3.0"></script>
+    <script src="{{ url_for('static', filename='js/customers/services.js') }}?v=3.5"></script>
 {% endblock %}

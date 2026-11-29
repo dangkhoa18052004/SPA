@@ -73,6 +73,44 @@ def test_catalog_filter_and_sort_use_effective_price(client, promotion):
     assert result['services'][0]['gia'] == '180000.00'
 
 
+def test_discount_catalog_filters_before_paging(app, client, promotion):
+    from app.models import DanhMucDichVu
+    with app.app_context():
+        category = DanhMucDichVu(name='Ưu đãi', slug='uu-dai', active=True)
+        db.session.add(category)
+        db.session.flush()
+        for i in range(12):
+            db.session.add(DichVu(tendv=f'Ưu đãi {i:02d}', gia=100000, active=True, category_id=category.id,
+                discount_rules=pricing.validate_rules([dict(promotion['rules'][0], percent=str(i+1))])))
+        for name, rule in [('Hết hạn', dict(promotion['rules'][0], ends_at=promotion['clock'][0].isoformat(),
+                                          starts_at=(promotion['clock'][0]-timedelta(days=1)).isoformat())),
+                           ('Chưa bắt đầu', dict(promotion['rules'][0], starts_at=(promotion['clock'][0]+timedelta(days=1)).isoformat()))]:
+            db.session.add(DichVu(tendv=name, gia=100000, active=True, category_id=category.id, discount_rules=pricing.validate_rules([rule])))
+        db.session.add(DichVu(tendv='Đã ngừng hoạt động', gia=100000, active=False,
+                            category_id=category.id, discount_rules=promotion['rules']))
+        db.session.commit()
+    url = '/api/services?sort=discount&category=uu-dai&search=Ưu%20đãi&page='
+    first = client.get(url+'1').json
+    second = client.get(url+'2').json
+    assert first['total'] == second['total'] == 12 and first['total_pages'] == 2
+    assert [Decimal(s['discount_percent']) for s in first['services']+second['services']] == list(map(Decimal, range(12,0,-1)))
+    assert client.get('/api/services?sort=discount&category=uu-dai').json['total'] == 12
+    assert client.get('/api/services?sort=discount&category=uu-dai&max_price=90000').json['total'] == 3
+    assert client.get('/api/services?sort=discount&search=khong-khop&page=1').json['total'] == 0
+
+
+def test_discount_catalog_respects_customer_eligibility(app, client, promotion, customer_auth_headers):
+    with app.app_context():
+        db.session.get(DichVu, promotion['service']).discount_rules = pricing.validate_rules([
+            dict(promotion['rules'][0], tier_codes=['gold'])])
+        config = loyalty.get_config(); config.tier_count_adjustments = True; db.session.add(config)
+        loyalty.admin_adjust_points(promotion['customer'], 500, 'Test tier', app.config['TEST_ADMIN_ID'], 'gold')
+        db.session.commit()
+    assert client.get('/api/services?sort=discount&tier=gold').json['total'] == 0
+    result = client.get('/api/services?sort=discount', headers=customer_auth_headers).json
+    assert [s['madv'] for s in result['services']] == [promotion['service']]
+
+
 @pytest.mark.parametrize('prepay', [False, True])
 @pytest.mark.parametrize('unlimited',[False,True])
 def test_booking_freezes_discount_across_expiry_and_price_edits(app, client, customer_auth_headers, admin_auth_headers, promotion, prepay, unlimited):

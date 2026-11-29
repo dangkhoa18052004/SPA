@@ -219,7 +219,6 @@ def appointment_stats(from_date=None, to_date=None):
     )
 
     counts = {
-        AppointmentStatus.PENDING: 0,
         AppointmentStatus.CONFIRMED: 0,
         AppointmentStatus.IN_PROGRESS: 0,
         AppointmentStatus.COMPLETED: 0,
@@ -234,7 +233,6 @@ def appointment_stats(from_date=None, to_date=None):
     total = sum(counts.values())
 
     status_keys = [
-        AppointmentStatus.PENDING,
         AppointmentStatus.CONFIRMED,
         AppointmentStatus.IN_PROGRESS,
         AppointmentStatus.COMPLETED,
@@ -243,7 +241,6 @@ def appointment_stats(from_date=None, to_date=None):
     labels = [AppointmentStatus.to_vietnamese(s) for s in status_keys]
     values = [counts[s] for s in status_keys]
     colors = [
-        "#ffc107",  # pending: vàng
         "#17a2b8",  # confirmed: xanh cyan
         "#6f42c1",  # in_progress: tím
         "#28a745",  # completed: xanh lá

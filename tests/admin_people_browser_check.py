@@ -1,9 +1,9 @@
-"""Headless Chrome: staff, positions, shifts, registrations, personal schedule and old payroll history (đợt 5).
+"""Headless Chrome: staff, positions, shifts, registrations, personal schedule (đợt 5).
 
 Run after frontend build: python tests/admin_people_browser_check.py
 In-memory database; shift e-mails are stubbed. Journey: admin adds/edits/deactivates staff and manages
 positions; a manager creates a shift and assigns/unassigns staff; a technician registers for a shift,
-the manager approves it and it appears in the technician's week; admin reads old payroll; role checks;
+the manager approves it and it appears in the technician's week; role checks;
 360–1440 px.
 """
 from datetime import date, time, timedelta
@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 from flask_jwt_extended import create_access_token
 from app import create_app
 from app.extensions import db
-from app.models import ChucVu, NhanVien, CaLam, DangKyCaLam, Luong
+from app.models import ChucVu, NhanVien, CaLam, DangKyCaLam
 from app.admin import shift_manage_bp
 from app.services import email_service, package_service as ps
 from admin_browser import Harness
@@ -43,7 +43,6 @@ with app.app_context():
     monday = today - timedelta(days=today.weekday()) + timedelta(days=7)  # next week: every shift is in the future
     open_shift = CaLam(ngay=monday + timedelta(days=2), giobatdau=time(13), gioketthuc=time(17), sogio=4, hesoluong=1)
     db.session.add(open_shift); db.session.flush()
-    db.session.add(Luong(manv=actors['staff'].manv, thang=9, nam=2026, luongcoban=3200000, thuong=200000, khautru=0, tongluong=3400000, hoahong=0))
     db.session.commit()
     ids = dict(open_shift=open_shift.maca, staff=actors['staff'].manv, technician=technician.macv, desk=desk.macv)
     tokens = {role: create_access_token(identity=f'staff:{person.manv}') for role, person in actors.items()}
@@ -158,19 +157,11 @@ try:
     browser.navigate(f'/admin/register-shift?week={week}')
     browser.wait(f"document.querySelector('[data-shift=\"{ids['open_shift']}\"]')?.textContent.includes('Đã được phân')", 'assigned state')
 
-    # 5. Old payroll history is read-only for admin.
-    app.config['BROWSER_ROLE'] = 'admin'
-    browser.navigate('/admin/salary?month=2026-09')
-    browser.wait("document.body.textContent.includes('Kiểm thử staff') && document.body.textContent.includes('3.400.000')", 'history row')
-    assert not browser.js("[...document.querySelectorAll('button')].some(b=>/Tính lương|Lưu/.test(b.textContent))")
-    browser.screenshot('legacy-salary-1440')
-
     # 6. Roles.
     app.config['BROWSER_ROLE'] = 'letan'
     browser.navigate('/admin/shifts', ready="document.body.textContent.includes('Chỉ quản lý')")
     app.config['BROWSER_ROLE'] = 'manager'
     browser.navigate('/admin/staff', ready="document.body.textContent.includes('Chỉ quản trị viên')")
-    browser.navigate('/admin/salary', ready="document.body.textContent.includes('Không có quyền')")
 
     # 7. Responsive.
     for width in [360, 390, 768, 1024]:

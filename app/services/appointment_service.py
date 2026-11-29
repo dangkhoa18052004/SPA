@@ -9,7 +9,7 @@ import re
 from datetime import datetime, date, time, timedelta
 from html import escape
 from flask import current_app
-from sqlalchemy import func, and_, or_
+from sqlalchemy import func, and_, or_, text
 
 from ..extensions import db
 from ..time_utils import vn_now, vn_naive
@@ -96,7 +96,8 @@ def send_appointment_confirmation_email_async(customer_email, customer_name, app
     appointment = db.session.get(LichHen, appointment_data['malh'])
     if appointment is None:
         raise AppointmentServiceError('Không tìm thấy lịch hẹn để tạo email xác nhận')
-    subject = f"🌸 Bin Spa - Xác nhận đặt lịch hẹn #{appointment_data['malh']}"
+    subject_action = 'Xác nhận đặt lịch hẹn'
+    subject = f"🌸 Bin Spa - {subject_action} #{appointment_data['malh']}"
     start_dt = appointment_data.get("start_dt")
     end_time_str = appointment_data.get("end_time_str", "")
     services_html = "".join([
@@ -274,6 +275,13 @@ def check_staff_availability(manv, start_dt, duration_minutes, exclude_malh=None
     if not has_covering_shift:
         return False, [], AVAILABILITY_REASON_NOT_WORKING
 
+    return booking_conflicts(manv, start_dt, duration_minutes, exclude_malh)
+
+
+def booking_conflicts(manv, start_dt, duration_minutes, exclude_malh=None):
+    """Check occupied time independently of shifts, including historical corrections."""
+    target_date = start_dt.date()
+    end_dt = start_dt + timedelta(minutes=duration_minutes)
     # 2. Kiểm tra xung đột lịch hẹn
     start_of_day = datetime.combine(target_date - timedelta(days=1), time.min)
     end_of_day = datetime.combine(target_date + timedelta(days=1), time.max)
@@ -418,12 +426,27 @@ def find_available_staff(start_dt, madv_list):
     return best_staff, available_candidates
 
 
+def lock_booking_schedule():
+    """Serialize schedule mutations until commit, before reading availability.
+
+    One transaction lock is adequate for the single-spa workload and gives create,
+    reassignment and duration changes the same lock order (schedule, appointment,
+    package). PostgreSQL READ COMMITTED reads fresh rows after the wait.
+    """
+    if db.engine.dialect.name == 'postgresql':
+        db.session.execute(text('SELECT pg_advisory_xact_lock(28112026, 1)'))
+    else:
+        # A no-op write acquires SQLite's writer lock without a schema change.
+        db.session.execute(text('UPDATE nhanvien SET manv = manv WHERE manv = (SELECT MIN(manv) FROM nhanvien)'))
+
+
 def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, source='web', package_usages=None,
                        created_by_staff=None, prepay=False, expected_prices=None):
     """
     Tạo lịch hẹn mới (Atomic transaction).
     Dùng chung cho Customer Booking API, Admin Booking API, và AI Assistant.
     """
+    lock_booking_schedule()
     booking_source = 'customer' if source == 'web' else source
     if booking_source not in ('customer', 'admin', 'ai'):
         raise AppointmentValidationError('Nguồn đặt lịch không hợp lệ')
@@ -612,6 +635,7 @@ def customer_can_modify(apt, now=None):
 
 
 def _lock_appointment(appointment_id):
+    lock_booking_schedule()
     LichHen.query.filter_by(malh=appointment_id).update({LichHen.malh: LichHen.malh}, synchronize_session=False)
     apt = LichHen.query.filter_by(malh=appointment_id).populate_existing().first()
     if not apt:
@@ -921,10 +945,7 @@ def update_appointment_status(appointment_id, new_status, user_id=None, role='st
     - Kiểm tra transition hợp lệ.
     - Enqueue post-care cùng transaction nếu hoàn thành; worker gửi sau commit.
     """
-    LichHen.query.filter_by(malh=appointment_id).update({LichHen.malh:LichHen.malh}, synchronize_session=False)
-    apt = LichHen.query.filter_by(malh=appointment_id).populate_existing().first()
-    if not apt:
-        raise AppointmentNotFoundError("Không tìm thấy lịch hẹn")
+    apt = _lock_appointment(appointment_id)
 
     # Nhân viên role='staff' chỉ được cập nhật lịch của chính mình
     if role == 'staff' and apt.manv != user_id:
@@ -947,6 +968,11 @@ def update_appointment_status(appointment_id, new_status, user_id=None, role='st
 
     try:
         previous_status = apt.trangthai
+        if norm_status in AppointmentStatus.ACTIVE_STATUSES and previous_status not in AppointmentStatus.ACTIVE_STATUSES:
+            duration = calculate_total_duration([detail.madv for detail in apt.chitiet])
+            available, conflicts, reason = booking_conflicts(apt.manv, apt.ngaygio, duration, exclude_malh=apt.malh)
+            if not available:
+                raise AppointmentConflictError('Khung giờ đã có lịch khác. Vui lòng chọn giờ khác.', conflicts=conflicts)
         apt.trangthai = norm_status
         from .package_service import transition_usages
         from .notification_service import sync_appointment_jobs
@@ -967,6 +993,9 @@ def update_appointment_status(appointment_id, new_status, user_id=None, role='st
         sync_appointment_jobs(apt)
         if commit:
             db.session.commit()
+    except AppointmentServiceError:
+        db.session.rollback()
+        raise
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Lỗi cập nhật trạng thái lịch hẹn {appointment_id}: {e}", exc_info=True)

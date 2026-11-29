@@ -18,6 +18,20 @@ from app.models import (
 )
 
 
+@pytest.fixture(autouse=True)
+def isolate_external_providers(monkeypatch):
+    """Tests opt into mocked providers; inherited local credentials never send mail."""
+    monkeypatch.delenv('RESEND_API_KEY', raising=False)
+    from urllib.parse import urlparse
+    import requests
+    original = requests.sessions.Session.send
+    def local_only(session, request, **kwargs):
+        if urlparse(request.url).hostname not in {'127.0.0.1', 'localhost', '::1'}:
+            raise RuntimeError('External provider request blocked in test; install a provider mock')
+        return original(session, request, **kwargs)
+    monkeypatch.setattr(requests.sessions.Session, 'send', local_only)
+
+
 @pytest.fixture()
 def app():
     upload_folder = os.path.join(os.getcwd(), "tests", "runtime_uploads")
@@ -37,6 +51,9 @@ def app():
         "MAX_CONTENT_LENGTH": 1024 * 1024,
         # Test không bao giờ gọi Gemini thật: mặc định tắt AI, test AI tự bật và mock.
         "GEMINI_API_KEY": "",
+        "SKINIVE_URL": "",
+        "SKINIVE_KEY": "",
+        "MAIL_SUPPRESS_SEND": True,
         # Các test gói cũ dùng khách mua "tại quầy"; thực tế khách online chỉ mua VietQR.
         "PACKAGE_CUSTOMER_CASH_ENABLED": True,
         # Không gọi SePay thật trong test; test đồng bộ tự bật và mock.

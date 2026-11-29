@@ -182,7 +182,7 @@ def get_my_appointments():
                 "can_change_services": editable and not (invoice and invoice['trangthai'] == prepay_service.PAID),
                 "invoice": invoice,
                 "nhanvien": staff_name,
-                "trangthai": apt.trangthai,
+                "trangthai": AppointmentStatus.normalize(apt.trangthai),
                 "trangthai_vi": AppointmentStatus.to_vietnamese(apt.trangthai),
                 **_customer_notes(apt.ghichu),
             })

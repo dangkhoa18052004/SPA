@@ -32,9 +32,12 @@ function useCustomerResource<T>(path: string, body?: unknown) {
   return { ...state, reload: () => setRevision(n => n + 1) };
 }
 
-function TimeSelection({ selected, date, setDate, time, setTime, staff, setStaff, disabled }: {
-  selected: number[]; date: string; setDate: (v: string) => void; time: string; setTime: (v: string) => void; staff: number | null; setStaff: (v: number | null) => void; disabled: boolean }) {
+function TimeSelection({ selected, date, setDate, time, setTime, onUnavailable, staff, setStaff, disabled, guest }: {
+  selected: number[]; date: string; setDate: (date: string, suggestedTime?: string) => void; time: string; setTime: (v: string) => void;
+  onUnavailable: () => void; staff: number | null; setStaff: (v: number | null) => void; disabled: boolean; guest: boolean }) {
   const resource = useCustomerResource<Slots>(`/api/appointments/available-slots?${new URLSearchParams({ date, madv_list: selected.join(','), suggest: '1' })}`);
+  const day = resource.data?.date === date ? resource.data : undefined;
+  const loading = resource.loading || (!day && !resource.error);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const update = () => setNow(Date.now());
@@ -43,21 +46,22 @@ function TimeSelection({ selected, date, setDate, time, setTime, staff, setStaff
     document.addEventListener('visibilitychange', update);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', update); document.removeEventListener('visibilitychange', update); };
   }, []);
-  const slots = availableBookingSlots(resource.data?.slots || [], date, now);
-  const suggestions = resource.data?.suggestions?.filter(s => isFutureBookingTime(s.date, s.time, now)) || [];
+  const slots = availableBookingSlots(day?.slots || [], date, now);
+  const suggestions = day?.suggestions?.filter(s => isFutureBookingTime(s.date, s.time, now)) || [];
+  const selectedSlot = slots.some(s => s.time === time);
   useEffect(() => {
-    if (time && resource.data && !resource.loading && !resource.error && !slots.some(s => s.time === time)) setTime('');
-  }, [time, resource.data, resource.loading, resource.error, date, now, setTime]);
+    if (time && day && !selectedSlot) onUnavailable();
+  }, [time, day, selectedSlot, onUnavailable]);
   return <><h2 className="mb-2 text-xl font-semibold">Chọn ngày và giờ</h2><p className="mb-6 text-sm text-muted-foreground">Khung giờ trống được cập nhật theo tổng thời lượng dịch vụ.</p>
     <label className="mb-5 block font-medium">Ngày hẹn<Input disabled={disabled} data-testid="booking-date" className="mt-2 max-w-sm" type="date" min={localDate()} value={date} required onChange={e => { if (e.target.value) setDate(e.target.value); }} /></label>
-    {resource.loading ? <p role="status">Đang tìm giờ trống…</p> : resource.error ? <Notice retry={resource.reload}>{resource.error}</Notice> : <>
+    {loading ? <p role="status">Đang tìm giờ trống…</p> : resource.error ? <Notice retry={resource.reload}>{resource.error}</Notice> : <>
       <div className="mb-5 grid grid-cols-3 gap-2 sm:grid-cols-5" role="group" aria-label="Giờ hẹn">
         {slots.map(slot => <Button key={slot.time} data-slot={slot.time} variant={time === slot.time ? 'default' : 'outline'} aria-pressed={time === slot.time} disabled={disabled} onClick={() => setTime(slot.time)}>{slot.time}</Button>)}
       </div>
       {!slots.length && <Notice>Ngày này không còn giờ trống phù hợp. Vui lòng chọn ngày khác.</Notice>}
-      {!!suggestions.length && <div className="mb-6"><h3 className="mb-2 font-medium">Thời gian khác còn trống</h3><div className="flex flex-wrap gap-2">{suggestions.map(s => <Button disabled={disabled} variant="outline" key={`${s.date}-${s.time}`} onClick={() => setDate(s.date)}>{s.date.split('-').reverse().join('/')} · {s.time}</Button>)}</div></div>}
+      {!!suggestions.length && <div className="mb-6"><h3 className="mb-2 font-medium">Thời gian khác còn trống</h3><div className="flex flex-wrap gap-2">{suggestions.map(s => <Button disabled={disabled} variant="outline" key={`${s.date}-${s.time}`} onClick={() => setDate(s.date, s.time)}>{s.date.split('-').reverse().join('/')} · {s.time}</Button>)}</div></div>}
     </>}
-    {time && !resource.loading && !resource.error && slots.some(s => s.time === time) && <StaffSelection disabled={disabled} selected={selected} start={`${date}T${time}`} staff={staff} setStaff={setStaff} />}
+    {!guest && time && !loading && !resource.error && selectedSlot && <StaffSelection disabled={disabled} selected={selected} start={`${date}T${time}`} staff={staff} setStaff={setStaff} />}
   </>;
 }
 function StaffSelection({ selected, start, staff, setStaff, disabled }: { selected: number[]; start: string; staff: number | null; setStaff: (v: number | null) => void; disabled: boolean }) {
@@ -88,6 +92,7 @@ export default function BookingPage() {
   const [servicePage, setServicePage] = useState(1);
   const [date, setDate] = useState(localDate());
   const [time, setTime] = useState('');
+  const [slotRevision, setSlotRevision] = useState(0);
   const [staff, setStaff] = useState<number | null>(null);
   const [staffName, setStaffName] = useState('Spa sắp xếp');
   const [payment, setPayment] = useState('at_spa');
@@ -119,18 +124,39 @@ export default function BookingPage() {
     (async () => {
       const token = await window.CustomerAuth.restoreAccessToken();
       if (!active) return;
-      if (!token) { setGuest(true); setLoading(false); return; }
       const [services, treatments, options] = await Promise.all([
-        customerApi<{ services: Service[] }>('/api/services'), customerApi<{ treatments: Treatment[] }>('/api/packages/my-treatments'),
-        customerApi<{ vietqr_available: boolean }>('/api/packages/payment-options')]);
+        customerApi<{ services: Service[] }>('/api/services?images=url'),
+        token ? customerApi<{ treatments: Treatment[] }>('/api/packages/my-treatments') : { treatments: [] },
+        token ? customerApi<{ vietqr_available: boolean }>('/api/packages/payment-options') : { vietqr_available: false }]);
       if (!active) return;
+      setGuest(!token);
       setCatalogue({ services: services.services, treatments: treatments.treatments, vietqr: options.vietqr_available });
       if (!initialized.current) {
-        const initial = initialSelection(location.search, services.services, treatments.treatments, date);
-        setSelected(initial.selected); setUsages(initial.usages);
-        if (initial.invalidEntitlement) setNotice('Thông tin trong liên kết chưa dùng được. Hãy kiểm tra gói và chọn dịch vụ, hình thức sử dụng bên dưới.');
+        const params = new URLSearchParams(location.search);
+        const draftIds = params.get('services');
+        const today = localDate();
+        const requestedDate = params.get('date') || '';
+        const requestedTime = params.get('time') || '';
+        const parsedDate = Date.parse(`${requestedDate}T00:00:00Z`);
+        const validDate = requestedDate >= today && Number.isFinite(parsedDate)
+          && new Date(parsedDate).toISOString().slice(0, 10) === requestedDate;
+        const initial = initialSelection(location.search, services.services, treatments.treatments, draftIds !== null && validDate ? requestedDate : today);
+        const requestedIds = draftIds === null ? initial.selected : [...new Set(draftIds.split(',').map(Number))];
+        const serviceIds = requestedIds.filter(id => services.services.some(s => s.madv === id));
+        setSelected(serviceIds);
+        setUsages(initial.usages.filter(usage => serviceIds.includes(usage.madv)));
+        if (draftIds !== null && serviceIds.length) {
+          if (validDate) setDate(requestedDate);
+          if (serviceIds.length === requestedIds.length && requestedTime) {
+            if (validDate && /^\d{2}:\d{2}$/.test(requestedTime) && isFutureBookingTime(requestedDate, requestedTime)) setTime(requestedTime);
+            else setNotice('Giờ đã chọn đã qua. Vui lòng chọn giờ khác.');
+          }
+          setStep(2);
+        } else if (!token && serviceIds.length) setStep(2);
+        if (draftIds !== null && serviceIds.length !== requestedIds.length) setNotice('Một số dịch vụ đã chọn hiện không còn khả dụng. Vui lòng kiểm tra lại lựa chọn.');
+        else if (token && initial.invalidEntitlement) setNotice('Thông tin trong liên kết chưa dùng được. Hãy kiểm tra gói và chọn dịch vụ, hình thức sử dụng bên dưới.');
         const existing = readPending();
-        if (existing && existing.customer !== customerKey()) { sessionStorage.removeItem(pendingKey); setPending(null); }
+        if (token && existing && existing.customer !== customerKey()) { sessionStorage.removeItem(pendingKey); setPending(null); }
         initialized.current = true;
       }
     })().catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); });
@@ -140,7 +166,17 @@ export default function BookingPage() {
   const amount = subtotal(picked, usages);
   const duration = picked.reduce((sum, s) => sum + (s.thoiluong || 60), 0);
   const invalidUsages = catalogue ? usages.some(u => !choices(catalogue.treatments, u.madv, date).some(c => c.item.id === u.the_item_id)) : false;
-  function changeDate(v: string) { setDate(v); setTime(''); setStaff(null); setStaffName('Spa sắp xếp'); }
+  function bookingLoginUrl() {
+    const target = new URL(location.href);
+    if (!selected.includes(Number(target.searchParams.get('service')))) {
+      for (const key of ['service', 'treatment', 'item']) target.searchParams.delete(key);
+    }
+    target.searchParams.set('services', selected.join(','));
+    target.searchParams.set('date', date);
+    target.searchParams.set('time', time);
+    return `/auth/login?${new URLSearchParams({ redirect: target.pathname + target.search })}`;
+  }
+  function changeDate(v: string, suggestedTime = '') { setDate(v); setTime(suggestedTime); setStaff(null); setStaffName('Spa sắp xếp'); }
   function changeServicePage(page: number) {
     setServicePage(page);
     window.requestAnimationFrame(() => {
@@ -158,7 +194,10 @@ export default function BookingPage() {
     setBusy(true); setError('');
     try {
       const slots = await customerApi<Slots>(`/api/appointments/available-slots?${new URLSearchParams({ date, madv_list: selected.join(',') })}`);
-      if (!availableBookingSlots(slots.slots, date).some(s => s.time === time)) { setTime(''); throw new Error('Giờ vừa chọn không còn trống. Vui lòng chọn giờ khác.'); }
+      if (!availableBookingSlots(slots.slots, date).some(s => s.time === time)) {
+        changeDate(date); setSlotRevision(n => n + 1);
+        throw new Error('Giờ vừa chọn không còn trống. Vui lòng chọn giờ khác.');
+      }
       const people = await customerPost<{ staff: Staff[] }>('/api/appointments/available-staff', { ngaygio: `${date}T${time}`, madv_list: selected });
       const person = people.staff.find(s => s.manv === staff && s.available);
       if (staff !== null && !person) { setStaff(null); throw new Error('Nhân viên này vừa có lịch khác. Vui lòng chọn lại nhân viên.'); }
@@ -196,19 +235,18 @@ export default function BookingPage() {
     } catch (e) {
       const uncertain = sent && (!(e instanceof CustomerApiError) || e.status === 0 || e.status >= 500);
       if (uncertain) { setPending(readPending()); setError('Chưa nhận được kết quả đặt lịch. Kiểm tra lịch đã đặt trước khi gửi lại để tránh đặt trùng.'); }
-      else { sessionStorage.removeItem(pendingKey); setError((e as Error).message); if (sent) { setStep(2); setTime(''); } }
+      else { sessionStorage.removeItem(pendingKey); setError((e as Error).message); if (sent) { changeDate(date); setStep(2); } }
       if (e instanceof CustomerApiError && e.code === 'service_price_changed') {
         try { const fresh = await customerApi<{services: Service[]}>('/api/services'); setCatalogue(previous => previous ? {...previous, services: fresh.services} : previous); setStep(1); } catch { /* The displayed error still asks for a reload. */ }
       }
     } finally { setBusy(false); submitLock.current = false; }
   }
   if (loading) return <LoadingState>Đang tải dịch vụ và liệu trình…</LoadingState>;
-  if (guest) return <Card className="mx-auto max-w-xl text-center"><h2 className="mb-3 text-xl font-semibold">Đăng nhập để đặt lịch</h2><p className="mb-6 text-muted-foreground">Xem liệu trình hiện có và lưu lịch hẹn vào tài khoản của bạn.</p><Button asChild><a href={`/auth/login?redirect=${encodeURIComponent(location.pathname + location.search)}`}>Đăng nhập / Đăng ký</a></Button></Card>;
   if (!catalogue) return <Notice retry={() => setRevision(n => n + 1)}>{error || 'Chưa tải được danh sách dịch vụ.'}</Notice>;
-  if (result) return <Card className="mx-auto max-w-2xl" data-testid="booking-success"><p className="mb-2 text-sm font-semibold text-primary">ĐÃ ĐẶT LỊCH</p><h2 className="mb-5 text-2xl font-semibold">Hẹn gặp bạn tại Bin Spa</h2>
-    <p className="mb-3">Lịch hẹn #{result.malh} · {result.ngaygio.slice(0, 10).split('-').reverse().join('/')} lúc {result.ngaygio.slice(11, 16)}</p><p className="mb-6 text-muted-foreground">Nhân viên: {result.nhanvien || 'Spa sắp xếp'}. Vui lòng đến trước 10 phút. Bạn có thể theo dõi xác nhận của spa ở lịch hẹn của mình.</p>
+  if (result) return <Card className="mx-auto max-w-2xl" data-testid="booking-success"><p className="mb-2 text-sm font-semibold text-primary">{result.trangthai === 'pending' ? 'CHỜ SPA XÁC NHẬN' : 'ĐÃ ĐẶT LỊCH'}</p><h2 className="mb-5 text-2xl font-semibold">{result.trangthai === 'pending' ? 'Bin Spa đã nhận yêu cầu đặt lịch' : 'Hẹn gặp bạn tại Bin Spa'}</h2>
+    <p className="mb-3">Lịch hẹn #{result.malh} · {result.ngaygio.slice(0, 10).split('-').reverse().join('/')} lúc {result.ngaygio.slice(11, 16)}</p><p className="mb-6 text-muted-foreground">Nhân viên: {result.nhanvien || 'Spa sắp xếp'}. Bạn có thể theo dõi trạng thái trong mục Lịch hẹn của tôi.</p>
     {notice && <Notice>{notice}</Notice>}<div className="flex flex-wrap gap-3"><Button asChild><a href="/profile#appointments">Xem lịch hẹn của tôi</a></Button>{result.invoice_id && <Button variant="outline" onClick={() => window.LoyaltyPayment.openCustomerInvoice(result.invoice_id!).catch(e => setNotice(e.message))}>Tiếp tục thanh toán</Button>}</div></Card>;
-  if (pending) return <Card className="mx-auto max-w-xl"><h2 className="mb-4 text-xl font-semibold">Kiểm tra kết quả đặt lịch</h2><Notice>{error || 'Lần đặt lịch trước chưa nhận được phản hồi. Kiểm tra lịch để tránh đặt trùng.'}</Notice><div className="flex flex-wrap gap-3"><Button disabled={busy} onClick={reconcile}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra lịch đã đặt'}</Button><Button asChild variant="outline"><a href="/profile#appointments">Lịch hẹn của tôi</a></Button></div></Card>;
+  if (pending && !guest) return <Card className="mx-auto max-w-xl"><h2 className="mb-4 text-xl font-semibold">Kiểm tra kết quả đặt lịch</h2><Notice>{error || 'Lần đặt lịch trước chưa nhận được phản hồi. Kiểm tra lịch để tránh đặt trùng.'}</Notice><div className="flex flex-wrap gap-3"><Button disabled={busy} onClick={reconcile}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra lịch đã đặt'}</Button><Button asChild variant="outline"><a href="/profile#appointments">Lịch hẹn của tôi</a></Button></div></Card>;
   const filtered = catalogue.services.filter(s => (!category || s.category_name === category) && s.tendv.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')));
   const pageCount = Math.max(1, Math.ceil(filtered.length / servicesPerPage));
   const currentPage = Math.min(servicePage, pageCount);
@@ -230,7 +268,7 @@ export default function BookingPage() {
       <div className="mb-5 grid gap-3 sm:grid-cols-2"><Input aria-label="Tìm dịch vụ" placeholder="Tìm dịch vụ…" value={search} onChange={e => { setSearch(e.target.value); setServicePage(1); }} /><select aria-label="Nhóm dịch vụ" className={selectClass} value={category} onChange={e => { setCategory(e.target.value); setServicePage(1); }}><option value="">Tất cả nhóm dịch vụ</option>{[...new Set(catalogue.services.map(s => s.category_name).filter(Boolean))].map(c => <option key={c!}>{c}</option>)}</select></div>
       <div className="grid scroll-mt-5 gap-4 outline-none sm:grid-cols-2" id="booking-service-list" ref={serviceList} tabIndex={-1} role="group" aria-label="Danh sách dịch vụ">{visibleServices.map(s => <article key={s.madv} className={cn('booking-service-card overflow-hidden rounded-xl border', selected.includes(s.madv) ? 'border-primary bg-secondary/50' : 'border-border')}>
         <button type="button" data-service-id={s.madv} className="block w-full text-left" aria-pressed={selected.includes(s.madv)} onClick={() => toggleService(s.madv)}>
-          <img className="booking-service-image" src={s.anhdichvu ? (s.anhdichvu.startsWith('data:image/') ? s.anhdichvu : `data:image/jpeg;base64,${s.anhdichvu}`) : servicePlaceholder} alt="" loading="lazy" onError={e => { if (!e.currentTarget.src.endsWith(servicePlaceholder)) e.currentTarget.src = servicePlaceholder; }} />
+          <img className="booking-service-image" src={s.image_url || (s.anhdichvu ? (s.anhdichvu.startsWith('data:image/') ? s.anhdichvu : `data:image/jpeg;base64,${s.anhdichvu}`) : servicePlaceholder)} alt="" loading="lazy" onError={e => { if (!e.currentTarget.src.endsWith(servicePlaceholder)) e.currentTarget.src = servicePlaceholder; }} />
           <span className="block p-4 pb-0"><span className="mb-2 flex items-start justify-between gap-3"><strong>{s.tendv}</strong><span aria-hidden="true" className="booking-service-check">{selected.includes(s.madv) ? '✓' : '+'}</span></span><span className="block text-sm text-muted-foreground">{s.thoiluong || 60} phút</span><span className="mt-2 block font-semibold text-primary">{s.regular_price && Number(s.discount_percent) > 0 && <del className="mr-2 text-sm font-normal text-muted-foreground">{money(s.regular_price)}</del>}{money(s.gia)}{s.discount_label && <small className="block text-sm font-normal">{s.discount_label}</small>}</span><span className="mt-3 block text-sm font-medium text-primary">{selected.includes(s.madv) ? 'Đã chọn · Bấm để bỏ chọn' : 'Chọn dịch vụ'}</span></span>
         </button>
         <a className="mx-4 mb-2 inline-flex min-h-11 items-center text-sm text-primary underline" href={`/services/${s.madv}`} target="_blank" rel="noopener">Chi tiết dịch vụ</a>
@@ -240,7 +278,10 @@ export default function BookingPage() {
       </div>}
 
     </>}
-    {step === 2 && <TimeSelection disabled={busy} selected={selected} date={date} setDate={changeDate} time={time} setTime={v => { setTime(v); setStaff(null); }} staff={staff} setStaff={setStaff} />}
+    {step === 2 && <TimeSelection key={slotRevision} disabled={busy} selected={selected} date={date} setDate={changeDate} time={time}
+      setTime={v => { setTime(v); setStaff(null); setError(''); }} onUnavailable={() => {
+        changeDate(date); setError('Giờ vừa chọn không còn trống. Vui lòng chọn giờ khác.');
+      }} staff={staff} setStaff={setStaff} guest={guest} />}
     {step === 3 && <><h2 className="mb-5 text-xl font-semibold">Kiểm tra trước khi đặt</h2><div data-testid="booking-recap" className="mb-6 rounded-xl bg-secondary p-5"><strong className="block">{date.split('-').reverse().join('/')} · {time}</strong><p className="mt-2">{staffName} · {duration} phút</p><ul className="my-4 space-y-3">{picked.map(s => <li key={s.madv} className="flex justify-between gap-3"><span>{s.tendv}<small className="block text-muted-foreground">{usages.some(u => u.madv === s.madv) ? 'Dùng 1 buổi gói / quà tặng' : 'Thanh toán dịch vụ'}</small></span><b className="whitespace-nowrap">{money(usages.some(u => u.madv === s.madv) ? 0 : s.gia)}</b></li>)}</ul><div className="flex justify-between border-t border-border pt-3 font-semibold"><span>Còn phải trả</span><span>{money(amount)}</span></div></div>
       <label className="mb-6 block font-medium">Ghi chú cho spa<textarea disabled={busy} className={cn(selectClass, 'mt-2 min-h-24')} value={note} maxLength={2000} placeholder="Ví dụ: cần tư vấn trước khi làm dịch vụ…" onChange={e => setNote(e.target.value)} /></label>
       {amount > 0 ? <fieldset disabled={busy}><legend className="mb-3 font-semibold">Thanh toán</legend><label className="mb-3 flex min-h-11 items-center gap-3 rounded-xl border border-border p-4"><input type="radio" name="payment" value="at_spa" checked={payment === 'at_spa'} onChange={e => setPayment(e.target.value)} /><span>Thanh toán tại spa<small className="block text-muted-foreground">Thanh toán sau khi sử dụng dịch vụ.</small></span></label>
@@ -250,15 +291,18 @@ export default function BookingPage() {
     <div className="booking-actions mt-7 flex flex-wrap justify-between gap-3 border-t border-border pt-5">
       {step > 1 ? <Button variant="outline" disabled={busy} onClick={() => { setError(''); setStep(step - 1); }}>Quay lại</Button> : <span />}
       {step === 1 && <Button data-testid="booking-next" disabled={!picked.length || invalidUsages || busy} onClick={() => { setError(''); setStep(2); }}>Chọn thời gian</Button>}
-      {step === 2 && <Button data-testid="booking-next" disabled={!time || invalidUsages || busy} onClick={continueToReview}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra lịch hẹn'}</Button>}
+      {step === 2 && (guest
+        ? time ? <Button asChild><a href={bookingLoginUrl()}>Đăng nhập để tiếp tục</a></Button> : <Button disabled>Đăng nhập để tiếp tục</Button>
+        : <Button data-testid="booking-next" disabled={!time || invalidUsages || busy} onClick={continueToReview}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra lịch hẹn'}</Button>)}
       {step === 3 && <Button data-testid="booking-submit" disabled={busy || invalidUsages} onClick={submit}>{busy ? 'Đang đặt lịch…' : 'Xác nhận đặt lịch'}</Button>}
     </div>
   </Card></section>
   <button type="button" className="booking-mobile-summary" data-testid="booking-summary-open" aria-haspopup="dialog" disabled={!picked.length} onClick={() => summaryDialog.current?.showModal()}><span>Đã chọn {picked.length} · {money(amount)}</span><span>Xem lựa chọn ↑</span></button>
   <aside className="booking-summary"><dialog ref={summaryDialog} className="booking-summary-dialog" aria-label="Lịch hẹn của bạn"><Card><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">Lịch hẹn của bạn</h2><Button variant="outline" className="booking-summary-close" onClick={() => summaryDialog.current?.close()}>Đóng</Button></div>
-      {!!picked.length && <section className="mt-6 border-t border-border pt-5"><h3 className="mb-3 font-semibold">Dịch vụ đã chọn & lượt liệu trình</h3>{picked.map(s => {
+      {!!picked.length && <section className="mt-6 border-t border-border pt-5"><h3 className="mb-3 font-semibold">{guest ? 'Dịch vụ đã chọn' : 'Dịch vụ đã chọn & lượt liệu trình'}</h3>{picked.map(s => {
         const available = choices(catalogue.treatments, s.madv, date);
         const usage = usages.find(u => u.madv === s.madv);
+        if (guest) return <p key={s.madv} className="mb-3 text-sm">{s.tendv} · {money(s.gia)}</p>;
         return <label key={s.madv} className="mb-4 block text-sm font-medium">{s.tendv}<select disabled={busy} data-treatment-service={s.madv} className={cn(selectClass, 'mt-2')} value={usage?.the_item_id || ''} onChange={e => {
           const choice = available.find(c => c.item.id === Number(e.target.value));
           setUsages(prev => [...prev.filter(u => u.madv !== s.madv), ...(choice ? [{ mathe: choice.treatment.mathe, the_item_id: choice.item.id, madv: s.madv, quantity: 1 as const }] : [])]);
@@ -269,5 +313,5 @@ export default function BookingPage() {
     {picked.length > 0 && <div className="flex flex-wrap gap-2">{picked.map(s => <button type="button" key={s.madv} disabled={busy} className="min-h-11 text-sm text-primary underline" onClick={() => { toggleService(s.madv); setStep(1); }}>Bỏ {s.tendv}</button>)}</div>}
 
     <div className="mt-6 border-t border-border pt-5 text-sm"><p>{date.split('-').reverse().join('/')} {time && `· ${time}`}</p><p className="mt-2 text-muted-foreground">Tổng thời lượng: {duration} phút</p></div><div className="mt-5 flex justify-between gap-2 border-t border-border pt-5"><span>Tạm tính</span><strong data-testid="booking-total" className="text-lg text-primary">{money(amount)}</strong></div><p className="mt-3 text-xs text-muted-foreground">Điểm thưởng và voucher được áp dụng ở bước thanh toán VietQR, hoặc khi thanh toán tại spa.</p>
-  </Card><a className="mt-4 inline-flex min-h-11 items-center text-sm text-primary underline" href="/profile#treatments">Xem liệu trình của tôi</a></dialog></aside></div>;
+  </Card>{!guest && <a className="mt-4 inline-flex min-h-11 items-center text-sm text-primary underline" href="/profile#treatments">Xem liệu trình của tôi</a>}</dialog></aside></div>;
 }

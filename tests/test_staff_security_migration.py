@@ -36,7 +36,8 @@ def test_retire_security_tables_preserves_accounts_and_business(db_url, make_app
         c.execute(text("INSERT INTO staff_security_audit (id,actor_id,action,request_id,created_at) VALUES (1,41,'test','request','2026-11-08 12:00:00')"))
         tables_before = set(inspect(c).get_table_names())
         before = {name: c.execute(text('SELECT * FROM ' + name)).all() for name in tables_before - retired - {'alembic_version'}}
-    _cli(app, 'upgrade')
+    # Exercise the security retirement boundary independently of later migrations.
+    _cli(app, 'upgrade', '20261108_0031')
     with engine.connect() as c:
         assert set(inspect(c).get_table_names()) == tables_before - retired
         assert c.execute(text('SELECT version_num FROM alembic_version')).scalar() == '20261108_0031'

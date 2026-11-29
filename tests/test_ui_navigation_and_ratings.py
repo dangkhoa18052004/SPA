@@ -11,18 +11,6 @@ def _read(path):
         return f.read()
 
 
-
-
-def test_admin_menu_order_follows_daily_tasks():
-    js = _read('app/static/js/admin/admin_layout.js')
-    admin = js[js.index('    admin: ['):js.index('    manager: [')]
-    keys = re.findall(r"menuItem\('(\w+)'", admin)
-    assert keys[:5] == ['dashboard', 'appointments', 'invoices', 'package_sales', 'customers']
-    assert keys[-1] == 'profile'
-    letan = js[js.index('    letan: ['):js.index('    staff: [')]
-    assert 'Đổi quà / Tra mã' in letan  # nhãn dùng bởi kiểm thử quầy quà
-
-
 def test_customer_profile_tabs_order_and_default():
     html = _read('app/templates/customer/profile.html')
     menu = html[html.index('<ul class="profile-menu"'):html.index('</ul>')]

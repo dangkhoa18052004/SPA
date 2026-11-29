@@ -274,8 +274,11 @@ try:
     # Logout keeps the exact entitlement link as the return URL.
     app.config['BROWSER_GUEST'] = True
     browser.navigate(f'/appointments/create?treatment={treatment_id}&service={massage_id}&item={package_item}')
-    browser.wait('document.body.textContent.includes("Đăng nhập để đặt lịch")')
-    assert browser.js(f'document.querySelector("#root a").href.includes(encodeURIComponent("item={package_item}"))')
+    browser.wait('document.querySelector("[data-testid=booking-date]")')
+    browser.set_value('[data-testid=booking-date]', day.isoformat())
+    browser.wait('document.querySelector("[data-slot]")')
+    browser.click('[data-slot]')
+    assert browser.js(f'document.querySelector(\'#root a[href^="/auth/login"]\').href.includes(encodeURIComponent("item={package_item}"))')
     browser.screenshot('guest-return-link')
     print('PASS package + gift, lost-response reconciliation, VietQR synthetic payment, guest deep link', flush=True)
     print('Screenshots: ' + str(artifacts), flush=True)

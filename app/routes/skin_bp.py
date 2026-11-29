@@ -87,6 +87,15 @@ def recommendations(analysis_id):
     return jsonify(success=True, data=recommender.recommend(active_customer().makh, analysis_id))
 
 
+@skin_bp.post('/api/me/skin-analyses/<int:analysis_id>/lesions/<int:lesion_id>/skinive')
+@customer_required
+def skinive(analysis_id, lesion_id):
+    """Skinive second opinion for one stored lesion; body {"consent": SKINIVE_CONSENT_VERSION}."""
+    body = request.get_json(silent=True) or {}
+    consent = body.get('consent') == skin.SKINIVE_CONSENT_VERSION
+    return jsonify(success=True, data=skin.skinive_opinion(active_customer().makh, analysis_id, lesion_id, consent))
+
+
 @skin_bp.delete('/api/me/skin-analyses/<int:analysis_id>')
 @customer_required
 def remove(analysis_id):

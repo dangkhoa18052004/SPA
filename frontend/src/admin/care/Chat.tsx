@@ -8,38 +8,65 @@ import { useChatConversations } from '../../chat-state';
 import { fold, vnd } from '../booking/model';
 import { reconcileMessage, richMessage, utcDate } from './model';
 import type { ChatMessage, Conversation } from './model';
+import { BookingDrawer } from '../booking/BookingDrawer';
+import type { AdminService } from '../booking/model';
 import './care.css';
+import '../booking/booking.css';
 
 type Saved = { text: string; pending?: { text: string; baseline: number[] } };
 function read(key: string): Saved { try { const v = JSON.parse(sessionStorage.getItem(key) || '{}'); return v && typeof v.text === 'string' ? v : { text: '' }; } catch { return { text: '' }; } }
 function write(key: string, value: Saved) { try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* A storage limit must not interrupt sending. */ } }
-function MessageContent({ text }: { text: string }) {
+function MessageContent({ text, onBook, bookingBusy }: { text: string; onBook?: (serviceId: number) => void; bookingBusy: boolean }) {
   const rich = richMessage(text);
-  return <>{rich.image && <img src={rich.image} alt={'name' in rich ? rich.name : 'Ảnh trong tin nhắn'} loading="lazy" onError={e => { e.currentTarget.style.display = 'none'; }} />}{'name' in rich && <p><b>{rich.name}</b><br />{vnd(rich.price!)} · {rich.duration} phút</p>}<span>{rich.text}</span></>;
+  const serviceId = 'serviceId' in rich ? rich.serviceId : undefined;
+  return <>{rich.image && <img src={rich.image} alt={'name' in rich ? rich.name : 'Ảnh trong tin nhắn'} loading="lazy" onError={e => { e.currentTarget.style.display = 'none'; }} />}{'name' in rich && <><p><b>{rich.name}</b><br />{vnd(rich.price!)} · {rich.duration} phút</p>
+    {onBook && typeof serviceId === 'number' && Number.isSafeInteger(serviceId) && serviceId > 0 && <Button type="primary" block className="care-message-book" disabled={bookingBusy} onClick={() => onBook(serviceId)}>Đặt lịch ngay</Button>}</>}<span>{rich.text}</span></>;
 }
-function Thread({ conversation, me, close, refresh }: { conversation: Conversation; me: Me; close: () => void; refresh: () => void }) {
+export function Thread({ conversation, me, close, refresh, compact = false }: { conversation: Conversation; me: Me; close: () => void; refresh: () => void; compact?: boolean }) {
   const id = conversation.maht; const key = `binspa-chat-draft:${me.user.id}:${id}`;
   const [saved, setSaved] = useState<Saved>(() => read(key)); const [messages, setMessages] = useState<ChatMessage[]>([]); const [error, setError] = useState('');
   const [loading, setLoading] = useState(true); const [sending, setSending] = useState(false); const [uncertain, setUncertain] = useState(!!saved.pending);
+  const [booking, setBooking] = useState<{ serviceId: number; services: AdminService[] } | null>(null);
+  const [bookingBusy, setBookingBusy] = useState(false); const [bookingError, setBookingError] = useState('');
   const active = useRef(true); const flight = useRef(false); const box = useRef<HTMLDivElement>(null); const savedRef = useRef(saved);
   const sendLock = useRef(false);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  const inputId = compact ? 'floating-chat-message-input' : 'chat-message-input';
   const { modal } = App.useApp(); const desk = ['admin', 'manager', 'letan'].includes(me.user.role);
+  const canBook = ['admin', 'manager', 'letan', 'staff'].includes(me.user.role) && me.features.admin_booking && !!conversation.makh;
+  async function bookService(serviceId: number) {
+    if (bookingBusy || !canBook) return;
+    setBookingBusy(true); setBookingError('');
+    try {
+      const data = await api<AdminService[] | { services: AdminService[] }>('/api/admin/services');
+      if (!active.current) return;
+      const services = Array.isArray(data) ? data : data.services;
+      if (!services.some(service => service.madv === serviceId && service.active !== false)) {
+        setBookingError('Dịch vụ này hiện không còn nhận đặt lịch. Vui lòng chọn dịch vụ khác.'); return;
+      }
+      setBooking({ serviceId, services });
+    } catch (e) { if (active.current) setBookingError((e as Error).message); }
+    finally { if (active.current) setBookingBusy(false); }
+  }
   function persist(next: Saved) { savedRef.current = next; setSaved(next); write(key, next); }
   async function load() {
     if (flight.current || document.visibilityState !== 'visible') return;
     flight.current = true;
     try {
-      const data = await api<{ messages: ChatMessage[] }>(`/api/chat/conversations/${id}/messages`);
+      const cursor = messagesRef.current.reduce((last, m) => Math.max(last, m.matn), 0);
+      const data = await api<{ messages: ChatMessage[] }>(`/api/chat/conversations/${id}/messages${cursor ? `?after_id=${cursor}` : ''}`);
       if (!active.current) return;
       const nearBottom = !box.current || box.current.scrollHeight - box.current.scrollTop - box.current.clientHeight < 100;
-      setMessages(data.messages); setError(''); setLoading(false);
+      const merged = cursor ? [...messagesRef.current, ...data.messages] : data.messages;
+      messagesRef.current = merged;
+      if (data.messages.length || !cursor) setMessages(merged); setError(''); setLoading(false);
       const pending = savedRef.current.pending;
-      if (pending && reconcileMessage(data.messages, pending.baseline, pending.text, me.user.id).length === 1) {
+      if (pending && reconcileMessage(merged, pending.baseline, pending.text, me.user.id).length === 1) {
         persist({ text: '' }); setUncertain(false);
       }
       if (nearBottom) window.setTimeout(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, 50);
       refresh();
-    } catch (e) { if (active.current) { setError((e as Error).message); setLoading(false); if (e instanceof ApiError && [401, 403, 404].includes(e.status)) setMessages([]); } } finally { flight.current = false; }
+    } catch (e) { if (active.current) { setError((e as Error).message); setLoading(false); if (e instanceof ApiError && [401, 403, 404].includes(e.status)) { messagesRef.current = []; setMessages([]); } } } finally { flight.current = false; }
   }
   useEffect(() => {
     active.current = true; void load();
@@ -60,16 +87,25 @@ function Thread({ conversation, me, close, refresh }: { conversation: Conversati
       } else if (active.current) { setUncertain(true); setError((e as Error).message); await load(); }
     } finally { sendLock.current = false; if (active.current) setSending(false); }
   }
-  return <Card className="care-chat-thread"><Space wrap><Button className="care-chat-back" onClick={close}>← Danh sách</Button><h2>{conversation.customer_name}</h2></Space>
+  return <><Card className="care-chat-thread"><Space wrap><Button className="care-chat-back" onClick={close}>← Danh sách</Button><h2>{conversation.customer_name}</h2></Space>
     <p>{conversation.assigned_staff_name ? `Phụ trách: ${conversation.assigned_staff_name}` : 'Hộp thư chăm sóc chung'}</p>
-    {desk && <Collapse size="small" items={[{ key: 'assign', label: 'Thay đổi người phụ trách', children: <Assignment conversation={conversation} refresh={refresh} /> }]} />}
+    {desk && !compact && <Collapse size="small" items={[{ key: 'assign', label: 'Thay đổi người phụ trách', children: <Assignment conversation={conversation} refresh={refresh} /> }]} />}
     <ResourceState loading={loading} error={error} reload={() => { void load(); }} />
-    <div ref={box} className="care-messages" aria-label="Nội dung hội thoại" aria-live="polite">{messages.map(m => <article key={m.matn} className={`care-message${m.is_from_staff ? ' sent' : ''}`}><MessageContent text={m.noidung} /><small>{m.is_from_staff ? 'Spa' : 'Khách'} · {utcDate(m.thoigian)}</small></article>)}{!loading && !messages.length && !error && <Empty description="Hội thoại chưa có tin nhắn" />}</div>
+    {bookingError && <Alert type="warning" showIcon message={bookingError} closable onClose={() => setBookingError('')} />}
+    <div ref={box} className="care-messages" aria-label="Nội dung hội thoại" aria-live="polite">{messages.map(m => <article key={m.matn} className={`care-message${m.is_from_staff ? ' sent' : ''}`}><MessageContent text={m.noidung} bookingBusy={bookingBusy} onBook={canBook ? serviceId => void bookService(serviceId) : undefined} /><small>{m.is_from_staff ? 'Spa' : 'Khách'} · {utcDate(m.thoigian)}</small></article>)}{!loading && !messages.length && !error && <Empty description="Hội thoại chưa có tin nhắn" />}</div>
     {uncertain && <Alert showIcon type="warning" message="Chưa xác định tin nhắn đã gửi hay chưa" description="Đang đối chiếu lịch sử. Kiểm tra nội dung trước khi gửi thêm để tránh trùng tin." action={<Space direction="vertical"><Button onClick={() => { void load(); }}>Kiểm tra lại</Button><Button onClick={() => modal.confirm({ title: 'Bạn đã kiểm tra lịch sử hội thoại?', content: 'Tin vừa gửi có thể đến trễ. Chỉ tiếp tục soạn sau khi đã kiểm tra; không gửi lại nội dung đã xuất hiện.', okText: 'Đã kiểm tra, tiếp tục soạn', cancelText: 'Chờ kiểm tra thêm', onOk: () => { persist({ text: savedRef.current.text }); setUncertain(false); setError(''); } })}>Tiếp tục soạn sau khi kiểm tra</Button></Space>} />}
-    <div className="care-compose"><label htmlFor="chat-message-input">Tin nhắn cho khách</label><Input.TextArea id="chat-message-input" value={saved.text || ''} disabled={sending || uncertain} rows={3} maxLength={5000} showCount placeholder="Nhập nội dung, sau đó bấm Gửi tin nhắn" onChange={e => persist({ text: e.target.value })} />
-      <Space wrap><Button data-testid="chat-send" type="primary" loading={sending} disabled={!saved.text?.trim() || uncertain || loading || !!error} onClick={() => { void send(); }}>Gửi tin nhắn</Button><span className="muted">Bản đang viết được giữ khi chuyển trang trong tab này.</span></Space>
+    <div className="care-compose"><label htmlFor={inputId}>Tin nhắn cho khách</label><Input.TextArea id={inputId} value={saved.text || ''} disabled={sending || uncertain} rows={compact ? 2 : 3} maxLength={5000} showCount placeholder="Nhập tin nhắn" onChange={e => persist({ text: e.target.value })} onKeyDown={event => {
+      if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (!event.repeat) void send();
+    }} />
+      <Space wrap><Button data-testid="chat-send" type="primary" loading={sending} disabled={!saved.text?.trim() || uncertain || loading || !!error} onClick={() => { void send(); }}>Gửi tin nhắn</Button></Space>
     </div>
-  </Card>;
+  </Card>
+    {booking && <div onKeyDown={event => event.stopPropagation()}><BookingDrawer open services={booking.services} initialCustomer={conversation.makh} initialService={booking.serviceId}
+      fixedCustomer={{ makh: conversation.makh!, hoten: conversation.customer_name }}
+      onClose={() => setBooking(null)} onCreated={() => { setBooking(null); refresh(); }} /></div>}
+  </>;
 }
 function Assignment({ conversation, refresh }: { conversation: Conversation; refresh: () => void }) {
   const people = useResource<{ items: { manv: number; hoten: string }[] }>('/api/admin/conversations/assignees');
@@ -89,7 +125,7 @@ function Inbox({ me }: { me: Me }) {
   return <><div className="page-heading"><h1>Tin nhắn khách hàng</h1><p>Chọn hội thoại để đọc và trả lời khách.</p></div>
     {!r.data && <ResourceState {...r} />}{r.error && r.data && <Alert type="error" message={r.error} action={<Button onClick={r.reload}>Thử lại</Button>} />}
     <div className={`care-chat-grid${selected ? ' has-selection' : ''}`}><Card className="care-chat-sidebar"><div className="care-list"><Input.Search aria-label="Tìm hội thoại" key={q.get('q')} defaultValue={q.get('q') || ''} placeholder="Tên khách hoặc tin nhắn" enterButton="Tìm" onSearch={value => query({ q: value, page: 1 })} /><Select aria-label="Lọc hội thoại" value={q.get('unread') || ''} options={[{ value: '', label: 'Tất cả hội thoại' }, { value: '1', label: 'Có tin chưa đọc' }]} onChange={unread => query({ unread, page: 1 })} />
-      <div className="care-conversations">{visible.map(c => <button className={`care-conversation${c.unread_count ? ' is-unread' : ''}`} key={c.maht} aria-current={selectedId === c.maht ? 'page' : undefined} onClick={() => query({ conversation: c.maht })}><span className="care-conversation-avatar" aria-hidden="true">{c.customer_name?.charAt(0) || 'K'}</span><span className="care-conversation-name">{c.customer_name}</span> <Badge count={c.unread_count} overflowCount={99} /><p>{c.last_message || 'Chưa có tin nhắn'}</p><small>{utcDate(c.last_message_time)}</small></button>)}{!r.loading && !rows.length && <Empty description="Không có hội thoại phù hợp" />}</div><Pagination simple current={page} total={rows.length} pageSize={15} showSizeChanger={false} onChange={page => query({ page })} /></div></Card>
+      <div className="care-conversations">{visible.map(c => <button className={`care-conversation${c.unread_count ? ' is-unread' : ''}`} key={c.maht} aria-current={selectedId === c.maht ? 'page' : undefined} onClick={() => query({ conversation: c.maht })}><span className="care-conversation-avatar" aria-hidden="true">{c.customer_name?.charAt(0) || 'K'}</span><span className="care-conversation-name">{c.customer_name}</span> <Badge count={c.unread_count} overflowCount={99} /><p>{c.last_message || 'Chưa có tin nhắn'}</p><small>{utcDate(c.last_message_time)}</small></button>)}{!r.loading && !r.error && !rows.length && <Empty description="Không có hội thoại phù hợp" />}</div>{rows.length > 0 && <Pagination simple current={page} total={rows.length} pageSize={15} showSizeChanger={false} onChange={page => query({ page })} />}</div></Card>
       {selected ? <Thread key={selected.maht} conversation={selected} me={me} close={() => query({ conversation: null })} refresh={r.reload} /> : <Card className="care-chat-thread"><Empty description={selectedId ? 'Hội thoại không tồn tại hoặc bạn không còn quyền xem' : 'Chọn khách ở danh sách bên cạnh'} /></Card>}
     </div>
   </>;

@@ -27,10 +27,13 @@ export function PackagePayment({ purchaseId, onClose, onPaid, onReceipt, onGift 
   const [cash, setCash] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState('');
+  const [unverified, setUnverified] = useState(false);
+  const inFlight = useRef(false);
   const generation = useRef(0);
   const paidOnce = useRef(false);
-  async function load(id: number) {
+  async function load(id: number, ticket = generation.current) {
     const data = (await api<{ purchase: Purchase }>(`/api/admin/package-sales/${id}`)).purchase;
+    if (ticket !== generation.current) return data;
     setPurchase(data);
     if (data.status === 'paid' && !paidOnce.current) { paidOnce.current = true; onPaid?.(); }
     return data;
@@ -38,6 +41,7 @@ export function PackagePayment({ purchaseId, onClose, onPaid, onReceipt, onGift 
   useEffect(() => {
     const token = ++generation.current; paidOnce.current = false;
     setPurchase(undefined); setError(''); setWaiting(''); setCash(null);
+    setUnverified(false); setBusy(false); inFlight.current = false;
     if (purchaseId === null) return;
     load(purchaseId).then(p => { if (token === generation.current) setCash(due(p)); }).catch(e => { if (token === generation.current) setError(e.message); });
     return () => { generation.current++; };
@@ -50,7 +54,7 @@ export function PackagePayment({ purchaseId, onClose, onPaid, onReceipt, onGift 
     const poll = async () => {
       try { const latest = (await api<{ purchase: Purchase }>(`/api/admin/package-sales/${purchase.id}/status`)).purchase;
         if (token !== generation.current) return;
-        if (latest.status !== 'pending') { await load(purchase.id); return; } } catch { /* retry while open */ }
+        if (latest.status !== 'pending') { await load(purchase.id, token); return; } } catch { /* retry while open */ }
       if (token !== generation.current) return;
       if (Date.now() < deadline) timer = window.setTimeout(poll, 5000);
       else setWaiting('Đã dừng chờ tự động. Bấm "Kiểm tra thanh toán" khi khách đã chuyển khoản.');
@@ -60,15 +64,30 @@ export function PackagePayment({ purchaseId, onClose, onPaid, onReceipt, onGift 
   }, [purchase?.id, purchase?.status, purchase?.payment?.description]);
 
   async function settle(action: () => Promise<unknown>) {
-    if (!purchase || busy) return;
-    setBusy(true);
-    try { await action(); await load(purchase.id); }
+    if (!purchase || busy || inFlight.current || unverified) return;
+    const ticket = generation.current;
+    inFlight.current = true; setBusy(true);
+    try { await action(); if(ticket === generation.current) await load(purchase.id, ticket); }
     catch (e) {
       const err = e as ApiError;
-      try { const latest = await load(purchase.id); if (latest.status === 'paid') return; } catch { /* keep the original error */ }
-      message.error(err.status === 0 ? 'Chưa rõ kết quả. Đã kiểm tra lại: phiếu vẫn chờ thanh toán.' : err.message);
-    } finally { setBusy(false); }
+      if(ticket !== generation.current) return;
+      try { const latest = await load(purchase.id, ticket); if (latest.status === 'paid') return;
+        if(ticket === generation.current) message.error(err.status === 0 ? 'Đã kiểm tra lại: phiếu chưa thanh toán.' : err.message);
+      } catch { if(ticket === generation.current) setUnverified(true); }
+    } finally { if(ticket === generation.current) { setBusy(false); inFlight.current = false; } }
   }
+  async function verify() {
+    if (!purchase || inFlight.current) return;
+    const ticket = generation.current; inFlight.current = true; setBusy(true);
+    try { await load(purchase.id, ticket); if(ticket === generation.current) setUnverified(false); }
+    catch { /* The result stays unknown until a successful read. */ }
+    finally { if(ticket === generation.current) { setBusy(false); inFlight.current = false; } }
+  }
+  useEffect(() => {
+    if(!unverified) return;
+    const online = () => { void verify(); }; window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
+  }, [unverified, purchaseId]);
   const p = purchase;
   return <Modal open={purchaseId !== null} onCancel={() => { if (!busy) onClose(); }} footer={null} destroyOnHidden maskClosable={!busy} width={560}
     title={p ? `Thanh toán gói · ${p.receipt_code}` : 'Thanh toán gói'}>
@@ -88,6 +107,8 @@ export function PackagePayment({ purchaseId, onClose, onPaid, onReceipt, onGift 
           ...(Number(p.reward_discount) ? [{ key: 'v', label: `Voucher${p.reward_code ? ` (${p.reward_code})` : ''}`, children: `−${vnd(p.reward_discount!)}` }] : []),
           ...(Number(p.loyalty_discount) ? [{ key: 'pt', label: `Điểm thưởng (${p.points_used} điểm)`, children: `−${vnd(p.loyalty_discount!)}` }] : []),
           { key: 'due', label: 'Cần thanh toán', children: <strong data-testid="package-payable">{vnd(due(p))}</strong> }]} />
+        {unverified ? <Alert type="warning" message={`Chưa xác minh được thanh toán ${p.receipt_code}. Không thu thêm tiền cho đến khi kiểm tra được kết quả.`}
+          action={<Button loading={busy} onClick={() => void verify()}>Kiểm tra lại</Button>} /> : <>
         <LoyaltyEditor base={`/api/admin/packages/purchases/${p.id}`} makh={p.makh} kind="package_purchase" version={p.payable_amount}
           onChanged={async () => { const data = await load(p.id); setCash(due(data)); }} />
         <Divider />
@@ -109,7 +130,7 @@ export function PackagePayment({ purchaseId, onClose, onPaid, onReceipt, onGift 
             <p role="status" className="muted">{waiting}</p>
             <Button loading={busy} onClick={() => settle(async () => undefined)}>Kiểm tra thanh toán</Button>
           </div>
-          : <Alert type="warning" showIcon message="VietQR tạm thời chưa khả dụng. Hãy tạo phiếu tiền mặt hoặc thử lại sau." />}
+          : <Alert type="warning" showIcon message="VietQR tạm thời chưa khả dụng. Hãy tạo phiếu tiền mặt hoặc thử lại sau." />}</>}
       </div>}
   </Modal>;
 }

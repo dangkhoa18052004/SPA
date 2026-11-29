@@ -12,6 +12,7 @@ export type Treatment = {
 export type TreatmentUsage = {
   id: number; malh: number; the_item_id: number; tendv: string; source_type?: string;
   state: string; consumed_at?: string; released_at?: string; reserved_at?: string;
+  appointment_at?: string; technician_name?: string | null;
 };
 type Purchase = { id: number; tengoi: string; status: string; payable_amount?: number | string; amount: number | string };
 const labels: Record<string, string> = { active: 'Đang sử dụng', used_up: 'Đã dùng hết', expired: 'Hết hạn', cancelled: 'Đã hủy', reserved: 'Đang giữ lượt', consumed: 'Đã sử dụng', released: 'Đã trả lại lượt' };
@@ -38,7 +39,7 @@ function itemHtml(item: TreatmentItem, treatment: Treatment) {
   </li>`;
 }
 
-export function treatmentCard(treatment: Treatment) {
+export function treatmentDetail(treatment: Treatment) {
   const id = Number(treatment.mathe);
   const groups = ['package', 'gift'].map(source => {
     const items = treatment.items.filter(item => (item.source_type || 'package') === source);
@@ -47,12 +48,24 @@ export function treatmentCard(treatment: Treatment) {
   return `<article class="customer-treatment" aria-labelledby="treatment-title-${id}">
     <header class="customer-treatment-header"><img src="${esc(treatment.image_url || '/static/images/default-package.svg')}" alt="" width="96" height="72" loading="lazy" onerror="this.onerror=null;this.src='/static/images/default-package.svg'"><div><p class="customer-treatment-note">Liệu trình #${id}</p><h3 id="treatment-title-${id}">${esc(treatment.tengoi)}</h3></div>${badge(treatment.status)}</header>
     <dl class="customer-treatment-dates"><div><dt>Ngày mua</dt><dd>${date(treatment.purchased_at)}</dd></div><div><dt>Kích hoạt</dt><dd>${date(treatment.activated_at)}</dd></div><div><dt>Hạn gói gốc</dt><dd>${treatment.expires_at ? date(treatment.expires_at) : 'Vô thời hạn'}</dd></div></dl>
-    ${groups}<footer class="customer-treatment-footer"><button type="button" class="btn btn-outline" data-history="${id}" aria-controls="history-${id}" aria-expanded="false">Xem lịch sử sử dụng</button><div id="history-${id}" class="customer-treatment-history" role="region" aria-label="Lịch sử liệu trình #${id}" hidden></div></footer>
+    ${groups}<section class="customer-treatment-history" aria-label="Lịch sử sử dụng"><h4>Lịch sử sử dụng</h4>${treatmentHistory((treatment as Treatment & {history?: TreatmentUsage[]}).history || [])}</section>
   </article>`;
 }
 
+export function treatmentCard(treatment: Treatment) {
+  const sum = (key: 'consumed' | 'reserved' | 'available_sessions') => treatment.items.reduce((n, i) => n + number(i[key]), 0);
+  const available = treatment.items.filter(i => i.usable && treatment.status !== 'cancelled').reduce((n, i) => n + number(i.available_sessions), 0);
+  return `<article class="customer-treatment customer-treatment-compact">
+    <img class="customer-treatment-cover" src="${esc(treatment.image_url || '/static/images/default-package.svg')}" alt="" width="400" height="180" loading="lazy" onerror="this.onerror=null;this.src='/static/images/default-package.svg'">
+    <div class="customer-treatment-card-body">${badge(treatment.status)}<h3>${esc(treatment.tengoi)}</h3>
+    <p class="customer-treatment-note">${treatment.items.length} dịch vụ · Liệu trình #${Number(treatment.mathe)}</p>
+    <dl class="customer-treatment-counts"><div><dt>Có thể đặt</dt><dd>${available}</dd></div><div><dt>Đang giữ</dt><dd>${sum('reserved')}</dd></div><div><dt>Đã dùng</dt><dd>${sum('consumed')}</dd></div></dl>
+    <p class="customer-treatment-note">Hạn gói: ${treatment.expires_at ? date(treatment.expires_at) : 'Vô thời hạn'}</p>
+    <button type="button" class="btn btn-outline" data-treatment-detail="${Number(treatment.mathe)}">Chi tiết</button></div></article>`;
+}
+
 export function treatmentHistory(rows: TreatmentUsage[]) {
-  return rows.length ? `<ol class="customer-treatment-timeline">${rows.map(row => `<li><div><strong>${esc(row.tendv)}</strong><span>${esc(labels[row.state] || 'Chưa xác định')}</span></div><p>${row.source_type === 'gift' ? 'Lượt tặng' : 'Lượt trong gói'} · Lịch hẹn #${Number(row.malh)} · ${date(row.consumed_at || row.released_at || row.reserved_at)}</p></li>`).join('')}</ol>` : '<p role="status">Liệu trình chưa có lịch sử sử dụng.</p>';
+  return rows.length ? `<ol class="customer-treatment-timeline">${rows.map(row => `<li><div><strong>${esc(row.tendv)}</strong><span>${esc(labels[row.state] || 'Chưa xác định')}</span></div><p>${row.source_type === 'gift' ? 'Lượt tặng' : 'Lượt trong gói'} · Lịch hẹn #${Number(row.malh)} · ${date(row.appointment_at || row.consumed_at || row.released_at || row.reserved_at)}</p><p>${row.state === 'consumed' ? 'Kỹ thuật viên thực hiện' : 'Kỹ thuật viên được phân công'}: <strong>${esc(row.technician_name || (row.state === 'consumed' ? 'Chưa có thông tin' : 'Spa sắp xếp'))}</strong></p></li>`).join('')}</ol>` : '<p role="status">Liệu trình chưa có lịch sử sử dụng.</p>';
 }
 
 export function pendingPurchases(rows: Purchase[]) {
@@ -61,7 +74,7 @@ export function pendingPurchases(rows: Purchase[]) {
 }
 
 export const customerTreatments = {
-  card: treatmentCard, history: treatmentHistory, purchases: pendingPurchases,
+  card: treatmentCard, detail: treatmentDetail, history: treatmentHistory, purchases: pendingPurchases,
   loading: (message = 'Đang tải liệu trình…') => `<div class="customer-treatment-state" role="status">${esc(message)}</div>`,
   error: (message: string, retry?: 'treatments' | 'purchases') => `<div class="customer-treatment-state" role="alert"><p>${esc(message)}</p>${retry ? `<button type="button" class="btn btn-outline" data-retry-${retry}>Thử lại</button>` : ''}</div>`,
   empty: () => '<div class="package-empty customer-treatment-state"><h3>Bạn chưa có liệu trình nào</h3><p>Các gói đã thanh toán và được kích hoạt sẽ hiển thị tại đây.</p><a class="btn btn-primary" href="/packages">Xem gói dịch vụ</a></div>',

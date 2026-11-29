@@ -15,8 +15,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     {% block extra_css %}{% endblock %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/customers/responsive.css', v='1.1') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-chat.css', v='1.1') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/customers/catalog.css', v='1.2') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-chat.css', v='1.4') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/customers/catalog.css', v='1.4') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chat-theme.css', v='1.0') }}">
     {% if customer_ui_assets %}
     {% for stylesheet in customer_ui_assets.styles %}<link rel="stylesheet" href="{{ url_for('static', filename='portal/' + stylesheet) }}">{% endfor %}
@@ -58,38 +58,12 @@
                 <!-- User Menu -->
                 <div class="user-menu">
                     <button class="user-btn" id="userBtn" type="button" aria-label="Tài khoản">
-                        {% if session.get('user_id') and session.get('user_type') == 'customer' %}
-                            {% if session.get('avatar') %}
-                                <img src="{{ url_for('profile.get_avatar', filename=session.get('avatar')) }}" alt="Avatar" class="user-avatar" onerror="this.onerror=null; this.src='/static/images/default-avatar.svg';">
-                            {% else %}
-                                <i class="fas fa-user-circle"></i>
-                            {% endif %}
-                        {% else %}
-                            <i class="fas fa-user-circle"></i>
-                        {% endif %}
+                        <i class="fas fa-user-circle"></i>
                         <i class="fas fa-chevron-down"></i>
                     </button>
                     <div class="user-dropdown" id="userDropdown">
-                        {% if session.get('user_id') and session.get('user_type') == 'customer' %}
-                            <a href="/profile" data-lang-vi="Thông tin cá nhân" data-lang-en="Profile">
-                                <i class="fas fa-user"></i> Thông tin cá nhân
-                            </a>
-                            {% if config.SKIN_ANALYSIS_ENABLED %}
-                            <a href="/skin-analysis">
-                                <i class="fas fa-camera"></i> Soi da bằng AI
-                            </a>
-                            {% endif %}
-                            <a href="#" onclick="logout()" data-lang-vi="Đăng xuất" data-lang-en="Logout">
-                                <i class="fas fa-sign-out-alt"></i> Đăng xuất
-                            </a>
-                        {% else %}
-                            <a href="/auth/login" data-lang-vi="Đăng nhập" data-lang-en="Login">
-                                <i class="fas fa-sign-in-alt"></i> Đăng nhập
-                            </a>
-                            <a href="/auth/register" data-lang-vi="Đăng ký" data-lang-en="Register">
-                                <i class="fas fa-user-plus"></i> Đăng ký
-                            </a>
-                        {% endif %}
+                        <a href="/auth/login" data-lang-vi="Đăng nhập" data-lang-en="Login"><i class="fas fa-sign-in-alt"></i> Đăng nhập</a>
+                        <a href="/auth/register" data-lang-vi="Đăng ký" data-lang-en="Register"><i class="fas fa-user-plus"></i> Đăng ký</a>
                     </div>
                 </div>
 
@@ -215,12 +189,12 @@
         </div>
     </div>
 
-    <script src="{{ url_for('static', filename='js/customers/auth-session.js', v='1.2') }}"></script>
+    <script src="{{ url_for('static', filename='js/customers/auth-session.js', v='1.3') }}"></script>
     {% if config.get('RECOMMENDATION_METRICS_ENABLED') %}<script src="{{ url_for('static', filename='js/customers/recommendation-metrics.js') }}"></script>{% endif %}
     <script src="{{ url_for('static', filename='js/customers/recommendations.js', v='2.2') }}"></script>
     <script src="{{ url_for('static', filename='js/loyalty-payment.js', v='2.4') }}"></script>
-    <script src="{{ url_for('static', filename='js/customers/main.js', v='20261107.3') }}"></script>
-    <script src="{{ url_for('static', filename='js/ai_chat.js', v='1.3') }}"></script>
+    <script src="{{ url_for('static', filename='js/customers/main.js', v='20261129.1') }}"></script>
+    <script src="{{ url_for('static', filename='js/ai_chat.js', v='1.8') }}"></script>
     {% block extra_js %}{% endblock %}
     {% if customer_ui_assets %}<script type="module" src="{{ url_for('static', filename='portal/' + customer_ui_assets.entry) }}"></script>{% endif %}
 </body>

@@ -18,6 +18,29 @@ async page=>{
     assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'No overflow');
     if(width<768)await page.keyboard.press('Escape');checks.push({width,sourceInSummary:true,paging:6});
   }
+  // A full day suggests a specific time. Only the new day's availability can validate it.
+  for (const available of [true,false]) {
+    await page.goto(base+'/appointments/create?service=1');
+    const suggestedDate='2099-01-07';
+    await page.route('**/api/appointments/available-slots?**', async route=>{
+      const date=new URL(route.request().url()).searchParams.get('date');
+      await route.fulfill({json:{date, duration_minutes:30, day_status:'open',
+        slots:date===suggestedDate?[{time:'10:30',available}]:[],
+        suggestions:date===suggestedDate?[]:[{date:suggestedDate,time:'10:30'}]}});
+    });
+    try {
+      await page.getByTestId('booking-next').click();
+      await page.getByRole('button',{name:'07/01/2099 · 10:30'}).click();
+      assert(await page.getByTestId('booking-date').inputValue()===suggestedDate,'Suggestion selects the date');
+      if (available) {
+        await page.locator('[data-slot="10:30"][aria-pressed="true"]').waitFor();
+        assert(await page.getByTestId('booking-next').isEnabled(),'Suggestion is ready to continue');
+      } else {
+        await page.getByText('Ngày này không còn giờ trống phù hợp.',{exact:false}).waitFor();
+        await page.waitForFunction(()=>document.querySelector('[data-testid="booking-next"]')?.disabled);
+      }
+    } finally { await page.unroute('**/api/appointments/available-slots?**'); }
+  }
   // Real local API: lost response after creation; never blindly POST again.
   await page.goto(base+'/appointments/create?service=1');await page.getByTestId('booking-next').click();
   const date=await page.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+3);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;});

@@ -352,13 +352,15 @@ def test_available_slots_reflects_actual_availability(app, client, seed_data):
 # =========================================================================
 def test_status_normalization_and_migration_integrity(app):
     """Test 12: Đảm bảo AppointmentStatus chuẩn hóa code và mapping tiếng Việt chuẩn."""
-    assert AppointmentStatus.normalize("Chờ xác nhận") == AppointmentStatus.PENDING
+    assert AppointmentStatus.normalize("Chờ xác nhận") == AppointmentStatus.CONFIRMED
+    assert AppointmentStatus.normalize('pending') == AppointmentStatus.CONFIRMED
+    assert AppointmentStatus.PENDING not in AppointmentStatus.ALL
     assert AppointmentStatus.normalize("Đã xác nhận") == AppointmentStatus.CONFIRMED
     assert AppointmentStatus.normalize("Đang thực hiện") == AppointmentStatus.IN_PROGRESS
     assert AppointmentStatus.normalize("Đã hoàn thành") == AppointmentStatus.COMPLETED
     assert AppointmentStatus.normalize("Đã hủy") == AppointmentStatus.CANCELLED
 
-    assert AppointmentStatus.to_vietnamese(AppointmentStatus.PENDING) == "Chờ xác nhận"
+    assert AppointmentStatus.to_vietnamese(AppointmentStatus.PENDING) == "Đã xác nhận"
     assert AppointmentStatus.to_vietnamese(AppointmentStatus.CONFIRMED) == "Đã xác nhận"
     assert AppointmentStatus.to_vietnamese(AppointmentStatus.IN_PROGRESS) == "Đang thực hiện"
     assert AppointmentStatus.to_vietnamese(AppointmentStatus.COMPLETED) == "Đã hoàn thành"

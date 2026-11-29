@@ -117,6 +117,15 @@ class Config:
     AI_SKIN_URL = os.getenv("AI_SKIN_URL", "http://127.0.0.1:8008")
     AI_SKIN_KEY = os.getenv("AI_SKIN_KEY", "")
     AI_SKIN_TIMEOUT = int(os.getenv("AI_SKIN_TIMEOUT", "60"))
+    # Engine của dịch vụ AI: 'tiered' (api/server.py, 5 loại mụn, POST /analyze) hoặc 'c3' (C3 S1T1 bản nghiên cứu,
+    # 8 lớp gồm nám và sẹo, POST /api/analyze, thường ở http://127.0.0.1:8012). AI_SKIN_C3_SEED: 2026 | 43 | 44.
+    AI_SKIN_ENGINE = os.getenv("AI_SKIN_ENGINE", "tiered").strip().lower()
+    AI_SKIN_C3_SEED = int(os.getenv("AI_SKIN_C3_SEED", "2026"))
+    # Ý kiến thứ hai từ Skinive cho từng nốt (dịch vụ ngoài, qua BinSpa_AI derm_service.py, thường cổng 8015).
+    # Để trống = tắt. Vùng ảnh quanh nốt được gửi tới và lưu phía Skinive; khách phải đồng ý riêng mỗi lần.
+    SKINIVE_URL = os.getenv("SKINIVE_URL", "")
+    SKINIVE_KEY = os.getenv("SKINIVE_KEY", "")
+    SKINIVE_TIMEOUT = int(os.getenv("SKINIVE_TIMEOUT", "120"))
     # Gemini gợi ý dịch vụ từ kết quả soi da. Tắt mặc định; chỉ gợi ý các dịch vụ spa đã duyệt cho từng loại mụn,
     # JSON dạng {"papule": [madv, ...], "pustule": [...]} (để trống = không có dịch vụ để gợi ý).
     SKIN_RECOMMENDATIONS_ENABLED = _is_truthy(os.getenv('SKIN_RECOMMENDATIONS_ENABLED', 'false'))
