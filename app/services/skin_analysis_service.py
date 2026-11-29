@@ -40,6 +40,7 @@ import io
 import math
 import os
 import uuid
+from threading import Lock
 from datetime import datetime
 
 import requests
@@ -52,6 +53,7 @@ CONSENT_VERSION = '2026-10-21'
 FORMATS = {'JPEG', 'PNG', 'WEBP', 'MPO'}
 MAX_PIXELS = 40_000_000
 MAX_SIDE = 4096
+_image_preparation_lock = Lock()
 TYPE_LABELS = {
     'closed_comedo': 'Mụn đầu trắng',
     'open_comedo': 'Mụn đầu đen',
@@ -90,20 +92,24 @@ def prepare_image(data):
     """bytes -> (JPEG bytes, width, height), EXIF orientation applied."""
     from PIL import Image, ImageOps
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS
-    try:
-        img = Image.open(io.BytesIO(data))
-        if img.format not in FORMATS:
-            raise SkinAnalysisError('Chỉ nhận ảnh JPG, PNG hoặc WebP.')
-        img = ImageOps.exif_transpose(img).convert('RGB')
-    except SkinAnalysisError:
-        raise
-    except Exception:
-        raise SkinAnalysisError('Không đọc được ảnh. Vui lòng chọn ảnh khác.')
-    if max(img.size) > MAX_SIDE:
-        img.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
-    out = io.BytesIO()
-    img.save(out, 'JPEG', quality=92)
-    return out.getvalue(), img.width, img.height
+    # Decode one upload at a time and shrink before allocating RGB/EXIF copies.
+    # The lock covers preparation only, never the remote model request.
+    with _image_preparation_lock:
+        try:
+            with Image.open(io.BytesIO(data)) as original:
+                if original.format not in FORMATS:
+                    raise SkinAnalysisError('Chỉ nhận ảnh JPG, PNG hoặc WebP.')
+                if original.width * original.height > MAX_PIXELS:
+                    raise SkinAnalysisError('Ảnh quá lớn. Vui lòng chọn ảnh không quá 40 triệu điểm ảnh.')
+                original.draft('RGB', (MAX_SIDE, MAX_SIDE))
+                original.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
+                with ImageOps.exif_transpose(original) as oriented, oriented.convert('RGB') as image, io.BytesIO() as out:
+                    image.save(out, 'JPEG', quality=92)
+                    return out.getvalue(), image.width, image.height
+        except SkinAnalysisError:
+            raise
+        except Exception:
+            raise SkinAnalysisError('Không đọc được ảnh. Vui lòng chọn ảnh khác.')
 
 
 def call_ai(jpeg):

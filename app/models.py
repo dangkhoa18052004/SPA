@@ -84,7 +84,8 @@ class DichVu(db.Model):
     discount_rules = db.Column(db.JSON, nullable=True)
     thoiluong = db.Column(db.Integer) # Thời lượng tính bằng phút
     donvitinh = db.Column(db.String(50))
-    anhdichvu = db.Column(db.LargeBinary) # Sử dụng LargeBinary cho kiểu bytea
+    # Photo bytes are fetched only when explicitly used, never in appointment joins.
+    anhdichvu = deferred(db.Column(db.LargeBinary))
     active = db.Column(db.Boolean, default=True)
     mota = db.Column(db.Text)
     post_care_instructions = db.Column(db.Text, nullable=True)
@@ -424,7 +425,7 @@ class GoiDichVu(db.Model):
     mota = db.Column(db.Text)
     giagoi = db.Column(db.Numeric(12, 2), nullable=False)
     validity_months = db.Column(db.Integer, nullable=True)
-    anhgoi = db.Column(db.LargeBinary)
+    anhgoi = deferred(db.Column(db.LargeBinary))
     active = db.Column(db.Boolean, nullable=False, default=True)
     customer_sale_enabled = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
     staff_sale_enabled = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())

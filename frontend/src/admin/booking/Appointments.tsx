@@ -81,7 +81,7 @@ export default function Appointments({ me }: { me: Me }) {
   const list = useResource<AppointmentRow[] | { appointments: AppointmentRow[] }>(listPath);
   const statsParams = new URLSearchParams(Object.entries(dates || {}).filter(([, v]) => v) as [string, string][]);
   const stats = useResource<{ statistics: Statistics }>(dates === null ? '' : `/api/admin/appointments/statistics?${statsParams}`);
-  const servicesResource = useResource<AdminService[] | { services: AdminService[] }>('/api/admin/services');
+  const servicesResource = useResource<AdminService[] | { services: AdminService[] }>('/api/admin/services?images=url');
   const services = useMemo(() => { const d = servicesResource.data; return Array.isArray(d) ? d : d?.services || []; }, [servicesResource.data]);
   const rows = useMemo(() => { const d = list.data; return !listPath || !d ? [] : Array.isArray(d) ? d : d.appointments || []; }, [list.data, listPath]);
   const visible = rows.filter(r => matchesAppointment(r, search) && (!staffOnly || !statusFilter || appointmentStatus(r.trangthai) === statusFilter));
