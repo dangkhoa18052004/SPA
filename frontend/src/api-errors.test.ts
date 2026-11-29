@@ -100,6 +100,48 @@ describe('authenticated API error handling', () => {
     await expect(api('/sensitive')).rejects.toMatchObject({ code: 'session_expired' });
     expect(values.has('admin_token')).toBe(false);
   });
+  it.each(['Signature verification failed', 'Not enough segments', 'Invalid header string'])('expires an invalid JWT reported as 422: %s', async msg => {
+    values.set('admin_role', 'admin'); values.set('admin_user', '{"manv":1}');
+    Object.assign(window.location, { pathname: '/admin/dashboard', search: '' });
+    fetchMock.mockResolvedValue(response(422, { msg }));
+    await expect(api('/api/me/operations')).rejects.toMatchObject({ code: 'session_expired' });
+    expect(values.has('admin_token')).toBe(false);
+    expect(values.has('admin_role')).toBe(false);
+    expect(values.has('admin_user')).toBe(false);
+    expect(window.location.assign).toHaveBeenCalledWith('/admin/login?next=%2Fadmin%2Fdashboard');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    { message: 'Dữ liệu không hợp lệ', errors: { price: 'invalid' } },
+    { msg: 'Giá dịch vụ không hợp lệ' },
+    { msg: 'Invalid signature', success: false, message: 'Chứng từ không hợp lệ' },
+  ])('keeps the session for business validation failures: %j', async data => {
+    fetchMock.mockResolvedValue(response(422, data));
+    await expect(api('/invoices', { method: 'POST' })).rejects.toMatchObject({ status: 422, code: 'request_failed' });
+    expect(values.get('admin_token')).toBe('original-token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('expires an invalid JWT on password changes without treating it as a wrong current password', async () => {
+    fetchMock.mockResolvedValue(response(422, { msg: 'Signature verification failed' }));
+    await expect(api('/api/profile/change-password', { method: 'PUT' })).rejects.toMatchObject({ code: 'session_expired' });
+    expect(values.has('admin_token')).toBe(false);
+  });
+  it('does not let an old invalid-token response log out a newly signed-in account', async () => {
+    let finish!: (value: unknown) => void;
+    fetchMock.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const old = api('/api/me/operations');
+    const outcome = expect(old).rejects.toMatchObject({ code: 'session_changed' });
+    values.set('admin_token', 'new-token');
+    finish(response(422, { msg: 'Signature verification failed' }));
+    await outcome;
+    expect(values.get('admin_token')).toBe('new-token');
+  });
+  it('expires an invalid JWT returned by a file download', async () => {
+    fetchMock.mockResolvedValue(response(422, { msg: 'Signature verification failed' }));
+    await expect(downloadFile('/report', 'report.csv')).rejects.toMatchObject({ code: 'session_expired' });
+    expect(values.has('admin_token')).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
   it('keeps a wrong current password separate from session expiry', async () => {
     fetchMock.mockResolvedValue(response(401, { message: 'Sai mật khẩu hiện tại' }));
     await expect(api('/api/profile/change-password', { method: 'PUT' })).rejects.toMatchObject({ status: 401 });
