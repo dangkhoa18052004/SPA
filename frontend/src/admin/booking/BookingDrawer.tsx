@@ -74,7 +74,7 @@ export function BookingDrawer({ open, services: baseServices, initialCustomer, i
   useEffect(() => {
     let active = true;
     setPriced(null); setPricingError('');
-    if (open && customer !== null) api<{services: AdminService[]}>(`/api/admin/service-prices?makh=${customer}`)
+    if (open && customer !== null) api<{services: AdminService[]}>(`/api/admin/service-prices?makh=${customer}&images=url`)
       .then(r => {if(active) setPriced(r.services);})
       .catch(e => {if(active) setPricingError((e as Error).message);});
     return () => {active = false;};

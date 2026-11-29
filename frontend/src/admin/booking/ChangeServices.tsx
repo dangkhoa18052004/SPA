@@ -33,7 +33,7 @@ export function ChangeServices({ malh, canUseTreatments, services, onClose, onSa
         const data = (await api<{ appointment: AppointmentDetail }>(`/api/admin/appointments/${malh}`)).appointment;
         if (!active) return;
         setDetail(data); setSelected(data.services.map(s => s.madv));
-        const prices = await api<{services: AdminService[]}>(`/api/admin/service-prices?makh=${data.khachhang?.makh}&malh=${malh}`);
+        const prices = await api<{services: AdminService[]}>(`/api/admin/service-prices?makh=${data.khachhang?.makh}&malh=${malh}&images=url`);
         if (!active) return;
         setPriced(prices.services); setPricingReady(true);
         if (canUseTreatments && data.khachhang) {

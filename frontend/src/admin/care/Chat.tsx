@@ -38,7 +38,7 @@ export function Thread({ conversation, me, close, refresh, compact = false }: { 
     if (bookingBusy || !canBook) return;
     setBookingBusy(true); setBookingError('');
     try {
-      const data = await api<AdminService[] | { services: AdminService[] }>('/api/admin/services');
+      const data = await api<AdminService[] | { services: AdminService[] }>('/api/admin/services?images=url');
       if (!active.current) return;
       const services = Array.isArray(data) ? data : data.services;
       if (!services.some(service => service.madv === serviceId && service.active !== false)) {

@@ -28,7 +28,7 @@ function ServiceForm({ editing, categories, onClose, onSaved, reloadCategories }
   const [preview, setPreview] = useState('');
   const isNew = editing === 'new';
   const current = editing && editing !== 'new' ? editing : null;
-  useEffect(() => { setFile(null); setPreview(current ? (current.anhdichvu ? serviceImage(current) : '') : ''); }, [editing]);
+  useEffect(() => { setFile(null); setPreview(current ? (current.image_url || current.anhdichvu ? serviceImage(current) : '') : ''); }, [editing]);
   function close() {
     if (busy) return;
     if (!form.isFieldsTouched() && !file) { onClose(); return; }
@@ -105,7 +105,7 @@ function ServiceForm({ editing, categories, onClose, onSaved, reloadCategories }
 /** Service catalogue: same /api/admin/services as before; only roles the API allows can edit. */
 function ServiceList() {
   const [query, setQuery] = useQuery();
-  const resource = useResource<CatalogService[]>('/api/admin/services');
+  const resource = useResource<CatalogService[]>('/api/admin/services?images=url');
   const categoriesResource = useResource<{ categories: Category[] }>('/api/admin/service-categories?include_hidden=1');
   const [categoryEditor, setCategoryEditor] = useState<Category | 'new' | null>(null);
   const [managingCategories, setManagingCategories] = useState(false);

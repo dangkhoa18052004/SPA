@@ -14,6 +14,31 @@ from ..services.service_pricing import validate_rules
 service_manage_bp = Blueprint("service_manage", __name__)
 
 
+def catalogue_rows(query, lightweight):
+    if lightweight:
+        return query.with_entities(DichVu, DichVu.anhdichvu.isnot(None)).all()
+    from sqlalchemy.orm import undefer
+    return [(service, bool(service.anhdichvu)) for service in query.options(undefer(DichVu.anhdichvu)).all()]
+
+
+def catalogue_photo(service, has_image):
+    if not has_image:
+        return None
+    if service.active:
+        # A refreshed admin catalogue must show an image replacement immediately.
+        return f'/api/services/{service.madv}/image?width=480&v={g.request_id}'
+    # Inactive photos must remain private. Return only a bounded thumbnail inside
+    # this authenticated response rather than opening a new public image route.
+    from ..services.catalog_images import ThumbnailCache
+    from PIL import UnidentifiedImageError, Image
+    cache = current_app.extensions.setdefault('service_thumbnails', ThumbnailCache())
+    try:
+        encoded = cache.render(bytes(service.anhdichvu), 480)
+    except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
+        return None
+    return 'data:image/webp;base64,' + base64.b64encode(encoded).decode('ascii')
+
+
 @service_manage_bp.get('/service-prices')
 @roles_required('admin', 'manager', 'letan', 'staff')
 def customer_prices():
@@ -38,7 +63,10 @@ def customer_prices():
     if not customer or customer.trangthai != 'active':
         return jsonify(msg='Khách hàng không tồn tại hoặc đã ngừng hoạt động'), 404
     ctx = service_pricing.context(customer_id)
-    rows = [serialize_service(s, ctx) for s in DichVu.query.filter_by(active=True).all()]
+    lightweight = request.args.get('images') == 'url'
+    rows = [dict(serialize_service(s, ctx, include_image=not lightweight),
+                 **({'image_url': catalogue_photo(s, has_image)} if lightweight else {}))
+            for s, has_image in catalogue_rows(DichVu.query.filter_by(active=True), lightweight)]
     if g.current_user.role == 'staff':
         for row in rows:
             row.pop('discount_label', None)  # The quote need not disclose the customer's rank.
@@ -120,7 +148,8 @@ def category_value(raw, current_id=None):
 def get_services_admin():
     """Lấy danh sách dịch vụ cho admin (có thể thấy tất cả, kể cả inactive)"""
     try:
-        services = DichVu.query.all()
+        lightweight = request.args.get('images') == 'url'
+        services = catalogue_rows(DichVu.query, lightweight)
         can_see_commission = getattr(getattr(g, 'current_user', None), 'role', None) in ('admin', 'manager')
         result = [{
             "madv": s.madv,
@@ -131,14 +160,18 @@ def get_services_admin():
             "post_care_instructions": s.post_care_instructions or "",
             "active": s.active,
             "category_id": s.category_id,
-            "anhdichvu": base64.b64encode(s.anhdichvu).decode('utf-8') if s.anhdichvu else None,
+            "anhdichvu": base64.b64encode(s.anhdichvu).decode('utf-8') if not lightweight and has_image else None,
+            **({'image_url': catalogue_photo(s, has_image)} if lightweight else {}),
             **({
                 "discount_rules": s.discount_rules or [],
                 "commission_percent": str(s.commission_percent) if s.commission_percent is not None else None,
                 "commission_fixed": str(s.commission_fixed) if s.commission_fixed is not None else None,
             } if can_see_commission else {}),
-        } for s in services]
-        return jsonify(result), 200
+        } for s, has_image in services]
+        response = jsonify(result)
+        response.headers['Cache-Control'] = 'private, no-store'
+        response.headers['Vary'] = 'Authorization, Cookie'
+        return response, 200
     except Exception as e:
         current_app.logger.error(f"Lỗi khi lấy DS dịch vụ: {e}")
         return jsonify({"msg": "Lỗi hệ thống"}), 500
