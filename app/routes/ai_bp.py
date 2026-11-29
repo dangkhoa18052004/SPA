@@ -49,10 +49,13 @@ def ai_error(error):
 @ai_bp.route('/status')
 def ai_status():
     result = dict(success=True, **ai_service.status())
+    actor, owner = _job_owner()
+    result.update(conversation_scope=owner[:24], conversation_kind=actor['kind'])
     if current_app.config.get('AI_CHAT_JOBS_ENABLED'):
-        _, owner = _job_owner()
-        result.update(chat_jobs=True, conversation_scope=owner[:24])
-    return jsonify(result)
+        result.update(chat_jobs=True)
+    response = jsonify(result)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 def _job_owner():

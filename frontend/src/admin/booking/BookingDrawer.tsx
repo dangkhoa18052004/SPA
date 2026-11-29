@@ -59,8 +59,9 @@ function TreatmentPicker({ treatments, state, error, day, selection, onToggle, o
  * the server re-validates sessions, shift, overlaps and staff. A lost response is reconciled
  * against the day's bookings before another submit is allowed, so the desk never double-books.
  */
-export function BookingDrawer({ open, services: baseServices, initialCustomer, onClose, onCreated }: { open: boolean; services: AdminService[];
-  initialCustomer?: number | null; onClose: () => void; onCreated: (malh: number) => void }) {
+export function BookingDrawer({ open, services: baseServices, initialCustomer, initialService, fixedCustomer, onClose, onCreated }: { open: boolean; services: AdminService[];
+  initialCustomer?: number | null; initialService?: number | null; fixedCustomer?: Pick<Customer, 'makh' | 'hoten'>;
+  onClose: () => void; onCreated: (malh: number) => void }) {
   const { message, modal } = App.useApp();
   const today = spaToday();
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -99,10 +100,11 @@ export function BookingDrawer({ open, services: baseServices, initialCustomer, o
   const treatmentVersion = useRef(0);
 
   function reset() {
-    setCustomer(initialCustomer ?? null); setMethod('regular'); setTreatments([]); setPackages(new Map()); setRegular([]); setDay(spaToday());
+    setCustomer(initialCustomer ?? null); setMethod('regular'); setTreatments([]); setPackages(new Map()); setRegular(initialService ? [initialService] : []); setDay(spaToday());
     setTime(undefined); setStaff(null); setAvailable(undefined); setNote(''); setError(''); setConflicts([]); setPending(null);
   }
   async function loadCustomers(select?: number) {
+    if (fixedCustomer) { setCustomers([{ ...fixedCustomer, sdt: null, email: null, trangthai: 'active' }]); setCustomersError(''); return; }
     try { const list = await api<Customer[]>('/api/admin/customers/list'); setCustomers(list); setCustomersError(''); if (select) setCustomer(select); }
     catch (e) { setCustomersError((e as Error).message); }
   }
@@ -140,11 +142,11 @@ export function BookingDrawer({ open, services: baseServices, initialCustomer, o
     setAvailable(undefined); setStaffError('');
     if (!start || !selected.length) return;
     let active = true;
-    api<{ available_staff: Staff[] }>(`/api/admin/staff/available?${new URLSearchParams({ ngaygio: start, madv_list: selected.join(',') })}`)
+    api<{ available_staff: Staff[] }>(`/api/admin/staff/available?${new URLSearchParams({ ngaygio: start, madv_list: selected.join(','), ...(customer !== null ? { makh: String(customer) } : {}) })}`)
       .then(r => { if (!active) return; setAvailable(r.available_staff); if (staff !== null && !r.available_staff.some(s => s.manv === staff)) setStaff(null); })
       .catch(e => { if (active) setStaffError((e as Error).message); });
     return () => { active = false; };
-  }, [start, selected.join(',')]);
+  }, [start, selected.join(','), customer]);
 
   const dirty = customer !== (initialCustomer ?? null) || selected.length > 0 || !!time || !!note.trim();
   function close() {
@@ -216,10 +218,10 @@ export function BookingDrawer({ open, services: baseServices, initialCustomer, o
       {pricingError && <Alert type="error" message={pricingError} />}
       <Form.Item label="Khách hàng" required>
         {customersError ? <Alert type="error" showIcon message={customersError} action={<Button onClick={() => loadCustomers()}>Thử lại</Button>} />
-          : <><Select showSearch aria-label="Khách hàng" placeholder="Tìm theo tên hoặc số điện thoại" value={customer ?? undefined}
+          : <><Select showSearch aria-label="Khách hàng" placeholder="Tìm theo tên hoặc số điện thoại" value={customer ?? undefined} disabled={!!fixedCustomer}
             onChange={v => setCustomer(v ?? null)} allowClear options={customerOptions} optionFilterProp="label"
             filterOption={(input, option) => fold(input).split(/\s+/).every(t => option?.search.includes(t) ?? false)} notFoundContent="Không tìm thấy khách" style={{ width: '100%' }} />
-            <Button type="link" className="booking-quick-add" onClick={() => setQuick(true)}>+ Thêm khách vãng lai</Button></>}
+            {!fixedCustomer && <Button type="link" className="booking-quick-add" onClick={() => setQuick(true)}>+ Thêm khách vãng lai</Button>}</>}
       </Form.Item>
       {customer !== null && <Form.Item label="Phương thức sử dụng dịch vụ">
         <Segmented block value={method} onChange={v => { setMethod(v as typeof method); if (v === 'regular') setPackages(new Map()); }}

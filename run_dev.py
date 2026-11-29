@@ -32,7 +32,7 @@ def stop_process(process):
         process.wait(timeout=10)
 
 
-def run(interval=15, appointment_id=None):
+def run(interval=15, appointment_id=None, https=False):
     load_dotenv(ROOT / '.env')
     if not os.getenv('RESEND_API_KEY', '').strip():
         print('RESEND_API_KEY is not configured for notification worker.', file=sys.stderr)
@@ -44,6 +44,8 @@ def run(interval=15, appointment_id=None):
     chat_worker = [sys.executable, '-u', '-m', 'flask', '--app', 'wsgi:app', 'ai', 'chat-worker']
     commands = [('worker', worker), ('ai', chat_worker), ('web', [sys.executable, '-u', 'run.py', '--web-only'])]
     options = dict(cwd=ROOT, env=dict(os.environ, PYTHONUNBUFFERED='1'))
+    if https:
+        options['env']['DEV_HTTPS'] = '1'
     if os.name == 'nt':
         options['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP
     else:
@@ -80,9 +82,14 @@ def run(interval=15, appointment_id=None):
             signal.signal(number, handler)
 
 
-if __name__ == '__main__':
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--interval', type=int, choices=range(5, 301), metavar='5..300', default=15)
     parser.add_argument('--appointment-id', type=int, help='Restrict the worker to one integration-test appointment.')
-    args = parser.parse_args()
-    raise SystemExit(run(args.interval, args.appointment_id))
+    parser.add_argument('--https', action='store_true', help='Serve HTTPS with a self-signed cert (GPS on LAN phones).')
+    args = parser.parse_args(argv)
+    return run(args.interval, args.appointment_id, https=args.https)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

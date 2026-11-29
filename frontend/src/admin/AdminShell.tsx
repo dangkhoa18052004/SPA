@@ -6,6 +6,7 @@ import { isPlainClick, navigate } from '../router';
 import { logout } from '../session';
 import { useChatConversations } from '../chat-state';
 import { accountMenu, adminMenu, findPage, isAppPath, roleLabel } from './navigation';
+import FloatingChat from './care/FloatingChat';
 import './admin.css';
 
 const COLLAPSE_KEY = 'binspa_admin_nav_collapsed';
@@ -73,5 +74,6 @@ export function AdminShell({ me, path, children }: { me: Me; path: string; child
         ...(!group.leaf ? [{ title: group.label }] : []), { title: item.label }]} />}
       {children}
     </main>
+    <FloatingChat me={me} path={path} />
   </div>;
 }

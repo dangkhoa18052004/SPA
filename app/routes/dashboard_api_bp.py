@@ -105,7 +105,7 @@ def get_today_appointments():
                 "khachhang_hoten": apt.khachhang.hoten if apt.khachhang else "Khách vãng lai",
                 "dichvu_ten": dichvu_ten,
                 "nhanvien_hoten": apt.nhanvien.hoten if apt.nhanvien else "Chưa gán",
-                "trangthai": apt.trangthai,
+                "trangthai": AppointmentStatus.normalize(apt.trangthai),
                 "trangthai_vi": AppointmentStatus.to_vietnamese(apt.trangthai),
             })
 
@@ -147,7 +147,7 @@ def get_my_schedule_today():
                 "ngaygio": vn_iso(apt.ngaygio),
                 "khachhang_hoten": apt.khachhang.hoten if apt.khachhang else "Khách vãng lai",
                 "dichvu_ten": dichvu_ten,
-                "trangthai": apt.trangthai,
+                "trangthai": AppointmentStatus.normalize(apt.trangthai),
                 "trangthai_vi": AppointmentStatus.to_vietnamese(apt.trangthai),
             })
 
@@ -169,9 +169,7 @@ def get_letan_stats():
             func.date(LichHen.ngaygio) == today
         ).count()
 
-        pending_appointments = LichHen.query.filter(
-            LichHen.trangthai == AppointmentStatus.PENDING
-        ).count()
+        pending_appointments = 0  # Compatibility field for clients predating automatic confirmation.
 
         month_start = datetime.combine(today.replace(day=1), datetime.min.time())
         new_customers = KhachHang.query.filter(

@@ -4,6 +4,7 @@ import { api, downloadCsv, post } from './api';
 import { dateLabel, time, vnd } from './attendance';
 import { Pager, Reason, ResourceState, Status, useResource } from './components';
 import type { Adjustment, Branch, Me, Page, PayrollLine, Period, Policy, Session } from './types';
+import { DeleteCatalogButton } from './admin/catalog/ui';
 
 const title = (heading: string, description: string) => <div className="page-heading"><h1>{heading}</h1><p>{description}</p></div>;
 
@@ -14,7 +15,7 @@ export function Dashboard() {
     <div className="kpi-grid">{r.data && Object.entries(labels).map(([key, label]) => <Card key={key}>
       <Statistic title={label} value={r.data![key as keyof typeof r.data]} /></Card>)}</div>
     <div className="list-grid section-title"><Card><h2>Duyệt công</h2><p>Đối chiếu giờ thực tế, xác nhận phút công và tăng ca.</p><Button href="/admin/operations/attendance">Mở bảng công</Button></Card>
-      <Card><h2>Chốt kỳ lương</h2><p>Khóa công, tạo bản nháp và chuyển người khác kiểm tra.</p><Button href="/admin/operations/payroll">Mở kỳ công và lương</Button></Card></div>
+      <Card><h2>Bảng lương tháng</h2><p>Chọn tháng, tính lương, kiểm tra và chốt bảng lương.</p><Button href="/admin/operations/payroll">Mở bảng lương tháng</Button></Card></div>
   </>;
 }
 
@@ -251,13 +252,14 @@ const initialPolicy: Policy = { latitude: 10.78686228650495, longitude: 106.5794
 
 export function Branches({ me }: { me: Me }) {
   const r = useResource<{ items: Branch[] }>('/api/admin/branches');
+  const people = useResource<{ manv: number; hoten: string; role: string; trangthai: boolean }[]>(me.user.role === 'admin' ? '/api/admin/staff/list-all' : '');
   const [editing, setEditing] = useState<Branch | 'new'>();
   const [assigning, setAssigning] = useState<Branch>();
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
   const [memberForm] = Form.useForm();
   const [shiftForm] = Form.useForm();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   async function perform(fn: () => Promise<void>) {
     setBusy(true); try { await fn(); r.reload(); message.success('Đã lưu cấu hình'); }
     catch (error) { message.error((error as Error).message); } finally { setBusy(false); }
@@ -281,7 +283,9 @@ export function Branches({ me }: { me: Me }) {
       <p>{branch.address || 'Chưa nhập địa chỉ'}</p><p>Bán kính {branch.policy?.radius_m || '—'} m · Sai số tối đa {branch.policy?.max_accuracy_m || '—'} m</p>
       <p>Chính sách phiên bản {branch.policy?.version || '—'}</p>
       <p>Nhân viên: {branch.members?.map(m => `${m.name}${m.can_manage ? ' (quản lý)' : ''}`).join(', ') || 'Chưa phân công'}</p>
-      {me.user.role === 'admin' && <Space wrap><Button onClick={() => edit(branch)}>Chính sách GPS</Button><Button onClick={() => { setAssigning(branch); memberForm.resetFields(); shiftForm.resetFields(); }}>Phân cơ sở / gắn ca</Button></Space>}
+      {me.user.role === 'admin' && <Space wrap><Button onClick={() => edit(branch)}>Chính sách GPS</Button><Button onClick={() => { setAssigning(branch); memberForm.resetFields(); shiftForm.resetFields(); }}>Phân cơ sở / gắn ca</Button>
+        <DeleteCatalogButton size="middle" url={`/api/admin/branches/${branch.id}`} name={branch.name} description="Bỏ cơ sở khỏi danh sách hoạt động. Chỉ thực hiện khi cơ sở chưa có ca làm hoặc dữ liệu công/lương. Nhật ký cấu hình được giữ lại và phải còn ít nhất một cơ sở hoạt động." onDeleted={r.reload} />
+      </Space>}
     </Card>)}</div>
     <Drawer title={editing === 'new' ? 'Thêm cơ sở' : 'Chính sách GPS'} open={!!editing} onClose={() => setEditing(undefined)} width={500}>
       <Form form={form} layout="vertical" onFinish={values => perform(async () => {
@@ -305,13 +309,24 @@ export function Branches({ me }: { me: Me }) {
       </Form>
     </Drawer>
     <Drawer title={`Phân cơ sở · ${assigning?.name || ''}`} open={!!assigning} onClose={() => setAssigning(undefined)} width={480}>
-      <p>Lấy mã nhân viên và mã ca tại trang quản lý hiện tại. Nhân viên phải được cấp cơ sở trước khi gắn ca.</p>
-      <Form form={memberForm} layout="vertical" initialValues={{ can_manage: false }} onFinish={values => perform(async () => {
+      <p>Một nhân viên có thể làm ở nhiều cơ sở. Cấp cơ sở cho phép phân ca tại đây; không tự phân ca hoặc chuyển lịch hẹn.</p>
+      <ResourceState {...people} />
+      <Form name="branch-members" form={memberForm} layout="vertical" disabled={busy} onFinish={values => perform(async () => {
+        await post(`/api/admin/branches/${assigning!.id}/members`, { staff_ids: values.staff_ids, reason: values.reason });
+      })}><Form.Item name="staff_ids" label="Chọn nhân viên" rules={[{ required: true, message: 'Chọn ít nhất một nhân viên' }]}>
+        <Select mode="multiple" showSearch optionFilterProp="label" placeholder="Tìm theo tên hoặc mã nhân viên" options={(people.data || []).filter(p => p.trangthai).map(p => ({ value: p.manv, label: `${p.hoten} · #${p.manv} · ${p.role}` }))} /></Form.Item><Reason />
+        <Space wrap><Button htmlType="submit" loading={busy}>Thêm nhân viên đã chọn</Button><Button disabled={busy || people.loading || !!people.error} onClick={async () => {
+          try { const values = await memberForm.validateFields(['reason']);
+            modal.confirm({ title: `Thêm tất cả nhân viên vào ${assigning?.name}?`, content: 'Cấp cơ sở cho mọi nhân viên đang hoạt động. Quyền duyệt công hiện có được giữ nguyên; nhân viên mới thêm không tự có quyền quản lý.', okText: 'Thêm tất cả', cancelText: 'Hủy', onOk: () => perform(async () => { await post(`/api/admin/branches/${assigning!.id}/members`, { all_active: true, reason: values.reason }); }) });
+          } catch { /* Form displays its validation message. */ }
+        }}>Thêm tất cả nhân viên hiện có</Button></Space></Form>
+      <p className="muted">Nhân viên được tạo mới sau này cần được cấp cơ sở tại đây. Quyền quản lý cơ sở được đặt riêng cho từng quản lý.</p>
+      <h2 className="section-title">Quyền quản lý cơ sở</h2>
+      <Form name="branch-manager" layout="vertical" initialValues={{ can_manage: false }} disabled={busy} onFinish={values => perform(async () => {
         await api(`/api/admin/branches/${assigning!.id}/members/${values.staff_id}`, { method: 'PUT', body: JSON.stringify(values) });
-      })}><Form.Item name="staff_id" label="Mã nhân viên" rules={[{ required: true }]}><InputNumber min={1} precision={0} /></Form.Item>
-        <Form.Item name="can_manage" label="Cho quản lý duyệt công tại cơ sở" valuePropName="checked"><Switch /></Form.Item><Reason />
-        <Button htmlType="submit" loading={busy}>Cấp cơ sở cho nhân viên</Button></Form>
-      <h2 className="section-title">Gắn ca vào cơ sở</h2><Form form={shiftForm} layout="vertical" onFinish={values => perform(async () => {
+      })}><Form.Item name="staff_id" label="Người quản lý" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={(people.data || []).filter(p => p.trangthai && ['admin', 'manager'].includes(p.role)).map(p => ({ value: p.manv, label: p.hoten }))} /></Form.Item>
+        <Form.Item name="can_manage" label="Cho phép duyệt công" valuePropName="checked"><Switch /></Form.Item><Reason /><Button htmlType="submit" loading={busy}>Lưu quyền quản lý</Button></Form>
+      <h2 className="section-title">Gắn ca vào cơ sở</h2><Form name="branch-shift" form={shiftForm} layout="vertical" onFinish={values => perform(async () => {
         await api(`/api/admin/shifts/${values.shift_id}/branch`, { method: 'PUT', body: JSON.stringify({ branch_id: assigning!.id, reason: values.reason }) });
       })}><Form.Item name="shift_id" label="Mã ca làm" rules={[{ required: true }]}><InputNumber min={1} precision={0} /></Form.Item><Reason />
         <Button htmlType="submit" loading={busy}>Gắn ca</Button></Form>

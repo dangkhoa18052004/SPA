@@ -94,10 +94,10 @@ def test_current_unmanaged_schema_is_detected_stamped_and_upgraded(db_url, make_
         with engine.begin() as connection:
             connection.execute(text('DROP TABLE alembic_version'))
         detector = _load_detector()
-        # 0030 removes MFA and 0031 adds all three pricing metadata columns;
-        # require complete markers and repaired indexes on an unmanaged copy.
-        assert detector.detect(engine) == ('legacy', '20261108_0031')
-        _cli(application, 'stamp', '20261108_0031')
+        # An unmanaged current schema must be stamped at the full detected
+        # revision, including review visibility, before replaying migrations.
+        assert detector.detect(engine) == ('legacy', _head())
+        _cli(application, 'stamp', _head())
         _cli(application, 'upgrade')
         assert detector.detect(engine) == ('managed', _head())
     finally:

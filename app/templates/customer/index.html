@@ -33,11 +33,6 @@
             <h2 class="section-title" data-lang-vi="Dịch vụ của chúng tôi" data-lang-en="Our Services">
                 Dịch vụ của chúng tôi
             </h2>
-            <div class="smart-filters" id="homeCategories" aria-label="Danh mục dịch vụ">
-                <button class="filter-chip active" onclick="filterServices('all', this)">
-                    <i class="fas fa-th-large"></i> Tất cả
-                </button>
-            </div>
             <div class="services-grid" id="servicesGrid">
                 <!-- Services will be loaded dynamically -->
             </div>
@@ -89,41 +84,20 @@
 
                 <!-- Info Column -->
                 <div class="info-column">
+                    {% for location in spa_locations %}
                     <div class="location-card">
-                        <h3>Bin SPA CS1</h3>
+                        <h3>{{ location.name }}</h3>
                         <div class="info-item">
                             <i class="fas fa-map-marker-alt"></i>
-                            <a href="https://maps.app.goo.gl/5c5GRPvKV5mMzFgL6" target="_blank">
-                               Nhơn Đức, Nhà Bè, Thành phố Hồ Chí Minh, Việt Nam
-                            </a>
+                            <a href="{{ location.map_url }}" target="_blank" rel="noopener">{{ location.address }}</a>
                         </div>
                         <div class="info-item">
                             <i class="fas fa-phone"></i>
-                            <a href="tel:0387829152">038 782 9152</a>
+                            <a href="tel:{{ location.phone }}">{{ location.phone_display }}</a>
                         </div>
-                        <div class="info-item">
-                            <i class="fas fa-clock"></i>
-                            <span>09:30 - 24:00 (60 phút cuối lúc 23:00)</span>
-                        </div>
+                        <div class="info-item"><i class="fas fa-clock"></i><span>{{ location.hours }}</span></div>
                     </div>
-
-                    <div class="location-card">
-                        <h3>Bin SPA CS2</h3>
-                        <div class="info-item">
-                            <i class="fas fa-map-marker-alt"></i>
-                            <a href="https://maps.app.goo.gl/ceXHdBd4nRAr6Yqh7" target="_blank">
-                                236 Đ. Lê Văn Sỹ, Phường 1, Tân Bình, Thành phố Hồ Chí Minh, Việt Nam
-                            </a>
-                        </div>
-                        <div class="info-item">
-                            <i class="fas fa-phone"></i>
-                            <a href="tel:02835210670">028 352 10670</a>
-                        </div>
-                        <div class="info-item">
-                            <i class="fas fa-clock"></i>
-                            <span>09:00 - 22:30 (60 phút cuối lúc 21:00)</span>
-                        </div>
-                    </div>
+                    {% endfor %}
 
                     <div class="social-links">
                         <a href="https://www.facebook.com/dangkhoa.18052004/" target="_blank" rel="noopener" aria-label="Facebook của Bin Spa"><i class="fab fa-facebook" aria-hidden="true"></i></a>

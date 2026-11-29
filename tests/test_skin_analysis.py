@@ -81,6 +81,32 @@ def test_page_renders(enabled, client):
     assert r.headers['Cache-Control'] == 'private, no-store'
 
 
+def test_skin_pages_load_shared_customer_assets(enabled, client, monkeypatch):
+    from app.routes import customer_bp as module
+    # Independent of whether this checkout has generated Vite artifacts.
+    monkeypatch.setattr(module, 'customer_public_assets', lambda: {'styles': ['customer-test.css'], 'entry': 'customer-test.js'})
+    for path in ('/skin-analysis', '/skin-analysis/123'):
+        response = client.get(path)
+        assert b'customer-ui is-subpage' in response.data
+        assert b'/static/portal/customer-test.css' in response.data
+        assert b'/static/portal/customer-test.js' in response.data
+
+
+def test_three_angles_share_batch_and_keep_labels(enabled, client, customer_auth_headers, fake_ai):
+    angles = ['Chính diện', 'Nghiêng trái', 'Nghiêng phải']
+    for angle in angles:
+        response = client.post(API, headers=customer_auth_headers, data={
+            'image': (photo(), 'capture.jpg'), 'consent': skin.CONSENT_VERSION,
+            'angle': angle, 'batch_id': 'camera-test-batch',
+        }, content_type='multipart/form-data')
+        assert response.status_code == 200
+        result = response.get_json()['data']
+        assert result['angle'] == angle
+        assert result['batch_id'] == 'camera-test-batch'
+    result = client.get(API, headers=customer_auth_headers).get_json()['data']
+    assert {row['angle'] for row in result} == set(angles)
+
+
 def test_detail_page_is_private_shell_and_not_embedded_customer_data(enabled, client):
     r = client.get('/skin-analysis/123')
     assert r.status_code == 200
@@ -148,6 +174,18 @@ def test_location_only_hides_types(enabled, client, customer_auth_headers, fake_
     assert data['status'] == 'location_only' and data['type_counts'] == {}
     assert all(l['type'] is None for l in data['lesions'])
     assert data['message'] == 'Chỉ hiển thị vị trí.'
+    assert all(l['guess_type'] is None for l in data['lesions'])
+
+
+def test_uncertain_legacy_guesses_survive_create_and_read_without_becoming_confirmed(enabled, client, customer_auth_headers, fake_ai):
+    data = post(client, customer_auth_headers).get_json()['data']
+    item = data['lesions'][1]
+    assert item['type'] is None and item['probability'] is None and item['reliable'] is False
+    assert item['guess_type'] == 'pustule' and item['guess_probability'] == 0.6
+    assert data['type_counts'] == {'papule': 1} and data['reliable_count'] == 1
+    detail = client.get(f"{API}/{data['id']}", headers=customer_auth_headers).get_json()['data']
+    assert detail['lesions'][1]['guess_type'] == 'pustule'
+    assert detail['lesions'][1]['reliable'] is False
 
 
 def test_demo_shows_every_type_and_flags_low_confidence(enabled, client, customer_auth_headers, fake_ai):
@@ -335,7 +373,14 @@ def recommend(enabled, monkeypatch):
         calls.append(payload)
         if isinstance(fake.reply, Exception):
             raise fake.reply
-        return gemini_reply(fake.reply)
+        reply = json.loads(json.dumps(fake.reply))
+        # Default valid evidence for fixtures that are not exercising matching itself.
+        if isinstance(reply, dict) and isinstance(reply.get('recommendations'), list):
+            facts = json.loads(payload['contents'][0]['parts'][0]['text'].split('DỮ LIỆU ĐẦU VÀO:\n', 1)[1])
+            for item in reply['recommendations']:
+                if isinstance(item, dict):
+                    item.setdefault('matched_type_codes', list(facts['customer_skin_findings']['type_counts'])[:1])
+        return gemini_reply(reply)
     fake.reply = dict(summary='Gợi ý theo kết quả.', recommendations=[])
     monkeypatch.setattr(ai_service, 'call_gemini', fake)
     fake.calls, fake.ids = calls, ids
@@ -441,6 +486,83 @@ def test_catalog_change_invalidates_cache(recommend, enabled, client, customer_a
     recommend.reply = dict(summary='', recommendations=[])
     data = suggest(client, customer_auth_headers, analysis_id).get_json()['data']
     assert len(recommend.calls) == 2 and data['status'] == 'no_matching_services'
+
+
+def c3_condition_result(types):
+    return dict(engine='c3', analysis_status='ok', image_size=[60, 40], predictions=[
+        dict(type=code, score=0.8, bbox=[10, 10, 15, 15]) for code in types])
+
+
+def test_scar_dominant_scan_prioritizes_scar_services_over_acne(recommend, client, customer_auth_headers, fake_ai):
+    fake_ai.result = c3_condition_result(['atrophic_scar'] * 7 + ['hypertrophic_scar'] * 2 + ['closed_comedo'] * 3)
+    acne1, acne2, scar1, scar2 = recommend.ids[:4]
+    recommend.reply = dict(summary='Ưu tiên chăm sóc vùng sẹo.', recommendations=[
+        dict(service_id=acne1, matched_type_codes=['closed_comedo'], reason='Chăm sóc vùng bít tắc.'),
+        dict(service_id=acne2, matched_type_codes=['closed_comedo'], reason='Làm sạch vùng mụn.'),
+        dict(service_id=scar1, matched_type_codes=['atrophic_scar'], reason='Chăm sóc vùng sẹo lõm.'),
+        dict(service_id=scar2, matched_type_codes=['hypertrophic_scar'], reason='Chăm sóc vùng sẹo lồi.'),
+    ])
+    analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
+    data = suggest(client, customer_auth_headers, analysis_id).get_json()['data']
+    assert [s['madv'] for s in data['recommendations']] == [scar1, scar2, acne1]
+    facts = json.loads(recommend.calls[0]['contents'][0]['parts'][0]['text'].split('DỮ LIỆU ĐẦU VÀO:\n', 1)[1])['customer_skin_findings']
+    assert facts['condition_counts'] == {'acne': 3, 'scar': 9, 'pigmentation': 0}
+    assert facts['primary_concern'] == 'Sẹo'
+    assert facts['type_counts']['atrophic_scar'] == 7 and facts['type_counts']['hypertrophic_scar'] == 2
+
+
+def test_few_scar_services_do_not_get_padded_with_more_acne_services(recommend, client, customer_auth_headers, fake_ai):
+    fake_ai.result = c3_condition_result(['atrophic_scar'] * 8 + ['closed_comedo'] * 2)
+    acne1, acne2, scar = recommend.ids[:3]
+    recommend.reply = dict(summary='', recommendations=[
+        dict(service_id=acne1, matched_type_codes=['closed_comedo'], reason='Làm sạch.'),
+        dict(service_id=acne2, matched_type_codes=['closed_comedo'], reason='Làm sạch.'),
+        dict(service_id=scar, matched_type_codes=['atrophic_scar'], reason='Chăm sóc sẹo lõm.'),
+    ])
+    analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
+    data = suggest(client, customer_auth_headers, analysis_id).get_json()['data']
+    assert [s['madv'] for s in data['recommendations']] == [scar, acne1]
+
+
+@pytest.mark.parametrize('types, primary', [
+    (['melasma'] * 5 + ['papule'], 'Nám / tăng sắc tố'),
+    (['papule'] * 3 + ['closed_comedo'] * 3 + ['atrophic_scar'] * 5, 'Mụn'),
+    (['hypertrophic_scar'] * 4, 'Sẹo'),
+])
+def test_primary_concern_uses_all_classified_groups(types, primary):
+    findings = recs.summarize_skin_condition(skin.public_result(c3_condition_result(types)))
+    assert findings['primary_concern'] == primary
+
+
+def test_unknown_and_uncertain_points_are_not_counted_as_acne():
+    findings = recs.summarize_skin_condition(dict(status='ok', lesions=[
+        dict(type='atrophic_scar', reliable=True),
+        dict(type=None, guess_type='closed_comedo', tier='C'),
+        dict(type=None, group='non_inflammatory', tier='B'),
+        dict(type='papule', reliable=False),
+        dict(type=None),
+    ]))
+    assert findings['condition_counts'] == {'scar': 1, 'acne': 0, 'pigmentation': 0}
+    assert findings['classified_points'] == 1 and findings['unclassified_points'] == 4
+    assert findings['primary_concern'] == 'Sẹo'
+
+
+@pytest.mark.parametrize('matched', [None, [], ['hypertrophic_scar'], ['not_a_type']])
+def test_recommendation_requires_type_evidence_from_this_scan(recommend, client, customer_auth_headers, fake_ai, matched):
+    fake_ai.result = c3_condition_result(['atrophic_scar'] * 3)
+    recommend.reply = dict(summary='', recommendations=[
+        dict(service_id=recommend.ids[0], matched_type_codes=matched, reason='Chăm sóc da.')])
+    analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
+    assert suggest(client, customer_auth_headers, analysis_id).status_code == 502
+
+
+def test_recommendation_policy_version_invalidates_cache(recommend, client, customer_auth_headers, fake_ai, monkeypatch):
+    recommend.reply = dict(summary='', recommendations=[dict(service_id=recommend.ids[0], reason='Chăm sóc da.')])
+    analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
+    assert suggest(client, customer_auth_headers, analysis_id).status_code == 200
+    monkeypatch.setattr(recs, 'PROMPT_VERSION', recs.PROMPT_VERSION + 1)
+    assert suggest(client, customer_auth_headers, analysis_id).status_code == 200
+    assert len(recommend.calls) == 2
 
 
 def test_gemini_empty_choice_is_no_match(recommend, client, customer_auth_headers, fake_ai):

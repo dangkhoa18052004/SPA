@@ -22,9 +22,7 @@ export type Customer = { makh: number; hoten: string; sdt: string | null; email:
   rfid_uid?: string | null; rfid_status?: string | null };
 export type PackageChoice = { mathe: number; tengoi: string; item: TreatmentItem };
 
-export const statusLabel: Record<string, string> = { pending: 'Chờ xác nhận', confirmed: 'Đã xác nhận', in_progress: 'Đang thực hiện',
-  completed: 'Đã hoàn thành', cancelled: 'Đã hủy' };
-export const statusColor: Record<string, string> = { pending: 'gold', confirmed: 'blue', in_progress: 'cyan', completed: 'green', cancelled: 'default' };
+export { appointmentStatus, appointmentStatusLabels as statusLabel, appointmentStatusColors as statusColor } from '../../appointment-status';
 export const bookingSource: Record<string, string> = { admin: 'Bin Spa hỗ trợ đặt lịch', customer: 'Khách tự đặt', web: 'Khách tự đặt', ai: 'Trợ lý AI', legacy: 'Lịch cũ' };
 export const treatmentStatus: Record<string, { label: string; color: string }> = { active: { label: 'Đang hoạt động', color: 'green' },
   used_up: { label: 'Đã dùng hết', color: 'default' }, expired: { label: 'Hết hạn', color: 'orange' }, cancelled: { label: 'Đã hủy', color: 'red' } };

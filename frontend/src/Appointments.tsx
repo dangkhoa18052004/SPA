@@ -4,19 +4,19 @@ import { dateLabel, time } from './attendance';
 import { Pager, ResourceState, useResource } from './components';
 import { useQuery } from './router';
 import type { EmployeeAppointment, Page } from './types';
+import { appointmentStatus, appointmentStatusLabels, appointmentStatusColors as statusColors } from './appointment-status';
 
 const statuses = [
-  { value: 'pending', label: 'Chờ xác nhận' }, { value: 'confirmed', label: 'Đã xác nhận' },
-  { value: 'in_progress', label: 'Đang thực hiện' }, { value: 'completed', label: 'Đã hoàn thành' },
+  { value: 'confirmed', label: 'Đã xác nhận' },
+  { value: 'in_progress', label: 'Đang thực hiện' },
+  { value: 'completed', label: 'Đã hoàn thành' },
   { value: 'cancelled', label: 'Đã hủy' },
 ];
-const statusColors: Record<string, string> = {
-  pending: 'gold', confirmed: 'blue', in_progress: 'cyan', completed: 'green', cancelled: 'default',
-};
 type Result = Page<EmployeeAppointment> & { summary: { total: number; today: number; upcoming: number }; today: string };
 
 function AppointmentStatus({ item }: { item: EmployeeAppointment }) {
-  return <Tag color={statusColors[item.status]}>{item.status_label}</Tag>;
+  const current = appointmentStatus(item.status);
+  return <Tag color={statusColors[current]}>{appointmentStatusLabels[current] || item.status_label}</Tag>;
 }
 
 export default function Appointments() {

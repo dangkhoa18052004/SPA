@@ -27,7 +27,7 @@ async page => {
     if(historyError){expectedHttp.push(503);return route.fulfill({status:503,json:{message:'Lỗi lịch sử kiểm thử'}});}
     return route.fulfill({json:{success:true,treatment:{...cards[0],history:[
       {id:1,malh:94,the_item_id:8,tendv:item.tendv,source_type:'package',state:'reserved',reserved_at:'2026-10-19'},
-      {id:2,malh:93,the_item_id:9,tendv:'Quà tặng chăm sóc cơ thể',source_type:'gift',state:'consumed',consumed_at:'2026-10-18'},
+      {id:2,malh:93,the_item_id:9,tendv:'Quà tặng chăm sóc cơ thể',source_type:'gift',state:'consumed',technician_name:'KTV kiểm thử',consumed_at:'2026-10-18'},
       {id:3,malh:92,the_item_id:8,tendv:item.tendv,source_type:'package',state:'released',released_at:'2026-10-17'},
     ]}}});
   });
@@ -41,28 +41,35 @@ async page => {
   await page.locator('#myTreatments .customer-treatment').first().waitFor();
   listMode='normal';
   assert(await page.locator('#myTreatments .customer-treatment').count()===3,'Missing treatment cards');
-  assert(await page.locator('#myTreatments .customer-treatment-group').filter({hasText:'Dịch vụ tặng'}).count()===1,'Gifts were not separated');
+  assert(await page.locator('#myTreatments .customer-treatment-group').count()===0,'Listing must stay compact');
   assert(await page.locator('#myTreatments article').nth(1).locator('a[href^="/appointments/create"]').count()===0,'Expired item can be booked');
   assert(await page.locator('#myTreatments article').nth(2).locator('a[href^="/appointments/create"]').count()===0,'Cancelled item can be booked');
   assert((await page.locator('#myPackagePurchases').innerText()).includes('450.000'),'Pending purchase ignores server payable amount');
   assert(await page.locator('#myPackagePurchases a').getAttribute('href')==='/packages?purchase=401','Purchase resume ID changed');
   assert(await page.locator('#myTreatments nội-dung-api,#myTreatments nội').count()===0,'API text became HTML');
   checks.push('Lazy loading, loading state, mixed package/gift availability and pending purchase');
-  const firstHistory=page.locator('#myTreatments [data-history="101"]');
-  await firstHistory.evaluate(button=>{button.click();button.click();});
-  await page.locator('#history-101 [role=alert]').waitFor();
-  assert(historyCalls===1,'Repeated history click issued duplicate requests');
+  const firstDetail=page.locator('#myTreatments [data-treatment-detail="101"]');
+  await firstDetail.click();
+  await page.locator('.customer-treatment-dialog [role=alert]').waitFor();
+  assert(historyCalls===1,'Detail issued duplicate requests');
   historyError=false;
-  await firstHistory.click();
-  await page.locator('#history-101 .customer-treatment-timeline').waitFor();
-  assert((await page.locator('#history-101').innerText()).includes('Lượt tặng'),'History lost gift source');
-  assert((await page.locator('#history-101').innerText()).includes('Đã trả lại lượt'),'History lost released state');
-  await firstHistory.click();
-  assert(await firstHistory.getAttribute('aria-expanded')==='false','History collapse state is wrong');
-  await firstHistory.click();
-  await page.locator('#history-101 .customer-treatment-timeline').waitFor();
-  assert(historyCalls===3,'History was not refreshed on reopen');
-  checks.push('History request deduplication, retry, collapse and fresh reopen');
+  await page.locator('[data-retry-detail]').click();
+  await page.locator('.customer-treatment-dialog .customer-treatment-timeline').waitFor();
+  const detailText=await page.locator('.customer-treatment-dialog').innerText();
+  assert(detailText.includes('Lượt tặng')&&detailText.includes('Đã trả lại lượt'),'Detail lost history states');
+  assert(detailText.includes('KTV kiểm thử'),'Detail lost technician name');
+  assert(await page.locator('.customer-treatment-dialog .customer-treatment-group').filter({hasText:'Dịch vụ tặng'}).count()===1,'Gift details missing');
+  await page.setViewportSize({width:1440,height:960});
+  await page.screenshot({path:'.test-tmp/customer-ui-treatments/detail-1440.png'});
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.locator('.customer-treatment-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth),'Detail overflows mobile');
+  await page.screenshot({path:'.test-tmp/customer-ui-treatments/detail-390.png'});
+  await page.locator('[data-close-detail]').click();
+  await firstDetail.click();
+  await page.locator('.customer-treatment-dialog .customer-treatment-timeline').waitFor();
+  assert(historyCalls===3,'Detail was not refreshed on reopen');
+  await page.keyboard.press('Escape');
+  checks.push('Compact cards, detail retry, technician history, close and fresh reopen');
   for(const width of [360,390,768,1024,1440]){
     await page.setViewportSize({width,height:960});
     await page.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0);});
@@ -114,6 +121,7 @@ async page => {
   await page.waitForTimeout(800);
   assert(!(await page.locator('#myTreatments').innerText()).includes('Dữ liệu cũ'),'Stale response overwrote newer data');
   checks.push('Stale response cannot overwrite a newer refresh');
+  await page.locator('[data-treatment-detail="101"]').click();
   await page.locator('a[href="/appointments/create?treatment=101&service=1&item=9"]').click();
   await page.locator('[data-treatment-service="1"]').waitFor();
   assert(await page.locator('[data-treatment-service="1"]').inputValue()==='9','Booking did not keep the gifted treatment item');

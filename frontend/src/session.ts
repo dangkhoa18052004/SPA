@@ -16,6 +16,7 @@ export function loginUrl(next?: string) {
 
 export function clearSession() {
   AUTH_KEYS.forEach(key => localStorage.removeItem(key));
+  window.dispatchEvent(new Event('staff-logout'));
 }
 
 /** Session expired: drop the token and come back to the same screen after signing in. */
@@ -28,11 +29,13 @@ export function expireSession() {
 
 export async function logout() {
   const token = localStorage.getItem('admin_token');
+  clearSession();
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 5000);
   try {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin',
-      signal: controller.signal, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      body: JSON.stringify({ scope: 'staff' }), signal: controller.signal,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
   } catch { /* Signing out locally must still happen when the server is unreachable. */ }
-  finally { window.clearTimeout(timeout); clearSession(); window.location.assign(LOGIN_PATH); }
+  finally { window.clearTimeout(timeout); window.location.assign(LOGIN_PATH); }
 }

@@ -8,7 +8,7 @@ Bản nâng cấp bổ sung cổng nhân viên React/TypeScript, bảng công c�
 - Mỗi nhân viên chỉ có một phiên đang chấm vào. Cần chấm ra trước khi chọn ca khác.
 - Khi GPS lỗi, không cấp quyền vị trí hoặc không chấm được, nhấn **Không chấm được? Gửi yêu cầu quản lý**, nhập giờ thực tế và lý do. Yêu cầu chấm vào không bắt nhập giờ ra.
 - Quản lý/admin mở **Công & lương → Yêu cầu chấm công** để chấp nhận hoặc từ chối. Duyệt giờ vào tạo phiên OPEN; nhân viên tiếp tục chấm ra bằng GPS hoặc gửi yêu cầu chấm ra. Không ghi sự kiện GPS thành công giả cho yêu cầu thủ công.
-- Bảng **Bảng công** hiển thị giờ vào/ra. Các đề nghị sửa cả ca vẫn có ở lịch sử. Không tự duyệt công của mình.
+- Bảng **Bảng công** hiển thị giờ vào/ra. Các đề nghị sửa cả ca vẫn có ở lịch sử. Quản lý không tự duyệt công; quản trị viên được duyệt công của chính mình trong luồng đồ án, có lý do và nhật ký.
 - `/admin/operations/branches` chỉ hiển thị địa điểm cố định; không có bước phân nhân viên, cấp cơ sở hoặc gắn ca.
 
 Trong chế độ chọn ca tự do, khóa kỳ chỉ yêu cầu xử lý các phiên công và yêu cầu đã phát sinh, không ép các lượt phân ca cũ chưa chấm thành công bắt buộc. Màn kỳ công hiển thị số phiên chờ duyệt/chưa chấm ra và có nút mở đúng khoảng ngày cần duyệt.
@@ -53,7 +53,8 @@ Các mức thành phần căn cứ Điều 98 trong [Bộ luật Lao động b�
 
 - Công: OPEN → SUBMITTED → APPROVED hoặc REJECTED. Chỉ công đã duyệt trở thành LOCKED khi khóa kỳ. Không khóa ngày chưa kết thúc, ca còn thiếu công hoặc yêu cầu điều chỉnh chưa xử lý.
 - Quên chấm/GPS lỗi: nhân viên gửi giờ thực tế và lý do. Quản lý chấp nhận tạo revision, vẫn giữ event GPS gốc; công quay lại SUBMITTED để duyệt phút được trả riêng. Với ca chưa có công, quản lý được ghi ngoại lệ giờ thực tế hoặc xác nhận vắng mặt có lý do.
-- Lương: DRAFT → APPROVED → LOCKED. Người tạo bản nháp cần người khác duyệt; không tự duyệt công/điều chỉnh lương của mình. Cần cấp quyền quản lý cơ sở cho người kiểm tra; nếu kỳ có lương của người kiểm tra, chọn người khác.
+- Giao diện **Bảng lương tháng**: chọn tháng/cơ sở → **Tính lương** → xem nguồn công/hoa hồng, điều chỉnh có lý do → **Chốt bảng lương**. Kỳ công được tạo và khóa nội bộ. Tháng đang diễn ra chỉ xem nháp; phải xử lý công và kết thúc tháng mới chốt. Quản trị viên thực hiện được toàn bộ, kể cả phiếu của mình. API duyệt hai người cũ được giữ tương thích, giao diện mới không gọi API này.
+- Quản trị viên được **Mở lại để chỉnh sửa** với lý do. Hệ thống giữ bản đã chốt trong nhật ký, tăng phiên bản, mở khóa công thuộc kỳ và giữ các khoản điều chỉnh thủ công. Nhân viên tiếp tục xem bản đã chốt gần nhất kèm thông báo đang điều chỉnh. CSV có trạng thái và phiên bản. Nếu đã có kỳ tiếp theo, hệ thống chặn mở lại và yêu cầu đối soát kỳ sau trước để bảo toàn claim/delta hoa hồng.
 - Sau khóa, dữ liệu giá dịch vụ, đơn giá chức vụ hoặc trạng thái lịch hẹn không làm đổi phiếu đã phát. Hoa hồng đã được chốt nhưng bị hủy sau đó tạo delta âm ở kỳ tiếp theo, khôi phục lại thì tạo delta tương ứng; không xóa khoản cũ hoặc trả trùng.
 - Mỗi hoa hồng có một claim ban đầu trên toàn hệ thống. Nhân viên thuộc nhiều cơ sở mà hoa hồng chưa có phân bổ sẽ làm dừng tạo lương để đối soát, không tự chọn một cơ sở.
 - `PAYROLL_V2_CUTOVER_DATE` phải là ngày bắt đầu phần **chưa trả** bằng hệ thống cũ. Không lập lại kỳ đã trả ở luồng lương cũ. Việc chuyển giữa một kỳ cần đối soát riêng; ưu tiên chuyển từ đầu tháng kế tiếp.
@@ -66,7 +67,7 @@ Các mức thành phần căn cứ Điều 98 trong [Bộ luật Lao động b�
 | `/employee/appointments` | Lịch hẹn của nhân viên đang đăng nhập, gồm lịch sử, bộ lọc ngày/trạng thái và chi tiết khách/dịch vụ |
 | `/employee/schedule` | Các ca có thể chọn trong chế độ một địa điểm |
 | `/employee/history` | Lịch sử công, sự kiện chấm và yêu cầu chỉnh công |
-| `/employee/income` | Giờ thực tế/chờ duyệt/được trả, hoa hồng, phiếu lương GPS và lịch sử lương trước ngày chuyển; in/lưu PDF bằng trình duyệt |
+| `/employee/income` | Giờ thực tế/chờ duyệt/được trả, hoa hồng và phiếu lương GPS. Có thể in hoặc lưu phiếu thành PDF bằng trình duyệt. |
 | `/employee/account` | Cơ sở, hướng dẫn quyền vị trí, hồ sơ, đăng xuất |
 | `/admin/operations` | Tổng quan công và việc chờ xử lý |
 | `/admin/operations/attendance` | Duyệt công và xử lý ca thiếu công |

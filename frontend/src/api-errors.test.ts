@@ -33,6 +33,18 @@ describe('authenticated API error handling', () => {
     await expect(api('/sensitive', { method: 'POST' })).rejects.toMatchObject({ code: 'network_error' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it('reports invalid server responses separately from network failures', async () => {
+    fetchMock.mockResolvedValue({ok:true,status:200,json:async()=>{throw new SyntaxError('HTML instead of JSON');}});
+    await expect(api('/api/chat/conversations')).rejects.toMatchObject({status:200,code:'invalid_response'});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('reports a timeout without replaying a request', async () => {
+    fetchMock.mockImplementation((_path, options) => new Promise((_resolve,reject) => {
+      options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));
+    }));
+    await expect(api('/api/chat/conversations',{},5)).rejects.toMatchObject({code:'request_timeout'});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
   it('expires the session on an unauthorized request', async () => {
     fetchMock.mockResolvedValue(response(401, {}));
     await expect(api('/sensitive')).rejects.toMatchObject({ code: 'session_expired' });

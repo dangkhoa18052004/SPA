@@ -3,6 +3,10 @@ from ..extensions import db
 from ..models import DichVu, DanhMucDichVu
 from ..decorators import roles_required 
 import base64
+import re
+import unicodedata
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from ..services.upload_service import read_validated_image, InvalidUploadError
 from ..services import commission_service
 from ..services.service_pricing import validate_rules
@@ -26,7 +30,9 @@ def customer_prices():
         from ..models import LichHen
         appointment_id = request.args.get('malh', type=int)
         appointment = db.session.get(LichHen, appointment_id) if appointment_id else None
-        if not appointment or appointment.manv != g.current_user.manv or appointment.makh != customer_id:
+        from ..services.chat_service import can_book_for_assigned_customer
+        assigned_appointment = appointment and appointment.manv == g.current_user.manv and appointment.makh == customer_id
+        if not assigned_appointment and not can_book_for_assigned_customer(g.current_user, customer_id):
             return jsonify(msg='Không có quyền xem giá cho khách hàng này'), 403
     customer = db.session.get(KhachHang, customer_id)
     if not customer or customer.trangthai != 'active':
@@ -45,17 +51,67 @@ def customer_prices():
 @service_manage_bp.route('/service-categories', methods=['GET'])
 @roles_required('admin', 'manager')
 def service_categories():
-    return jsonify(success=True, categories=[dict(id=c.id, name=c.name, slug=c.slug)
-        for c in DanhMucDichVu.query.filter_by(active=True).order_by(DanhMucDichVu.name).all()])
+    query = DanhMucDichVu.query
+    if request.args.get('include_hidden') != '1':
+        query = query.filter_by(active=True)
+    return jsonify(success=True, categories=[dict(id=c.id, name=c.name, slug=c.slug, active=c.active)
+        for c in query.order_by(DanhMucDichVu.name).all()])
 
 
-def category_value(raw):
+@service_manage_bp.post('/service-categories')
+@service_manage_bp.put('/service-categories/<int:category_id>')
+@roles_required('admin', 'manager')
+def save_category(category_id=None):
+    data = request.get_json(silent=True) or {}
+    name = str(data.get('name') or '').strip()
+    if not name or len(name) > 100:
+        return jsonify(msg='Tên danh mục phải từ 1 đến 100 ký tự'), 400
+    raw = unicodedata.normalize('NFKD', name.lower().replace('đ', 'd')).encode('ascii', 'ignore').decode()
+    slug = re.sub(r'[^a-z0-9]+', '-', raw).strip('-')[:80]
+    if not slug or ('active' in data and not isinstance(data['active'], bool)):
+        return jsonify(msg='Tên hoặc trạng thái danh mục không hợp lệ'), 400
+    category = db.session.get(DanhMucDichVu, category_id) if category_id else DanhMucDichVu()
+    if category is None:
+        return jsonify(msg='Không tìm thấy danh mục'), 404
+    duplicate = DanhMucDichVu.query.filter((func.lower(DanhMucDichVu.name) == name.lower()) | (DanhMucDichVu.slug == slug))
+    if category_id:
+        duplicate = duplicate.filter(DanhMucDichVu.id != category_id)
+    if duplicate.first():
+        return jsonify(msg='Tên danh mục đã tồn tại'), 409
+    category.name, category.slug = name, slug
+    category.active = data.get('active', category.active if category_id else True)
+    db.session.add(category)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify(msg='Tên danh mục đã tồn tại'), 409
+    return jsonify(id=category.id, name=category.name, slug=category.slug, active=category.active), 200 if category_id else 201
+
+
+@service_manage_bp.delete('/service-categories/<int:category_id>')
+@roles_required('admin', 'manager')
+def delete_category(category_id):
+    category = DanhMucDichVu.query.filter_by(id=category_id).with_for_update().first()
+    if category is None:
+        return jsonify(msg='Không tìm thấy danh mục'), 404
+    try:
+        DichVu.query.filter_by(category_id=category_id).update({'category_id': None}, synchronize_session=False)
+        db.session.delete(category)
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify(msg='Danh mục đang được sử dụng. Vui lòng tải lại và thử lại.'), 409
+    return jsonify(success=True, msg='Đã xóa danh mục. Các dịch vụ được giữ ở mục Chưa phân loại.')
+
+
+def category_value(raw, current_id=None):
     if raw is None or raw == '':
         return None
     if not isinstance(raw, str) or not raw.isdigit() or not 0 < int(raw) <= 2147483647:
         raise ValueError('Danh mục dịch vụ không hợp lệ')
     category = db.session.get(DanhMucDichVu, int(raw))
-    if not category or not category.active:
+    if not category or (not category.active and category.id != current_id):
         raise ValueError('Danh mục dịch vụ không tồn tại hoặc đã ngừng hoạt động')
     return category.id
 
@@ -154,7 +210,7 @@ def update_service(madv):
             service.discount_rules = validate_rules(request.form['discount_rules'])
         # Sử dụng request.form
         if 'category_id' in request.form:
-            service.category_id = category_value(request.form['category_id'])
+            service.category_id = category_value(request.form['category_id'], service.category_id)
         if 'tendv' in request.form:
             service.tendv = request.form.get("tendv")
         if 'gia' in request.form:
@@ -203,10 +259,19 @@ def update_service(madv):
 @service_manage_bp.route("/services/<int:madv>", methods=["DELETE"])
 @roles_required('admin', 'manager')
 def delete_service(madv):
-    """Soft-delete dịch vụ bằng cách chuyển active = False."""
-    service = DichVu.query.get(madv)
+    """Keep legacy deactivation; permanently remove unused entries on request."""
+    service = DichVu.query.filter_by(madv=madv).with_for_update().first()
     if not service:
         return jsonify({"msg": "Không tìm thấy dịch vụ"}), 404
+
+    if request.args.get('permanent') == '1':
+        from ..services.catalog_deletion import delete_unused_entry, CatalogEntryInUse
+        try:
+            delete_unused_entry(service)
+        except CatalogEntryInUse:
+            db.session.rollback()
+            return jsonify(msg='Không thể xóa dịch vụ đang được sử dụng trong lịch hẹn, hóa đơn, gói hoặc dữ liệu liên quan. Bạn có thể sửa và ngừng hoạt động dịch vụ.'), 409
+        return jsonify(success=True, msg='Đã xóa dịch vụ')
 
     try:
         service.active = False

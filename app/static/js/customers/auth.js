@@ -1,5 +1,16 @@
 // Toggle Password Visibility
 const pendingAuthRequests = new Map();
+function authReturnTarget() {
+    let target = new URLSearchParams(window.location.search).get('redirect');
+    if (!target) {
+        try {
+            const saved = JSON.parse(localStorage.getItem('booking.auth-return') || 'null');
+            if (saved && Date.now() - saved.at < 30 * 60 * 1000) target = saved.path;
+        } catch (_) { /* Invalid or expired context is ignored. */ }
+    }
+    return window.CustomerAuth?.safeRedirectPath(target) || '/';
+}
+function authStepUrl(path) { return `${path}?redirect=${encodeURIComponent(authReturnTarget())}`; }
 async function authFetch(url, options) {
     // Retain one request while a form is waiting for a response. Each caller
     // receives its own clone so a repeated submit cannot consume the same body.
@@ -80,8 +91,8 @@ if (loginForm) {
                 }
                 
                 setTimeout(() => {
-                    const requested = new URLSearchParams(window.location.search).get('redirect') || '/';
-                    const redirectUrl = window.CustomerAuth?.safeRedirectPath(requested) || '/';
+                    const redirectUrl = authReturnTarget();
+                    localStorage.removeItem('booking.auth-return');
                     window.location.href = redirectUrl;
                 }, 1000);
             } else {
@@ -137,7 +148,7 @@ if (registerForm) {
                 sessionStorage.setItem('otp_email', data.email);
                 showAlert('success', 'Đăng ký thành công! Vui lòng kiểm tra email để xác thực tài khoản.');
                 setTimeout(() => {
-                    window.location.href = '/auth/verify-otp';
+                    window.location.href = registerForm.dataset.nextUrl || '/auth/verify-otp';
                 }, 2000);
             } else {
                 showAlert('error', result.message || 'Đăng ký thất bại!');
@@ -198,7 +209,7 @@ async function verifyOTP() {
                 ? 'Xác thực thành công! Bạn đã nhận quà chào mừng trong Ưu đãi của tôi. Đang chuyển hướng...'
                 : 'Xác thực thành công! Đang chuyển hướng...');
             setTimeout(() => {
-                window.location.href = '/auth/login';
+                window.location.href = document.getElementById('otpForm')?.dataset.nextUrl || '/auth/login';
             }, 1500);
         } else {
             showAlert('error', result.message || 'Mã OTP không đúng!');
@@ -274,6 +285,7 @@ document.addEventListener('DOMContentLoaded', function() {
 // ==================== FORGOT PASSWORD ====================
 const forgotPasswordForm = document.getElementById('forgotPasswordForm');
 if (forgotPasswordForm) {
+    localStorage.setItem('booking.auth-return', JSON.stringify({path:authReturnTarget(), at:Date.now()}));
     forgotPasswordForm.addEventListener('submit', async function(e) {
         e.preventDefault();
         
@@ -301,7 +313,7 @@ if (forgotPasswordForm) {
                 
                 showAlert('success', 'Đã gửi mã khôi phục về email của bạn!');
                 setTimeout(() => {
-                    window.location.href = '/auth/reset-password';
+                    window.location.href = authStepUrl('/auth/reset-password');
                 }, 2000);
             } else {                
                 if (response.status === 400 && result.message.includes("email. Vui lòng đăng nhập bằng SĐT")) {
@@ -337,11 +349,9 @@ if (resetPasswordForm) {
         }
         
         const email = sessionStorage.getItem('reset_email');
-        if (!email) {
-            showAlert('error', 'Phiên khôi phục đã hết hạn. Vui lòng thử lại từ trang Quên mật khẩu.');
-            return;
-        }
-        data.email = email;
+        // The server verifies the one-time reset code. An email link opened in
+        // another tab has no sessionStorage from the requesting tab.
+        if (email) data.email = email;
 
         // ✅ SỬA LỖI 1: Đổi tên key từ 'token' thành 'reset_code'
         data.reset_code = data.token; // Copy giá trị
@@ -362,7 +372,7 @@ if (resetPasswordForm) {
                 sessionStorage.removeItem('reset_email'); // Dọn dẹp
                 showAlert('success', 'Đặt lại mật khẩu thành công!');
                 setTimeout(() => {
-                    window.location.href = '/auth/login';
+                    window.location.href = authStepUrl('/auth/login');
                 }, 2000);
             } else {
                 showAlert('error', result.message || 'Mã khôi phục không đúng!');

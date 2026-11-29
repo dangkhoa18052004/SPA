@@ -57,10 +57,9 @@ def admin_shifts_page():
 
 @admin_bp.route('/salary')
 def admin_salary_page():
-    """Trang quản lý lương (yêu cầu JS xác thực)."""
-    if not current_app.config.get('PAYROLL_V2_ENABLED'):
-        return render_template('admin/salaries.html')
-    return admin_portal_page('Lịch sử lương')
+    if not current_app.config.get('EMPLOYEE_PORTAL_ENABLED'):
+        abort(404)
+    return redirect('/admin/operations/payroll')
 
 @admin_bp.route('/services')
 def admin_services_page():
@@ -90,10 +89,9 @@ def staff_schedule_page():
 
 @admin_bp.route('/my-salary')
 def staff_salary_page():
-    """Trang lương của tôi (yêu cầu JS xác thực)."""
-    if current_app.config.get('EMPLOYEE_PORTAL_ENABLED') and current_app.config.get('PAYROLL_V2_ENABLED'):
-        return redirect('/employee/income')
-    return render_template('admin/my_salary.html')
+    if not current_app.config.get('EMPLOYEE_PORTAL_ENABLED'):
+        abort(404)
+    return redirect('/employee/income')
 
 @admin_bp.route('/register-shift')
 def staff_register_shift_page():

@@ -14,7 +14,7 @@ from flask import current_app
 from ..extensions import db
 from ..time_utils import vn_now as local_now, vn_naive
 from ..models import (GoiDichVu, GoiDichVuItem, GoiDichVuPurchase, TheLieuTrinh,
-                      TheLieuTrinhItem, LieuTrinhUsage, DichVu)
+                      TheLieuTrinhItem, LieuTrinhUsage, DichVu, LichHen)
 from .appointment_service import AppointmentValidationError, AppointmentServiceError
 from . import loyalty_service as loyalty
 
@@ -485,12 +485,18 @@ def serialize_treatment(record, history=False, counts=None, usages=None, image_u
         result['status'] = ('active' if any(i['consumed'] < i['total_sessions'] for i in valid_items)
                             else 'used_up' if valid_items else 'expired')
     if history:
+        usage_rows = usages if usages is not None else LieuTrinhUsage.query.filter_by(
+            mathe=record.mathe).order_by(LieuTrinhUsage.id.desc()).all()
+        appointments = {a.malh: a for a in LichHen.query.options(joinedload(LichHen.nhanvien)).filter(
+            LichHen.malh.in_({u.malh for u in usage_rows})).all()} if usage_rows else {}
         result['history'] = [dict(id=u.id, malh=u.malh, madv=u.madv, the_item_id=u.the_item_id,
             source_type=u.item.source_type, tendv=u.item.service.tendv, state=u.state,
+            appointment_at=vn_iso(appointments[u.malh].ngaygio) if u.malh in appointments else None,
+            technician_name=(appointments[u.malh].nhanvien.hoten
+                if u.malh in appointments and appointments[u.malh].nhanvien else None),
             reserved_at=vn_iso(u.reserved_at), consumed_at=vn_iso(u.consumed_at) if u.consumed_at else None,
             released_at=vn_iso(u.released_at) if u.released_at else None)
-            for u in (usages if usages is not None else LieuTrinhUsage.query.filter_by(
-                mathe=record.mathe).order_by(LieuTrinhUsage.id.desc()).all())]
+            for u in usage_rows]
     return result
 
 

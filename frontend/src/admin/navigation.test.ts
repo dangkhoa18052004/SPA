@@ -26,7 +26,7 @@ describe('shared admin menu', () => {
     expect(manager).not.toContain('/admin/staff');
     expect(manager).toEqual(expect.arrayContaining(['/admin/shifts', '/admin/approve-shifts']));
     expect(manager).not.toContain('/admin/salary');
-    expect(admin).toContain('/admin/salary');
+    expect(admin).not.toContain('/admin/salary');
     expect(staff).toEqual(expect.arrayContaining(['/admin/my-schedule', '/admin/register-shift']));
     expect(staff).not.toContain('/admin/shifts');
     expect(desk).toEqual(expect.arrayContaining(['/admin/appointments', '/admin/package-sales', '/admin/crm']));
@@ -39,7 +39,7 @@ describe('shared admin menu', () => {
   });
   it('follows feature flags', () => {
     const off = hrefs(me('admin', { employee_portal: false, crm: false, bi: false }));
-    expect(off).toContain('/admin/my-salary');
+    expect(off).not.toContain('/admin/my-salary');
     // Without the employee portal a technician's bookings live on the appointments page (own schedule only).
     expect(hrefs(me('staff', { employee_portal: false }))).toContain('/admin/appointments');
     expect(findPage(me('staff', { employee_portal: false }), '/admin/my-schedule').item?.label).toBe('Lịch làm của tôi');

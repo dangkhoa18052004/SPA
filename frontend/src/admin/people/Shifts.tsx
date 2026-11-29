@@ -14,15 +14,16 @@ import '../booking/booking.css';
 const manage = (me: Me) => ['admin', 'manager'].includes(me.user.role);
 const when = (s: { ngay: string; start_time: string; end_time: string }) => `${weekdayLabel(s.ngay)} ${dmy(s.ngay)} · ${s.start_time}–${s.end_time}${overnight(s.start_time, s.end_time) ? ' (hôm sau)' : ''}`;
 
-function ShiftForm({ editing, onClose, onSaved }: { editing: ShiftRow | 'new' | null; onClose: () => void; onSaved: () => void }) {
-  const [form] = Form.useForm<{ ngay: string; start: Dayjs; end: Dayjs }>();
+function ShiftForm({ editing, onClose, onSaved, me }: { editing: ShiftRow | 'new' | null; onClose: () => void; onSaved: () => void; me: Me }) {
+  const [form] = Form.useForm<{ ngay: string; start: Dayjs; end: Dayjs; branch_id?: number }>();
+  const branches = me.branches.filter(b => b.active && me.managed_branch_ids.includes(b.id));
   const { message } = App.useApp();
   const [busy, setBusy] = useState(false);
   const current = editing && editing !== 'new' ? editing : null;
   const start = Form.useWatch('start', form); const end = Form.useWatch('end', form);
   const hours = start && end ? shiftHours(start.format('HH:mm'), end.format('HH:mm')) : null;
-  async function save(v: { ngay: string; start: Dayjs; end: Dayjs }) {
-    const body = { ngay: v.ngay, giobatdau: v.start.format('HH:mm'), gioketthuc: v.end.format('HH:mm') };
+  async function save(v: { ngay: string; start: Dayjs; end: Dayjs; branch_id?: number }) {
+    const body = { ngay: v.ngay, giobatdau: v.start.format('HH:mm'), gioketthuc: v.end.format('HH:mm'), ...(!current && !me.features.simple_attendance && v.branch_id ? { branch_id: v.branch_id } : {}) };
     setBusy(true);
     try {
       const result = current ? await put<{ msg: string }>(`/api/admin/shifts/${current.maca}`, body) : await post<{ msg: string }>('/api/admin/shifts', body);
@@ -32,7 +33,9 @@ function ShiftForm({ editing, onClose, onSaved }: { editing: ShiftRow | 'new' | 
   return <Modal open={editing !== null} title={current ? `Sửa ca #${current.maca}` : 'Tạo ca làm'} onCancel={() => { if (!busy) onClose(); }} footer={null} destroyOnHidden>
     <Form form={form} layout="vertical" onFinish={save} disabled={busy} initialValues={current
       ? { ngay: current.ngay, start: dayjs(current.start_time, 'HH:mm'), end: dayjs(current.end_time, 'HH:mm') }
-      : { ngay: spaToday(), start: dayjs('09:00', 'HH:mm'), end: dayjs('18:00', 'HH:mm') }}>
+      : { ngay: spaToday(), start: dayjs('09:00', 'HH:mm'), end: dayjs('18:00', 'HH:mm'), branch_id: branches.length === 1 ? branches[0].id : undefined }}>
+      {!current && !me.features.simple_attendance && branches.length > 0 && <Form.Item label="Cơ sở của ca" name="branch_id" rules={[{ required: true, message: 'Chọn cơ sở cho ca làm' }]}><Select aria-label="Cơ sở của ca" options={branches.map(b => ({ value: b.id, label: b.name }))} placeholder="Chọn cơ sở" /></Form.Item>}
+      {current && <p>Cơ sở: {me.branches.find(b => b.id === current.branch_id)?.name || 'Chưa gắn cơ sở'}. Đổi cơ sở tại mục Phân cơ sở / gắn ca.</p>}
       <Form.Item label="Ngày" name="ngay" rules={[{ required: true, message: 'Chọn ngày' }]}><Input type="date" aria-label="Ngày ca" /></Form.Item>
       <div className="form-grid">
         <Form.Item label="Bắt đầu" name="start" rules={[{ required: true, message: 'Chọn giờ' }]}><TimePicker format="HH:mm" minuteStep={15} needConfirm={false} style={{ width: '100%' }} aria-label="Giờ bắt đầu" /></Form.Item>
@@ -128,12 +131,12 @@ function ShiftList({ me }: { me: Me }) {
       <ResourceState {...resource} />
       {!resource.loading && !resource.error && (!rows.length ? <Empty className="section-title" description="Không có ca trong khoảng này" /> : <>
         <div className="desktop-table section-title"><Table rowKey="maca" dataSource={rows} pagination={{ pageSize: 20, showSizeChanger: false }} columns={[
-          { title: 'Ca', render: (_: unknown, s: ShiftRow) => <><strong>{when(s)}</strong><div className="muted">#{s.maca} · {Number(s.sogio ?? 0).toFixed(1)} giờ</div></> },
+          { title: 'Ca', render: (_: unknown, s: ShiftRow) => <><strong>{when(s)}</strong><div className="muted">#{s.maca} · {Number(s.sogio ?? 0).toFixed(1)} giờ · {me.branches.find(b => b.id === s.branch_id)?.name || 'Chưa gắn cơ sở'}</div></> },
           { title: 'Nhân viên', render: (_: unknown, s: ShiftRow) => staffCell(s) }, { title: 'Thao tác', render: (_: unknown, s: ShiftRow) => actions(s), width: 240 }]} /></div>
-        <div className="mobile-cards section-title">{rows.map(s => <Card key={s.maca} className="small-card"><strong>{when(s)}</strong><p className="muted">#{s.maca} · {Number(s.sogio ?? 0).toFixed(1)} giờ</p><p>{staffCell(s)}</p>{actions(s)}</Card>)}</div>
+        <div className="mobile-cards section-title">{rows.map(s => <Card key={s.maca} className="small-card"><strong>{when(s)}</strong><p className="muted">#{s.maca} · {Number(s.sogio ?? 0).toFixed(1)} giờ · {me.branches.find(b => b.id === s.branch_id)?.name || 'Chưa gắn cơ sở'}</p><p>{staffCell(s)}</p>{actions(s)}</Card>)}</div>
       </>)}
     </Card>
-    <ShiftForm key={editing === 'new' ? 'new' : editing?.maca ?? 'none'} editing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); resource.reload(); }} />
+    <ShiftForm key={editing === 'new' ? 'new' : editing?.maca ?? 'none'} editing={editing} me={me} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); resource.reload(); }} />
     <ShiftDetail shift={viewing} staff={staff.data || []} onClose={() => setQuery({ maca: null })} onChanged={resource.reload} />
     {!manage(me) && null}
   </>;

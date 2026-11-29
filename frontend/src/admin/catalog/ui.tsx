@@ -1,7 +1,31 @@
-import { useRef } from 'react';
-import { Button } from 'antd';
+import { useRef, useState } from 'react';
+import { App, Button } from 'antd';
 import type { ButtonProps } from 'antd';
 import { isPlainClick, navigate } from '../../router';
+import { api } from '../../api';
+
+export function DeleteCatalogButton({ url, name, description, onDeleted, size = 'small' }: {
+  url: string; name: string; description: string; onDeleted: () => void; size?: ButtonProps['size'];
+}) {
+  const { modal, message } = App.useApp();
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  return <Button danger size={size} loading={busy} aria-label={`Xóa ${name}`} onClick={() => {
+    const dialog = modal.confirm({
+      title: `Xóa “${name}”?`, content: description, okText: 'Xóa', cancelText: 'Hủy', okButtonProps: { danger: true },
+      onOk: async () => {
+        if (pending.current) return;
+        pending.current = true; setBusy(true);
+        dialog.update({ cancelButtonProps: { disabled: true }, keyboard: false, closable: false });
+        try {
+          const result = await api<{ msg?: string; message?: string }>(url, { method: 'DELETE' });
+          message.success(result.msg || result.message || 'Đã xóa'); onDeleted();
+        } catch (e) { message.error((e as Error).message); }
+        finally { pending.current = false; setBusy(false); }
+      },
+    });
+  }}>Xóa</Button>;
+}
 
 /** Real link styled as an antd button; plain clicks stay in the app, new-tab clicks work as usual. */
 export function AppLink({ href, children, type, size }: { href: string; children: React.ReactNode; type?: ButtonProps['type']; size?: ButtonProps['size'] }) {

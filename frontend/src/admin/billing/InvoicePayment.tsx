@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Checkbox, Descriptions, Divider, Image, InputNumber, Modal, Select, Skeleton, Space } from 'antd';
 import { api, ApiError, del, post } from '../../api';
 import { vnd } from '../booking/model';
+import { paymentOutcome } from './payment-outcome';
 
 type Summary = { original_total?: string | number; reward_discount?: string | number; loyalty_discount?: string | number;
   payable_amount?: string | number; points_used?: number; points_earned?: number; reward_name?: string | null; reward_code?: string | null;
@@ -25,7 +26,7 @@ function voucherTerms(v: Voucher['reward']) {
 }
 
 function Totals({ data }: { data: Summary & { tongtien?: string } }) {
-  return <Descriptions size="small" column={1} items={[
+  return <Descriptions className="invoice-totals" size="small" column={1} items={[
     { key: 'subtotal', label: 'Tạm tính', children: vnd(data.original_total ?? data.tongtien ?? 0) },
     ...(Number(data.reward_discount) ? [{ key: 'voucher', label: `Voucher${data.reward_code ? ` (${data.reward_code})` : ''}`, children: `−${vnd(data.reward_discount!)}` }] : []),
     ...(Number(data.loyalty_discount) ? [{ key: 'points', label: `Điểm thưởng (${data.points_used} điểm)`, children: `−${vnd(data.loyalty_discount!)}` }] : []),
@@ -83,12 +84,13 @@ export function LoyaltyEditor({ base, makh, kind, version, onChanged }: { base: 
     </> : <p className="muted">Quy tắc hiện tại không cho dùng điểm cho thanh toán này.</p>}
     {state.reward_redemption_id ? <p>Voucher đang áp dụng: <strong>{state.reward_name}</strong> · {state.reward_code}{' '}
       <Button size="small" disabled={busy} onClick={() => run(() => del(`${base}/reward`))}>Bỏ voucher</Button></p>
-      : vouchers.length > 0 && <Space wrap className="loyalty-voucher">
-        <Select aria-label="Voucher của khách" placeholder="Chọn voucher" style={{ minWidth: 260 }} value={voucher} onChange={setVoucher} disabled={busy}
+      : vouchers.length > 0 && <div className="loyalty-voucher">
+        <Select aria-label="Voucher của khách" placeholder="Chọn voucher" className="loyalty-voucher-select"
+          classNames={{ popup: { root: 'loyalty-voucher-dropdown' } }} value={voucher} onChange={setVoucher} disabled={busy}
           options={vouchers.map(v => { const short = Number(v.reward.minimum_spend || 0) > total;
             return { value: v.id, disabled: short, label: `${v.reward.name} · ${v.code} · ${voucherTerms(v.reward)}${short ? ' (chưa đạt đơn tối thiểu)' : ''}` }; })} />
         <Button disabled={busy || !voucher} onClick={() => run(() => post(`${base}/reward`, { redemption_id: voucher }))}>Áp dụng voucher</Button>
-      </Space>}
+      </div>}
     {note && <p role="status" className="muted">{note}</p>}
   </section>;
 }
@@ -107,6 +109,7 @@ export function InvoicePayment({ invoiceId, onClose, onPaid }: { invoiceId: numb
   const [qrStatus, setQrStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [settling, setSettling] = useState(false);
+  const [unverified, setUnverified] = useState(false);
   const generation = useRef(0);
   const paymentInFlight = useRef(false);
   async function load(id: number, token = generation.current) {
@@ -119,6 +122,7 @@ export function InvoicePayment({ invoiceId, onClose, onPaid }: { invoiceId: numb
     const token = ++generation.current;
     setInvoice(undefined); setError(''); setMode('choose'); setQr(undefined); setQrStatus(''); setCash(null);
     setBusy(false); setSettling(false); paymentInFlight.current = false;
+    setUnverified(false);
     if (invoiceId === null) return;
     load(invoiceId, token).then(data => {
       if (token !== generation.current) return;
@@ -143,7 +147,7 @@ export function InvoicePayment({ invoiceId, onClose, onPaid }: { invoiceId: numb
   }, [mode, qr, invoiceId]);
 
   async function settle(action: () => Promise<unknown>, success: string) {
-    if (!invoice || busy || paymentInFlight.current) return;
+    if (!invoice || busy || paymentInFlight.current || unverified) return;
     const token = generation.current;
     paymentInFlight.current = true; setBusy(true); setSettling(true);
     try { await action(); if (token === generation.current) finish(success); }
@@ -151,10 +155,29 @@ export function InvoicePayment({ invoiceId, onClose, onPaid }: { invoiceId: numb
       if (token !== generation.current) return;
       const err = e as ApiError;
       // Outcome unknown or "already paid": the invoice itself is the source of truth.
-      try { const latest = await load(invoice.mahd, token); if (token !== generation.current) return; if (latest.trangthai === PAID) { finish(success); return; } } catch { /* keep the original error */ }
-      if (token === generation.current) message.error(err.status === 0 ? 'Chưa rõ kết quả thanh toán. Đã kiểm tra lại: hóa đơn vẫn chưa thanh toán.' : err.message);
+      const outcome = await paymentOutcome(() => load(invoice.mahd, token));
+      if (token !== generation.current) return;
+      if (outcome.state === 'paid') { finish(success); return; }
+      setUnverified(outcome.state === 'unknown');
+      if (outcome.state === 'unpaid') message.error(err.status === 0 ? 'Đã kiểm tra lại: hóa đơn chưa thanh toán. Bạn có thể thử lại.' : err.message);
     } finally { if (token === generation.current) { paymentInFlight.current = false; setBusy(false); setSettling(false); } }
   }
+  async function verifyPayment() {
+    if (!invoice || paymentInFlight.current) return;
+    const token = generation.current;
+    paymentInFlight.current = true; setBusy(true);
+    const outcome = await paymentOutcome(() => load(invoice.mahd, token));
+    if (token !== generation.current) return;
+    paymentInFlight.current = false; setBusy(false);
+    if (outcome.state === 'paid') { setUnverified(false); finish('Đã xác minh: hóa đơn đã thanh toán.'); }
+    else if (outcome.state === 'unpaid') { setUnverified(false); message.info('Đã kiểm tra lại: hóa đơn chưa thanh toán. Bạn có thể thử lại.'); }
+  }
+  useEffect(() => {
+    if (!unverified) return;
+    const retry = () => { void verifyPayment(); };
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [unverified, invoiceId]);
   async function startQr() {
     if (!invoice || busy) return;
     const token = generation.current;
@@ -170,14 +193,16 @@ export function InvoicePayment({ invoiceId, onClose, onPaid }: { invoiceId: numb
         <p>Khách hàng: <strong>{invoice.khachhang_hoten}</strong>{invoice.malh ? ` · Lịch #${invoice.malh}` : ''}</p>
         <ul className="invoice-lines">{invoice.chitiet.map((line, i) => <li key={i}><span>{line.tendv} × {line.soluong}</span><span>{vnd(line.thanhtien)}</span></li>)}</ul>
         <Totals data={invoice} />
-        {mode === 'choose' && <>
+        {unverified && <Alert type="warning" showIcon message={`Chưa xác minh được thanh toán ${code(invoice.mahd)}. Không thu thêm tiền cho đến khi kiểm tra được kết quả.`}
+          action={<Button loading={busy} onClick={() => void verifyPayment()}>Kiểm tra lại</Button>} />}
+        {!unverified && mode === 'choose' && <>
           <LoyaltyEditor base={`/api/admin/invoices/${invoice.mahd}`} makh={invoice.makh} kind="service_invoice" version={invoice.payable_amount}
             onChanged={async () => { const data = await load(invoice.mahd); setCash(payable(data)); }} />
           <Divider />
           {due === 0 ? <Button type="primary" loading={busy} onClick={() => settle(() => post(`/api/admin/invoices/${invoice.mahd}/pay-points`, {}), 'Thanh toán bằng điểm thành công.')}>Thanh toán bằng điểm</Button>
             : <Space wrap><Button type="primary" onClick={() => setMode('cash')} disabled={busy}>Tiền mặt</Button><Button onClick={startQr} loading={busy}>Chuyển khoản VietQR</Button></Space>}
         </>}
-        {mode === 'cash' && <form className="invoice-cash" onSubmit={e => { e.preventDefault();
+        {!unverified && mode === 'cash' && <form className="invoice-cash" onSubmit={e => { e.preventDefault();
           if ((cash ?? 0) < due) { message.error('Số tiền khách trả chưa đủ.'); return; }
           void settle(() => post(`/api/admin/invoices/${invoice.mahd}/record-payment`, { sotien: cash, phuongthuc: 'Tiền mặt' }), 'Đã ghi nhận thanh toán tiền mặt.'); }}>
           <label htmlFor="cash-received">Số tiền khách trả</label>

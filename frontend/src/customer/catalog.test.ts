@@ -13,6 +13,11 @@ it('distinguishes zero from a missing price', () => {
   expect(price(null)).toBe('Liên hệ');
   expect(price('invalid')).toBe('Liên hệ');
 });
+it('uses cacheable service photos without embedding the legacy blob', () => {
+  const html = serviceCard({madv:7,tendv:'Massage',gia:100000,image_url:'/api/services/7/image',anhdichvu:'legacy-photo'});
+  expect(html).toContain('src="/api/services/7/image"');
+  expect(html).not.toContain('legacy-photo');
+});
 it('shows old and new prices only for an eligible quote and escapes labels', () => {
   expect(servicePrice({madv:1,tendv:'A',gia:'180000',regular_price:'200000',discount_percent:'10',discount_label:'<script>'})).toContain('<del');
   expect(servicePrice({madv:1,tendv:'A',gia:'180000',regular_price:'200000',discount_percent:'10',discount_label:'<script>'})).not.toContain('<script>');

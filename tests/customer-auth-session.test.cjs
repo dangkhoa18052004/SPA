@@ -22,6 +22,25 @@ test('validation 422 never restores the session or replays a POST', async () => 
     assert.equal(s.calls.length,1);
     assert.equal(s.values.get('access_token'),'test-token');
 });
+
+test('logout blocks a late restore and survives a reload until explicit login', async () => {
+    const values = new Map(); let resolve;
+    const window = {fetch: () => new Promise(r => resolve = r)};
+    const context = {window, Headers, URL, console,
+        localStorage: {getItem:k=>values.get(k), setItem:(k,v)=>values.set(k,v), removeItem:k=>values.delete(k)}};
+    const source = fs.readFileSync('app/static/js/customers/auth-session.js', 'utf8');
+    vm.runInNewContext(source, context);
+    const pending = window.CustomerAuth.restoreAccessToken();
+    values.set('customer_logged_out', '1');
+    window.CustomerAuth.clearLocalSession();
+    resolve(new Response(JSON.stringify({success:true, access_token:'late'})));
+    assert.equal(await pending, null);
+    assert.equal(values.has('access_token'), false);
+    vm.runInNewContext(source, context);
+    assert.equal(await window.CustomerAuth.restoreAccessToken(true), null);
+    window.CustomerAuth.storeLogin({access_token:'new'});
+    assert.equal(await window.CustomerAuth.restoreAccessToken(), 'new');
+});
 test('malformed JWT restores and retries only once, including a failed retry', async () => {
     const s = setup(new Response(JSON.stringify({msg:'Not enough segments'}), {status:422}));
     await s.auth.fetch('/api/test');

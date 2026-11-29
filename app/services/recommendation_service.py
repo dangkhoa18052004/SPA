@@ -101,10 +101,10 @@ def _review_rows(customer_id=None):
         ~exists().where(DanhGiaDichVu.madg == DanhGia.madg))
     # Legacy rows already join ChiTietLichHen; explicit correlation avoids auto-correlation ambiguity.
     linked = linked.join(LichHen, LichHen.malh == DanhGia.malh).filter(
-        LichHen.trangthai == 'completed', LichHen.makh == DanhGia.makh,
+        DanhGia.hidden.is_(False), LichHen.trangthai == 'completed', LichHen.makh == DanhGia.makh,
         exists().where((ChiTietLichHen.malh == DanhGia.malh) & (ChiTietLichHen.madv == DanhGiaDichVu.madv)))
     legacy = legacy.join(LichHen, LichHen.malh == DanhGia.malh).filter(
-        LichHen.trangthai == 'completed', LichHen.makh == DanhGia.makh)
+        DanhGia.hidden.is_(False), LichHen.trangthai == 'completed', LichHen.makh == DanhGia.makh)
     if customer_id is not None:
         linked = linked.filter(DanhGia.makh == customer_id)
         legacy = legacy.filter(DanhGia.makh == customer_id)
@@ -365,9 +365,9 @@ def get_related_recommendations(customer_id, current_service_id, service_limit=3
     return Ranking(customer_id).related(current_service_id, service_limit, package_limit)
 
 
-def serialize_service(service, customer=None):
+def serialize_service(service, customer=None, *, include_image=True):
     from .service_pricing import public_price
-    image = service.anhdichvu
+    image = service.anhdichvu if include_image else None
     category = service.category if service.category and service.category.active else None
     return dict(madv=service.madv, tendv=service.tendv, **public_price(service, customer),
         thoiluong=service.thoiluong, mota=service.mota or '',

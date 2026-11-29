@@ -2,6 +2,9 @@ import './customer-main';
 import './customer/account.css';
 import type { Bridge, Profile } from './customer/account-panels';
 import { customerTreatments } from './customer/treatments';
+import { installChunkRecovery, recoverChunkLoadError } from './chunk-recovery';
+
+installChunkRecovery();
 
 // The existing PackageCare adapter remains the sole data/event owner.
 window.CustomerTreatments = customerTreatments;
@@ -15,8 +18,9 @@ function load(action: (panels: Bridge) => void) {
     document.getElementById('account-entry-error')?.remove();
     if (profile) implementation.setProfile(profile);
     action(implementation);
-  }).catch(() => {
+  }).catch(error => {
     pending = undefined;
+    if (recoverChunkLoadError(error)) return;
     if (document.getElementById('account-entry-error')) return;
     const notice = document.createElement('p');
     notice.id = 'account-entry-error'; notice.setAttribute('role', 'alert');

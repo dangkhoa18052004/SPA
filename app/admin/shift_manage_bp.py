@@ -238,7 +238,7 @@ def create_shifts():
                 attendance.require_branch(g.current_user, branch_id, True)
                 attendance.lock_branch(branch_id)
                 attendance.ensure_unlocked(branch_id, ngay_dt)
-            elif current_app.config.get('ATTENDANCE_ENABLED') and g.current_user.role != 'admin':
+            elif current_app.config.get('ATTENDANCE_ENABLED'):
                 raise attendance.OperationsError('Cần chọn cơ sở cho ca', 400)
             new_shift = CaLam(
                 branch_id=branch_id,

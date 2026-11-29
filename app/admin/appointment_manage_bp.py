@@ -20,7 +20,7 @@ from ..models import (
     TheLieuTrinh,
 )
 from ..decorators import roles_required
-from ..services import appointment_service
+from ..services import appointment_service, chat_service
 from ..services.appointment_service import (
     AppointmentServiceError,
     AppointmentNotFoundError,
@@ -47,9 +47,11 @@ def get_appointment_status_text(status):
 # =========================================================================
 
 @appointment_manage_bp.route("/staff/available", methods=["GET"])
-@roles_required("admin", "manager", "letan")
+@roles_required("admin", "manager", "letan", "staff")
 def get_available_staff_for_appointment():
     """Tìm nhân viên rảnh cho một ngày giờ và danh sách dịch vụ cụ thể."""
+    if g.current_user.role == 'staff' and not chat_service.can_book_for_assigned_customer(g.current_user, request.args.get('makh')):
+        return jsonify(success=False, msg='Chỉ được đặt lịch cho khách có hội thoại đang được giao cho bạn'), 403
     try:
         ngaygio_str = request.args.get("ngaygio")
         madv_list_str = request.args.get("madv_list")
@@ -157,11 +159,13 @@ def check_appointment_availability():
 # =========================================================================
 
 @appointment_manage_bp.route('/appointments/customers/<int:makh>/treatments', methods=['GET'])
-@roles_required('admin', 'manager', 'letan')
+@roles_required('admin', 'manager', 'letan', 'staff')
 def booking_treatments(makh):
     """Read-only entitlements for booking; grants no treatment management rights."""
     if not g.current_user.trangthai:
         return jsonify(success=False, msg='Tài khoản đã ngừng hoạt động'), 403
+    if g.current_user.role == 'staff' and not chat_service.can_book_for_assigned_customer(g.current_user, makh):
+        return jsonify(success=False, msg='Chỉ được đặt lịch cho khách có hội thoại đang được giao cho bạn'), 403
     if not db.session.get(KhachHang, makh):
         return jsonify(success=False, msg='Không tìm thấy khách hàng'), 404
     from ..services.package_service import serialize_treatment
@@ -178,14 +182,16 @@ def booking_treatments(makh):
 
 
 @appointment_manage_bp.route("/appointments", methods=["POST"])
-@roles_required("admin", "manager", "letan")
+@roles_required("admin", "manager", "letan", "staff")
 def create_appointment():
-    """Admin / Lễ tân tạo lịch hẹn mới cho khách hàng."""
+    """Desk roles create bookings; technicians are limited to their assigned chat customers."""
     try:
         if not g.current_user.trangthai:
             return jsonify(success=False, msg='Tài khoản đã ngừng hoạt động'), 403
         data = request.get_json() or {}
         makh = data.get("makh")
+        if g.current_user.role == 'staff' and not chat_service.can_book_for_assigned_customer(g.current_user, makh):
+            return jsonify(success=False, msg='Chỉ được đặt lịch cho khách có hội thoại đang được giao cho bạn'), 403
         madv_list = data.get("madv_list", [])
         ngaygio_str = data.get("ngaygio")
         manv = data.get("manv")
@@ -274,10 +280,26 @@ def book_appointment_customer():
 
 
 @appointment_manage_bp.route("/appointments", methods=["GET"])
-@roles_required("admin", "manager", "letan")
+@roles_required("admin", "manager", "letan", "staff")
 def get_all_appointments_admin():
     """Lấy danh sách lịch hẹn cho trang quản trị, hỗ trợ lọc theo ngày và trạng thái."""
     try:
+        if g.current_user.role == 'staff':
+            customer_id = request.args.get('makh', type=int)
+            if not chat_service.can_book_for_assigned_customer(g.current_user, customer_id):
+                return jsonify(success=False, msg='Chỉ được kiểm tra lịch đã tạo cho khách có hội thoại đang được giao cho bạn'), 403
+            # Only the technician's own creations on one day are needed to reconcile an uncertain POST.
+            try:
+                day = datetime.strptime(request.args.get('start_date', ''), '%Y-%m-%d').date()
+            except ValueError:
+                return jsonify(success=False, msg='Chọn ngày cần kiểm tra lịch đã tạo'), 400
+            if request.args.get('end_date') != day.isoformat():
+                return jsonify(success=False, msg='Chỉ được kiểm tra lịch đã tạo trong một ngày'), 400
+            rows = LichHen.query.filter(LichHen.makh == customer_id,
+                LichHen.created_by_staff == g.current_user.manv,
+                LichHen.ngaygio >= datetime.combine(day, time.min),
+                LichHen.ngaygio < datetime.combine(day + timedelta(days=1), time.min)).all()
+            return jsonify([dict(malh=row.malh, makh=row.makh, ngaygio=vn_iso(row.ngaygio)) for row in rows]), 200
         query = db.session.query(LichHen).outerjoin(
             KhachHang, LichHen.makh == KhachHang.makh
         )
@@ -296,7 +318,7 @@ def get_all_appointments_admin():
 
         if status:
             norm_status = AppointmentStatus.normalize(status)
-            query = query.filter(LichHen.trangthai == norm_status)
+            query = query.filter(LichHen.trangthai.in_(AppointmentStatus.filter_values(norm_status)))
 
         customer_id = request.args.get("makh", type=int)
         if customer_id:
@@ -336,7 +358,7 @@ def get_all_appointments_admin():
                 "dichvu_ten": dichvu_ten,
                 "nhanvien_hoten": nhanvien_ten,
                 "manv": apt.manv,
-                "trangthai": apt.trangthai,
+                "trangthai": AppointmentStatus.normalize(apt.trangthai),
                 "trangthai_vi": AppointmentStatus.to_vietnamese(apt.trangthai),
                 "ghichu": apt.ghichu or "",
             })
@@ -383,7 +405,7 @@ def get_my_appointments():
                 "dichvu": ", ".join([s["tendv"] for s in services]),
                 "services": services,
                 "nhanvien": apt.nhanvien.hoten if apt.nhanvien else "Chưa phân công",
-                "trangthai": apt.trangthai,
+                "trangthai": AppointmentStatus.normalize(apt.trangthai),
                 "trangthai_vi": AppointmentStatus.to_vietnamese(apt.trangthai),
                 "total_duration": total_duration,
                 "ghichu": apt.ghichu or "",
@@ -450,7 +472,7 @@ def get_my_schedule_by_date_range():
                 "dichvu_ten": dichvu_ten,
                 "nhanvien_hoten": staff.hoten,
                 "manv": apt.manv,
-                "trangthai": apt.trangthai,
+                "trangthai": AppointmentStatus.normalize(apt.trangthai),
                 "trangthai_vi": AppointmentStatus.to_vietnamese(apt.trangthai),
                 "ghichu": apt.ghichu if apt.ghichu else "",
             })
@@ -508,7 +530,7 @@ def get_appointment_detail(malh):
                 "hoten": apt.nhanvien.hoten,
             } if apt.nhanvien else None,
             "services": services,
-            "trangthai": apt.trangthai,
+            "trangthai": AppointmentStatus.normalize(apt.trangthai),
             "trangthai_vi": AppointmentStatus.to_vietnamese(apt.trangthai),
             "ghichu": apt.ghichu or "",
             'booking_source': apt.booking_source,
@@ -783,8 +805,8 @@ def get_appointment_statistics():
             query = query.filter(LichHen.ngaygio < datetime.combine(end_date, time.min))
 
         total = query.count()
-        pending = query.filter(LichHen.trangthai == AppointmentStatus.PENDING).count()
-        confirmed = query.filter(LichHen.trangthai == AppointmentStatus.CONFIRMED).count()
+        pending = 0  # Legacy response field; there is no separate confirmation queue.
+        confirmed = query.filter(LichHen.trangthai.in_(AppointmentStatus.filter_values(AppointmentStatus.CONFIRMED))).count()
         in_progress = query.filter(LichHen.trangthai == AppointmentStatus.IN_PROGRESS).count()
         completed = query.filter(LichHen.trangthai == AppointmentStatus.COMPLETED).count()
         cancelled = query.filter(LichHen.trangthai == AppointmentStatus.CANCELLED).count()
@@ -845,7 +867,7 @@ def appointment_billing_data(appointment, invoice, covered):
         'billable_service_ids': sorted(service_ids - covered),
         'permissions': {
             'canView': own_appointment,
-            'canConfirm': own_appointment and status == AppointmentStatus.PENDING,
+            'canConfirm': False,
             'canComplete': own_appointment and status in (AppointmentStatus.CONFIRMED, AppointmentStatus.IN_PROGRESS),
             'canCancel': billing_role and status in AppointmentStatus.ACTIVE_STATUSES,
             'canChangeServices': own_appointment and status in AppointmentStatus.ACTIVE_STATUSES and not prepaid,

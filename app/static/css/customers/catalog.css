@@ -16,6 +16,22 @@
 #servicesGrid .btn-outline:is(:hover,:focus-visible,:active) { background:var(--customer-primary,#315e4b); color:#fff; }
 .filter-categories, .smart-filters { display:flex; flex-wrap:nowrap; overflow-x:auto; max-width:100%; gap:8px; padding:4px; }
 .filter-categories button, .smart-filters button { flex-shrink:0; min-height:44px; white-space:nowrap; }
+.catalog-category-heading > span { color:var(--customer-primary,#315e4b); font-size:12px; font-weight:700; letter-spacing:1.4px; text-transform:uppercase; }
+.catalog-category-heading h2 { color:var(--customer-text,#2e3c30); font-size:clamp(20px,3vw,28px); font-weight:500; margin:6px 0 0; line-height:1.4; }
+.services-catalog section.services-filter-section { padding:16px 0; }
+.services-catalog .services-filter-section .filter-container { gap:16px; }
+.services-catalog .services-filter-section .filter-controls { display:grid; grid-template-columns:minmax(160px,240px) minmax(0,1fr) minmax(160px,220px); gap:12px; align-items:center; }
+#catalogCategories { min-width:0; }
+#catalogCategorySelect { width:100%; min-width:0; min-height:44px; padding:10px 12px; border:1px solid var(--customer-border,#dee7e0); border-radius:10px; background:var(--customer-surface,#fff); color:var(--customer-text,#2e3c30); text-overflow:ellipsis; }
+.services-catalog .filter-controls .search-box { min-width:0; max-width:none; }
+.services-catalog .filter-controls #sortSelect { width:100%; min-width:0; }
+.services-catalog #catalogActiveFilters { margin:0; font-size:14px; overflow-wrap:anywhere; }
+.services-catalog #catalogActiveFilters:empty { display:none; }
+.services-catalog .services-grid-section { padding:16px 0 64px; }
+.services-catalog #catalogResultCount { margin:0 0 16px; }
+.services-catalog #skinRecsBannerSection[hidden] { display:none; }
+@media(max-width:767px) { .services-catalog .services-filter-section .filter-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }.services-catalog .filter-controls .search-box { grid-column:1/-1; grid-row:1; } }
+#noResults .catalog-empty-hint { font-size:14px; max-width:440px; margin:8px auto 20px; line-height:1.7; }
 .services-filter-section .filter-container { display:flex; flex-direction:column; align-items:stretch; min-width:0; }
 .services-filter-section .filter-container > .btn { align-self:flex-start; width:auto; }
 .services-filter-section :is(input,select,button), .catalog-advanced { font:inherit; }

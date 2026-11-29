@@ -1,12 +1,12 @@
-export type Service = { madv: number; tendv: string; gia: string; thoiluong: number; mota: string; category_name: string | null; anhdichvu: string | null;
+export type Service = { madv: number; tendv: string; gia: string; thoiluong: number; mota: string; category_name: string | null; anhdichvu: string | null; image_url?: string | null;
   regular_price?: string; discount_percent?: string; discount_label?: string };
 export type TreatmentItem = { id: number; madv: number; tendv: string; usable: boolean; available_sessions: number; source_type: string; valid_from: string | null; effective_expires_at: string | null };
 export type Treatment = { mathe: number; tengoi: string; status: string; items: TreatmentItem[] };
 export type Usage = { mathe: number; the_item_id: number; madv: number; quantity: 1 };
 export type Slot = { time: string; available: boolean };
-export type Slots = { slots: Slot[]; suggestions?: { date: string; time: string }[]; duration_minutes: number; day_status: string };
+export type Slots = { date: string; slots: Slot[]; suggestions?: { date: string; time: string }[]; duration_minutes: number; day_status: string };
 export type Staff = { manv: number; hoten: string; chucvu: string; available: boolean; message: string };
-export type Booking = { malh: number; ngaygio: string; nhanvien: string | null; end_time?: string; invoice_id: number | null };
+export type Booking = { malh: number; ngaygio: string; trangthai: string; nhanvien: string | null; end_time?: string; invoice_id: number | null };
 
 export const localDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 export const money = (value: number | string) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(Number(value));

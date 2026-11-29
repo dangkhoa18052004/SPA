@@ -1,4 +1,4 @@
-export type PublicService = { madv: number; tendv: string; mota?: string; gia: number | string | null; thoiluong?: number; anhdichvu?: string; category_name?: string | null;
+export type PublicService = { madv: number; tendv: string; mota?: string; gia: number | string | null; thoiluong?: number; anhdichvu?: string; image_url?: string | null; category_name?: string | null;
   regular_price?: number | string; discount_percent?: number | string; discount_ends_at?: string | null; discount_label?: string };
 export const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 export function price(value: PublicService['gia'] | undefined) {
@@ -7,7 +7,7 @@ export function price(value: PublicService['gia'] | undefined) {
 }
 export function serviceCard(service: PublicService, category = service.category_name || 'Chưa phân loại') {
   const id = Number(service.madv), name = escapeHtml(service.tendv);
-  const image = service.anhdichvu ? `data:image/jpeg;base64,${escapeHtml(service.anhdichvu)}` : '/static/images/default-service.jpg';
+  const image = service.image_url ? escapeHtml(service.image_url) : service.anhdichvu ? `data:image/jpeg;base64,${escapeHtml(service.anhdichvu)}` : '/static/images/default-service.jpg';
   return `<article class="service-card" data-service-id="${id}">
     <a href="/services/${id}" class="service-image-container" tabindex="-1" aria-hidden="true"><img class="service-image" src="${image}" alt="" width="640" height="480" loading="lazy" onerror="this.onerror=null;this.src='/static/images/default-service.jpg'"></a>
     <div class="service-content">${category ? `<span class="service-category">${escapeHtml(category)}</span>` : ''}

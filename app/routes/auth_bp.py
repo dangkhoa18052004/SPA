@@ -394,7 +394,9 @@ def staff_login():
 
 @auth_bp.route('/logout', methods=['POST'])
 def logout():
-    session.clear()
+    scope = (request.get_json(silent=True) or {}).get('scope')
+    if scope not in {'staff', 'customer'} or session.get('user_type') == scope:
+        session.clear()
     current_app.logger.info("User logged out, session cleared")
     return jsonify({'success': True, 'message': 'Đăng xuất thành công'})
 

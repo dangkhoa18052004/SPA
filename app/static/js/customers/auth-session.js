@@ -3,12 +3,26 @@
 
     const ACCESS_TOKEN_KEY = 'access_token';
     const USER_INFO_KEY = 'user_info';
+    const LOGOUT_KEY = 'customer_logged_out';
+    let generation = 0;
+    const isLoggedOut = () => !!localStorage.getItem(LOGOUT_KEY);
     let restorePromise = null;
     // The server said there is no session: guests make one restore call per page, not one per caller.
     let noSession = false;
 
     function getAccessToken() {
         return localStorage.getItem(ACCESS_TOKEN_KEY);
+    }
+
+    // Used only to scope local UI caches; API authorization stays on the server.
+    function getCustomerId() {
+        if (isLoggedOut()) return null;
+        try {
+            const payload = getAccessToken().split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+            const claims = JSON.parse(atob(payload));
+            if (!/^customer:\d+$/.test(claims.sub) || !(claims.exp * 1000 > Date.now())) return null;
+            return claims.sub;
+        } catch (_) { return null; }
     }
 
     function setAccessToken(token) {
@@ -20,6 +34,10 @@
     }
 
     function storeLogin(result) {
+        generation++;
+        localStorage.removeItem('binspa_skin_recommendations');
+        localStorage.removeItem(LOGOUT_KEY);
+        noSession = false;
         setAccessToken(result && result.access_token);
         if (result && result.user) {
             localStorage.setItem(USER_INFO_KEY, JSON.stringify(result.user));
@@ -27,11 +45,15 @@
     }
 
     function clearLocalSession() {
+        generation++;
         localStorage.removeItem(ACCESS_TOKEN_KEY);
         localStorage.removeItem(USER_INFO_KEY);
+        localStorage.removeItem('binspa_skin_recommendations');
+        window.dispatchEvent?.(new Event('customer-session-cleared'));
     }
 
     async function restoreAccessToken(force = false) {
+        if (isLoggedOut()) return null;
         if (!force) {
             const currentToken = getAccessToken();
             if (currentToken) return currentToken;
@@ -40,6 +62,7 @@
 
         if (restorePromise) return restorePromise;
 
+        const ticket = generation;
         restorePromise = (async function() {
             try {
                 const response = await window.fetch('/api/auth/restore-session', {
@@ -50,6 +73,7 @@
                     }
                 });
 
+                if (ticket !== generation || isLoggedOut()) return null;
                 if (!response.ok) {
                     noSession = true;
                     clearLocalSession();
@@ -57,6 +81,7 @@
                 }
 
                 const data = await response.json();
+                if (ticket !== generation || isLoggedOut()) return null;
                 if (!data.success || !data.access_token) {
                     noSession = true;
                     clearLocalSession();
@@ -99,10 +124,12 @@
     }
 
     async function authenticatedFetch(input, options) {
-        let token = getAccessToken();
-        if (!token) token = await restoreAccessToken();
+        let token = isLoggedOut() ? null : getAccessToken();
+        if (!token && !isLoggedOut()) token = await restoreAccessToken();
+        const ticket = generation;
 
         let response = await window.fetch(input, withAuthorization(options, token));
+        if (ticket !== generation) throw new Error('Phiên đăng nhập đã thay đổi.');
         if (!await isAuthFailure(response)) return response;
 
         // The access token may have expired. The HTTP-only Flask session lasts
@@ -119,7 +146,7 @@
         const path=String(value || '/');
         if(!path.startsWith('/')||path.startsWith('//')||/[\\\x00-\x1f]/.test(path))return '/';
         const target=new URL(path,window.location.origin);
-        return target.origin===window.location.origin?target.pathname+target.search+target.hash:'/';
+        return target.origin===window.location.origin && !target.pathname.startsWith('/auth/') ? target.pathname+target.search+target.hash:'/';
     }
     function loginUrl(redirectPath) {
         const redirect = redirectPath || `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -132,14 +159,39 @@
         window.location.href = loginUrl(redirectPath);
     }
 
+    async function logout() {
+        localStorage.setItem(LOGOUT_KEY, String(Date.now()));
+        clearLocalSession();
+        noSession = true;
+        window.dispatchEvent(new Event('customer-logout'));
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 5000);
+        try {
+            await window.fetch('/api/auth/logout', {method:'POST', credentials:'same-origin',
+                headers: {'Content-Type':'application/json'}, body: JSON.stringify({scope:'customer'}), signal:controller.signal});
+        } catch (_) { /* The persistent local marker prevents cookie restoration while offline. */ }
+        finally { window.clearTimeout(timer); window.location.replace('/'); }
+    }
+    window.addEventListener?.('storage', event => {
+        if (event.key === LOGOUT_KEY && event.newValue) {
+            clearLocalSession(); noSession = true;
+            window.location.reload();
+        }
+    });
+    window.addEventListener?.('pageshow', event => {
+        if (event.persisted && isLoggedOut()) window.location.reload();
+    });
+
     window.CustomerAuth = {
         fetch: authenticatedFetch,
         getAccessToken,
+        getCustomerId,
         restoreAccessToken,
         storeLogin,
         clearLocalSession,
         redirectToLogin,
         safeRedirectPath,
         isAuthFailure
+        , logout, isLoggedOut, generation: () => generation
     };
 })();

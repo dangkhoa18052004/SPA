@@ -102,18 +102,18 @@ class CustomerBehavior(db.Model):
     )
 
 class AppointmentStatus:
+    # Kept only to read legacy rows; all current bookings use CONFIRMED directly.
     PENDING = 'pending'
     CONFIRMED = 'confirmed'
     IN_PROGRESS = 'in_progress'
     COMPLETED = 'completed'
     CANCELLED = 'cancelled'
 
-    ALL = {PENDING, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED}
+    ALL = {CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED}
     ACTIVE_STATUSES = {PENDING, CONFIRMED, IN_PROGRESS}
     FINAL_STATUSES = {COMPLETED, CANCELLED}
 
     VI_MAP = {
-        PENDING: 'Chờ xác nhận',
         CONFIRMED: 'Đã xác nhận',
         IN_PROGRESS: 'Đang thực hiện',
         COMPLETED: 'Đã hoàn thành',
@@ -122,17 +122,23 @@ class AppointmentStatus:
 
     @classmethod
     def to_vietnamese(cls, status_code):
-        return cls.VI_MAP.get(status_code, status_code)
+        canonical = cls.normalize(status_code)
+        return cls.VI_MAP.get(canonical, canonical)
+
+    @classmethod
+    def filter_values(cls, status_code):
+        canonical = cls.normalize(status_code)
+        return (cls.PENDING, cls.CONFIRMED) if canonical == cls.CONFIRMED else (canonical,)
 
     @classmethod
     def normalize(cls, raw_status):
         if not raw_status:
-            return cls.PENDING
+            return cls.CONFIRMED
         cleaned = str(raw_status).strip().lower()
         mapping = {
-            'pending': cls.PENDING,
-            'chờ xác nhận': cls.PENDING,
-            'cho xac nhan': cls.PENDING,
+            'pending': cls.CONFIRMED,
+            'chờ xác nhận': cls.CONFIRMED,
+            'cho xac nhan': cls.CONFIRMED,
             'confirmed': cls.CONFIRMED,
             'đã xác nhận': cls.CONFIRMED,
             'da xac nhan': cls.CONFIRMED,
@@ -162,7 +168,7 @@ class LichHen(db.Model):
                       db.Index('ix_lichhen_manv_ngaygio', 'manv', 'ngaygio'))
     malh = db.Column(db.Integer, primary_key=True)
     ngaygio = db.Column(db.DateTime, nullable=False, index=True)
-    trangthai = db.Column(db.String(50), default=AppointmentStatus.PENDING, index=True)
+    trangthai = db.Column(db.String(50), default=AppointmentStatus.CONFIRMED, index=True)
     makh = db.Column(db.Integer, db.ForeignKey('khachhang.makh'), nullable=False)
     manv = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=True, index=True)
     ghichu = db.Column(db.Text, nullable=True)
@@ -371,6 +377,7 @@ class DanhGia(db.Model):
     manv = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=True, index=True)
     rating = db.Column(db.Integer, nullable=False)  # 1 đến 5 sao
     comment = db.Column(db.Text, nullable=True)
+    hidden = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     created_at = db.Column(db.DateTime, default=vn_now, nullable=False)
 
     lichhen = db.relationship('LichHen', backref=db.backref('danhgia', uselist=False, cascade='all, delete-orphan'))

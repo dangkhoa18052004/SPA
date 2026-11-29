@@ -8,17 +8,19 @@ import { fold, vnd } from '../booking/model';
 import { imageError, serviceImage } from './model';
 import type { CatalogService, Category } from './model';
 import '../booking/booking.css';
-import { FilePick } from './ui';
+import { DeleteCatalogButton, FilePick } from './ui';
 import './catalog.css';
 import { ServiceDiscounts, toApiRules, toFormRules } from './ServiceDiscounts';
 import type { DiscountFormRule } from './ServiceDiscounts';
+import { CategoryEditor } from './CategoryEditor';
 
 const PAGE = 10;
 type FormValues = { tendv: string; gia: number; thoiluong?: number | null; category_id?: number | null; commission_percent?: number | null;
   commission_fixed?: number | null; mota?: string; post_care_instructions?: string; active: boolean; discount_rules?: DiscountFormRule[] };
 const statusTag = (s: CatalogService) => <Tag color={s.active ? 'green' : 'default'}>{s.active ? 'Đang hoạt động' : 'Ngừng hoạt động'}</Tag>;
 
-function ServiceForm({ editing, categories, onClose, onSaved }: { editing: CatalogService | 'new' | null; categories: Category[]; onClose: () => void; onSaved: () => void }) {
+function ServiceForm({ editing, categories, onClose, onSaved, reloadCategories }: { editing: CatalogService | 'new' | null; categories: Category[]; onClose: () => void; onSaved: () => void; reloadCategories: () => void }) {
+  const [addingCategory, setAddingCategory] = useState(false);
   const [form] = Form.useForm<FormValues>();
   const { message, modal } = App.useApp();
   const [busy, setBusy] = useState(false);
@@ -81,7 +83,9 @@ function ServiceForm({ editing, categories, onClose, onSaved }: { editing: Catal
         <Form.Item label="Thời lượng (phút)" name="thoiluong"><InputNumber min={0} max={1440} precision={0} style={{ width: '100%' }} /></Form.Item>
       </div>
       <Form.Item label="Danh mục" name="category_id" extra="Dùng để đề xuất dịch vụ phù hợp cho từng khách hàng.">
-        <Select allowClear aria-label="Danh mục dịch vụ" placeholder="Chưa phân loại" options={categories.map(c => ({ value: c.id, label: c.name }))} /></Form.Item>
+        <Select allowClear aria-label="Danh mục dịch vụ" placeholder="Chưa phân loại" options={categories.filter(c => c.active !== false || c.id === current?.category_id).map(c => ({ value: c.id, label: c.name + (c.active === false ? ' (ẩn)' : '') }))} /></Form.Item>
+      <Button onClick={() => setAddingCategory(true)}>Thêm danh mục</Button>
+      <CategoryEditor category={addingCategory ? 'new' : null} onClose={() => setAddingCategory(false)} onSaved={c => { reloadCategories(); form.setFieldValue('category_id', c.id); }} />
       <ServiceDiscounts />
       <fieldset className="catalog-fieldset"><legend>Hoa hồng kỹ thuật viên</legend>
         <div className="form-grid">
@@ -102,7 +106,10 @@ function ServiceForm({ editing, categories, onClose, onSaved }: { editing: Catal
 function ServiceList() {
   const [query, setQuery] = useQuery();
   const resource = useResource<CatalogService[]>('/api/admin/services');
-  const categoriesResource = useResource<{ categories: Category[] }>('/api/admin/service-categories');
+  const categoriesResource = useResource<{ categories: Category[] }>('/api/admin/service-categories?include_hidden=1');
+  const [categoryEditor, setCategoryEditor] = useState<Category | 'new' | null>(null);
+  const [managingCategories, setManagingCategories] = useState(false);
+  const [categorySearch, setCategorySearch] = useState('');
   const categories = categoriesResource.data?.categories || [];
   const status = query.get('status') || '';
   const category = query.get('category') || '';
@@ -116,33 +123,48 @@ function ServiceList() {
   const tokens = fold(search).split(/\s+/).filter(Boolean);
   const rows = all.filter(s => (!status || String(s.active) === status) && (!category || (category === 'none' ? !s.category_id : String(s.category_id) === category))
     && tokens.every(t => fold(`${s.madv} ${s.tendv} ${s.mota || ''}`).includes(t))).sort((a, b) => Number(b.active) - Number(a.active) || a.tendv.localeCompare(b.tendv, 'vi'));
-  const pageRows = rows.slice((page - 1) * PAGE, page * PAGE);
+  const minPrice = query.get('min_price'), maxPrice = query.get('max_price'), minDuration = query.get('min_duration'), maxDuration = query.get('max_duration');
+  const sort = query.get('sort') || 'name';
+  const invalid = [minPrice, maxPrice, minDuration, maxDuration].some(v => v !== null && (!Number.isFinite(Number(v)) || Number(v) < 0))
+    || (minPrice !== null && maxPrice !== null && Number(minPrice) > Number(maxPrice)) || (minDuration !== null && maxDuration !== null && Number(minDuration) > Number(maxDuration));
+  const filtered = invalid ? [] : rows.filter(s => (minPrice === null || Number(s.gia) >= Number(minPrice)) && (maxPrice === null || Number(s.gia) <= Number(maxPrice))
+    && (minDuration === null || (s.thoiluong || 0) >= Number(minDuration)) && (maxDuration === null || (s.thoiluong || 0) <= Number(maxDuration)))
+    .sort((a,b) => sort === 'price' ? Number(a.gia)-Number(b.gia) : sort === 'price_desc' ? Number(b.gia)-Number(a.gia) : sort === 'duration' ? (a.thoiluong || 0)-(b.thoiluong || 0) : a.tendv.localeCompare(b.tendv, 'vi'));
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE)));
+  const pageRows = filtered.slice((currentPage - 1) * PAGE, currentPage * PAGE);
   const categoryName = (id: number | null) => categories.find(c => c.id === id)?.name || 'Chưa phân loại';
-  const actions = (s: CatalogService) => <Space wrap size={6}><Button size="small" onClick={() => setViewing(s)}>Xem</Button><Button size="small" onClick={() => setEditing(s)}>Sửa</Button></Space>;
-  const active = !!(status || category || search);
+  const deleteService = (s: CatalogService) => <DeleteCatalogButton url={`/api/admin/services/${s.madv}?permanent=1`} name={s.tendv}
+    description="Xóa vĩnh viễn dịch vụ này. Chỉ xóa được khi dịch vụ chưa được sử dụng trong lịch hẹn, hóa đơn, gói hoặc dữ liệu liên quan." onDeleted={() => { setViewing(null); resource.reload(); }} />;
+  const actions = (s: CatalogService) => <Space wrap size={6}><Button size="small" onClick={() => setViewing(s)}>Xem</Button><Button size="small" onClick={() => setEditing(s)}>Sửa</Button>{deleteService(s)}</Space>;
+  const active = !!(status || category || search || minPrice || maxPrice || minDuration || maxDuration || sort !== 'name');
   return <>
     <div className="page-heading section-toolbar">
       <div><span className="eyebrow">DANH MỤC</span><h1>Dịch vụ</h1><p>Giá, thời lượng, ảnh, hoa hồng và nội dung chăm sóc sau dịch vụ.</p></div>
-      <Button type="primary" onClick={() => setEditing('new')} data-testid="service-new">+ Thêm dịch vụ</Button>
+      <Space wrap><Button onClick={() => setManagingCategories(true)}>Quản lý danh mục</Button><Button type="primary" onClick={() => setEditing('new')} data-testid="service-new">+ Thêm dịch vụ</Button></Space>
     </div>
     <div className="appointment-summary admin-stats">
       <Card><Statistic title="Tổng dịch vụ" value={resource.data ? all.length : '…'} /></Card>
       <Card><Statistic title="Đang hoạt động" value={resource.data ? all.filter(s => s.active).length : '…'} /></Card>
       <Card><Statistic title="Chưa có dặn dò sau dịch vụ" value={resource.data ? all.filter(s => s.active && !s.post_care_instructions).length : '…'} /></Card>
     </div>
-    <Card className="section-title">
-      <div className="booking-filters">
+    <Card className="section-title service-results" id="service-results" tabIndex={-1}>
+      <div className="service-filter-main">
         <Select aria-label="Trạng thái dịch vụ" value={status} onChange={v => setQuery({ status: v || null, page: null })}
           options={[{ value: '', label: 'Tất cả trạng thái' }, { value: 'true', label: 'Đang hoạt động' }, { value: 'false', label: 'Ngừng hoạt động' }]} />
         <Select aria-label="Lọc theo danh mục" value={category} onChange={v => setQuery({ category: v || null, page: null })}
           options={[{ value: '', label: 'Tất cả danh mục' }, { value: 'none', label: 'Chưa phân loại' }, ...categories.map(c => ({ value: String(c.id), label: c.name }))]} />
         <Input.Search aria-label="Tìm dịch vụ" placeholder="Tên, mô tả, mã dịch vụ" allowClear value={draft}
           onChange={e => { setDraft(e.target.value); if (!e.target.value) setQuery({ q: null, page: null }, true); }} onSearch={v => setQuery({ q: v.trim() || null, page: null })} />
-        <Button disabled={!active} onClick={() => setQuery({ status: null, category: null, q: null, page: null })}>Xóa bộ lọc</Button>
       </div>
-      <p className="muted section-title" aria-live="polite">{rows.length} dịch vụ{active ? ' · đang lọc' : ''}</p>
+      <div className="service-filter-ranges">
+        {(['min_price', 'max_price', 'min_duration', 'max_duration'] as const).map((key, i) => <InputNumber key={key} min={0} precision={0} aria-label={['Giá từ', 'Giá đến', 'Phút từ', 'Phút đến'][i]} placeholder={['Giá từ', 'Giá đến', 'Phút từ', 'Phút đến'][i]} value={query.get(key) === null ? null : Number(query.get(key))} onChange={v => setQuery({ [key]: v, page: null })} />)}
+        <Select aria-label="Sắp xếp dịch vụ" value={sort} onChange={v => setQuery({sort:v,page:null})} options={[{value:'name',label:'Tên A–Z'},{value:'price',label:'Giá tăng dần'},{value:'price_desc',label:'Giá giảm dần'},{value:'duration',label:'Thời lượng tăng dần'}]} />
+        <Button disabled={!active} onClick={() => setQuery({ status: null, category: null, q: null, page: null, min_price:null,max_price:null,min_duration:null,max_duration:null,sort:null })}>Xóa bộ lọc</Button>
+      </div>
+      <p className="muted section-title" aria-live="polite">{filtered.length} dịch vụ · Lọc theo giá niêm yết{active ? ' · đang lọc' : ''}</p>
+      {invalid && <Alert type="warning" message="Khoảng lọc không hợp lệ: nhập số không âm, giá trị từ không lớn hơn giá trị đến." />}
       <ResourceState {...resource} />
-      {!resource.loading && !resource.error && (!rows.length ? <Empty description="Không tìm thấy dịch vụ" /> : <>
+      {!resource.loading && !resource.error && (!filtered.length ? <Empty description="Không tìm thấy dịch vụ" /> : <>
         <div className="desktop-table"><Table rowKey="madv" dataSource={pageRows} pagination={false} columns={[
           { title: 'Dịch vụ', render: (_: unknown, s: CatalogService) => <Space><img className="catalog-thumb" src={serviceImage(s)} alt="" /><span><strong>{s.tendv}</strong><div className="muted">#{s.madv} · {categoryName(s.category_id)}</div></span></Space> },
           { title: 'Giá', align: 'right' as const, render: (_: unknown, s: CatalogService) => vnd(s.gia) },
@@ -151,11 +173,11 @@ function ServiceList() {
           { title: 'Trạng thái', render: (_: unknown, s: CatalogService) => statusTag(s) }, { title: 'Thao tác', render: (_: unknown, s: CatalogService) => actions(s) }]} /></div>
         <div className="mobile-cards">{pageRows.map(s => <Card key={s.madv} className="small-card"><div className="card-head"><Space><img className="catalog-thumb" src={serviceImage(s)} alt="" /><h2>{s.tendv}</h2></Space>{statusTag(s)}</div>
           <p>{vnd(s.gia)} · {s.thoiluong ? `${s.thoiluong} phút` : '—'} · {categoryName(s.category_id)}</p>{actions(s)}</Card>)}</div>
-        {rows.length > PAGE && <Pagination className="pager" current={page} pageSize={PAGE} total={rows.length} showSizeChanger={false} onChange={n => setQuery({ page: n > 1 ? n : null })} />}
+        {filtered.length > PAGE && <Pagination className="pager" current={currentPage} pageSize={PAGE} total={filtered.length} showSizeChanger={false} onChange={n => setQuery({ page: n > 1 ? n : null })} />}
       </>)}
     </Card>
     <Drawer open={!!viewing} onClose={() => setViewing(null)} width={520} title={viewing?.tendv} destroyOnHidden
-      extra={viewing && <Button onClick={() => { setEditing(viewing); setViewing(null); }}>Sửa</Button>}>
+      extra={viewing && <Space><Button onClick={() => { setEditing(viewing); setViewing(null); }}>Sửa</Button>{deleteService(viewing)}</Space>}>
       {viewing && <><img className="catalog-hero" src={serviceImage(viewing)} alt="" />
         <Descriptions column={1} size="small" items={[{ key: 'id', label: 'Mã', children: `#${viewing.madv}` }, { key: 'price', label: 'Giá', children: vnd(viewing.gia) },
           { key: 'dur', label: 'Thời lượng', children: viewing.thoiluong ? `${viewing.thoiluong} phút` : '—' }, { key: 'cat', label: 'Danh mục', children: categoryName(viewing.category_id) },
@@ -164,8 +186,39 @@ function ServiceList() {
         <h3>Dặn dò sau dịch vụ</h3><p className="pre-wrap">{viewing.post_care_instructions || 'Chưa có hướng dẫn.'}</p></>}
     </Drawer>
     <ServiceForm key={editing === 'new' ? 'new' : editing?.madv ?? 'none'} editing={editing} categories={categories} onClose={() => setEditing(null)}
+      reloadCategories={categoriesResource.reload}
       onSaved={() => { setEditing(null); resource.reload(); }} />
-    {categoriesResource.error && <Alert className="section-title" type="warning" showIcon message={`Chưa tải được danh mục: ${categoriesResource.error}`} />}
+    <Drawer title="Quản lý danh mục dịch vụ" open={managingCategories} onClose={() => setManagingCategories(false)} width={1040}>
+    <div className="category-manager">
+      <div className="category-manager-heading">
+        <div><h2>Danh mục dịch vụ</h2><p>Phân nhóm dịch vụ và quản lý danh mục hiển thị với khách hàng.</p></div>
+        <Button type="primary" onClick={() => setCategoryEditor('new')}>Thêm danh mục</Button>
+      </div>
+      <Input.Search className="category-search" aria-label="Tìm danh mục" placeholder="Tìm danh mục theo tên" allowClear value={categorySearch} onChange={e => setCategorySearch(e.target.value)} />
+      <ResourceState {...categoriesResource} />
+      {!categoriesResource.loading && !categoriesResource.error && <>
+        <div className="category-summary"><span><strong>{categories.length}</strong> danh mục</span><span><i aria-hidden="true" />{categories.filter(c => c.active !== false).length} đang hiển thị</span><span>{categories.filter(c => c.active === false).length} đang ẩn</span></div>
+        {categories.length ? <div className="category-grid">{categories.filter(c => fold(c.name).includes(fold(categorySearch))).map(c => {
+          const services = all.filter(s => s.category_id === c.id);
+          return <article className={`category-card${c.active === false ? ' is-hidden' : ''}`} key={c.id}>
+            <div className="category-card-heading"><span className="category-card-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></svg></span><Tag color={c.active === false ? 'default' : 'green'}>{c.active === false ? 'Đang ẩn' : 'Hiển thị với khách'}</Tag></div>
+            <h3>{c.name}</h3>
+            <p className="category-card-count">{resource.loading || resource.error ? 'Chưa tải được số dịch vụ' : <><strong>{services.length}</strong> dịch vụ <span>· {services.filter(s => s.active).length} đang mở</span></>}</p>
+            <div className="category-card-actions"><Button onClick={() => {
+              setQuery({ category: String(c.id), status: null, q: null, page: null, min_price: null, max_price: null, min_duration: null, max_duration: null });
+              setManagingCategories(false);
+              requestAnimationFrame(() => { const results = document.getElementById('service-results'); results?.focus({ preventScroll: true }); results?.scrollIntoView({ block: 'start', behavior: 'instant' }); });
+            }}>Xem dịch vụ</Button><Button type="text" aria-label={`Sửa danh mục ${c.name}`} onClick={() => setCategoryEditor(c)}>Chỉnh sửa</Button>
+            <DeleteCatalogButton url={`/api/admin/service-categories/${c.id}`} name={c.name} description="Xóa vĩnh viễn danh mục này. Các dịch vụ bên trong được giữ nguyên và chuyển về Chưa phân loại. Lịch hẹn không bị ảnh hưởng."
+              onDeleted={() => { categoriesResource.reload(); resource.reload(); if (category === String(c.id)) setQuery({ category: null, page: null }); }} />
+            </div>
+          </article>;
+        })}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có danh mục. Thêm danh mục đầu tiên để phân nhóm dịch vụ." />}
+        {categories.length > 0 && !categories.some(c => fold(c.name).includes(fold(categorySearch))) && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không tìm thấy danh mục phù hợp" />}
+      </>}
+    </div>
+    </Drawer>
+    <CategoryEditor key={categoryEditor === 'new' ? 'new' : categoryEditor?.id || 'none'} category={categoryEditor} onClose={() => setCategoryEditor(null)} onSaved={categoriesResource.reload} />
   </>;
 }
 

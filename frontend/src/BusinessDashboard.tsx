@@ -16,7 +16,7 @@ function DailySchedule({ role, employeePortal }: { role: string; employeePortal?
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const rows = resource.data?.appointments || [];
-  const pending = rows.filter(r => r.trangthai === 'pending').length;
+  const pending = rows.filter(r => r.trangthai === 'confirmed').length;
   const progress = rows.filter(r => r.trangthai === 'in_progress').length;
   const visible = rows.filter(r => (!status || r.trangthai === status) && `${r.khachhang_hoten} ${r.dichvu_ten} ${r.nhanvien_hoten || ''}`.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')));
   const href = staff ? employeePortal ? '/employee/appointments' : '/admin/appointments' : '/admin/appointments';
@@ -25,9 +25,13 @@ function DailySchedule({ role, employeePortal }: { role: string; employeePortal?
   return <section><div className="section-toolbar"><h2>{staff ? 'Lịch khách của tôi hôm nay' : 'Lịch hẹn hôm nay'}</h2><Space wrap><Button onClick={resource.reload}>Làm mới</Button><Button href={href}>Xem tất cả lịch hẹn</Button></Space></div>
     <ResourceState {...resource} />
     {!resource.loading && !resource.error && <>
-      <div className="appointment-summary"><Card><Statistic title="Tổng lịch hôm nay" value={rows.length} /></Card><Card><Statistic title="Chờ xác nhận" value={pending} /></Card><Card><Statistic title="Đang phục vụ" value={progress} /></Card></div>
+      <div className="appointment-summary"><Card><Statistic title="Tổng lịch hôm nay" value={rows.length} /></Card><Card><Statistic title="Đã xác nhận" value={pending} /></Card><Card><Statistic title="Đang phục vụ" value={progress} /></Card></div>
       <Card className="business-revenue"><div className="business-filters"><Input aria-label="Tìm lịch hẹn" placeholder="Tìm khách, dịch vụ…" allowClear value={search} onChange={e => setSearch(e.target.value)} />
-        <Select aria-label="Trạng thái lịch hẹn" value={status} onChange={setStatus} options={[{ value: '', label: 'Tất cả trạng thái' }, { value: 'pending', label: 'Chờ xác nhận' }, { value: 'confirmed', label: 'Đã xác nhận' }, { value: 'in_progress', label: 'Đang phục vụ' }, { value: 'completed', label: 'Hoàn thành' }, { value: 'cancelled', label: 'Đã hủy' }]} />
+        <Select aria-label="Trạng thái lịch hẹn" value={status} onChange={setStatus} options={[{ value: '', label: 'Tất cả trạng thái' },
+          { value: 'confirmed', label: 'Đã xác nhận' },
+          { value: 'in_progress', label: 'Đang phục vụ' },
+          { value: 'completed', label: 'Hoàn thành' },
+          { value: 'cancelled', label: 'Đã hủy' }]} />
         <Button onClick={() => { setSearch(''); setStatus(''); }}>Xóa bộ lọc</Button></div>
         {visible.length ? <><div className="desktop-table"><Table rowKey="malh" dataSource={visible} pagination={{ pageSize: 10, showSizeChanger: false }} columns={[
           { title: 'Giờ', dataIndex: 'ngaygio', render: time, width: 80 }, { title: 'Khách hàng', dataIndex: 'khachhang_hoten' }, { title: 'Dịch vụ', dataIndex: 'dichvu_ten' },

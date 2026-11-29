@@ -9,7 +9,7 @@ from ..extensions import db
 from ..models import CaLam, NhanVien, CommissionEntry, nhanvien_calam, Luong
 from ..operations_models import (AttendanceSession, AttendanceAdjustment, AttendancePeriod,
     PayrollPeriod, PayrollLine, PayrollAdjustment, PayrollCommissionClaim, PayrollCommissionDelta,
-    BranchMembership, Branch)
+    BranchMembership, Branch, OperationsAudit)
 from . import attendance_service as att, commission_service
 
 
@@ -47,6 +47,18 @@ def line_data(line, include_snapshot=True):
     if include_snapshot:
         result['source_snapshot'] = line.source_snapshot
     return result
+
+
+def published_line_data(line):
+    period = db.session.get(PayrollPeriod, line.period_id)
+    if period.status == 'LOCKED':
+        return line_data(line)
+    archived = OperationsAudit.query.filter_by(entity_type='payroll_period', entity_id=period.id,
+        action='payroll_reopen').order_by(OperationsAudit.id.desc()).first()
+    for snapshot in (archived.before.get('lines', []) if archived and archived.before else []):
+        if snapshot['id'] == line.id:
+            return dict(snapshot, adjusting=True)
+    raise att.OperationsError('Phiếu lương chưa được chốt', 403)
 
 
 def legacy_salary_query(actor):
@@ -173,11 +185,11 @@ def amounts(session):
     return money(base), money(overtime)
 
 
-def build_payroll(actor, attendance_period):
+def build_payroll(actor, attendance_period, monthly=False):
     att.require_branch(actor, attendance_period.branch_id, True)
     att.lock_branch(attendance_period.branch_id)
     db.session.refresh(attendance_period)
-    if attendance_period.status != 'LOCKED':
+    if attendance_period.status != 'LOCKED' and not monthly:
         raise att.OperationsError('Phải khóa kỳ công trước khi tạo bảng lương', 409)
     cutover = current_app.config.get('PAYROLL_V2_CUTOVER_DATE')
     if not cutover or attendance_period.from_date < parse_date(cutover):
@@ -187,7 +199,7 @@ def build_payroll(actor, attendance_period):
         return existing
     sessions = AttendanceSession.query.filter(AttendanceSession.branch_id == attendance_period.branch_id,
         AttendanceSession.work_date.between(attendance_period.from_date, attendance_period.to_date),
-        AttendanceSession.approval_status == 'LOCKED').all()
+        AttendanceSession.approval_status.in_(['APPROVED', 'LOCKED'])).all()
     grouped = defaultdict(list)
     for session in sessions:
         grouped[session.staff_id].append(session)
@@ -269,7 +281,7 @@ def adjust_line(actor, line, data):
     db.session.refresh(line)
     if period.status != 'DRAFT':
         raise att.OperationsError('Bảng lương đã duyệt/khóa; điều chỉnh ở kỳ sau', 409)
-    if line.staff_id == actor.manv:
+    if line.staff_id == actor.manv and actor.role != 'admin':
         raise att.OperationsError('Không được tự điều chỉnh lương của mình', 403)
     if data.get('version') != period.version:
         raise att.OperationsError('Bảng lương đã thay đổi, vui lòng tải lại', 409)
@@ -363,4 +375,130 @@ def reconcile_draft(actor, period, data):
     if changes:
         period.version += 1
     db.session.flush()
+    return period
+
+
+def monthly_payroll(actor, data):
+    """Open or recalculate one monthly draft using existing period/claim models."""
+    import calendar
+    try:
+        start = date.fromisoformat(str(data.get('month')) + '-01')
+    except ValueError:
+        raise att.OperationsError('Chọn tháng theo YYYY-MM')
+    end = start.replace(day=calendar.monthrange(start.year, start.month)[1])
+    attendance = create_attendance_period(actor, dict(branch_id=data.get('branch_id'), from_date=str(start), to_date=str(end)))
+    if (not PayrollPeriod.query.filter_by(attendance_period_id=attendance.id).first()
+            and PayrollPeriod.query.filter(PayrollPeriod.branch_id == attendance.branch_id, PayrollPeriod.from_date > end).first()):
+        raise att.OperationsError('Đã có kỳ lương sau tháng này; cần đối soát lịch sử trước khi tạo kỳ trước đó', 409)
+    period = build_payroll(actor, attendance, monthly=True)
+    if period.status != 'DRAFT':
+        return period
+    reconcile_draft(actor, period, dict(version=period.version, reason='Tính lại bảng lương tháng'))
+    sessions = AttendanceSession.query.filter(AttendanceSession.branch_id == period.branch_id,
+        AttendanceSession.work_date.between(start, end), AttendanceSession.approval_status.in_(['APPROVED', 'LOCKED'])).all()
+    grouped = defaultdict(list)
+    for session in sessions:
+        grouped[session.staff_id].append(session)
+    lines = {line.staff_id: line for line in PayrollLine.query.filter_by(period_id=period.id)}
+    entries = CommissionEntry.query.filter(CommissionEntry.earned_at >= datetime.combine(start, datetime.min.time()),
+        CommissionEntry.earned_at < datetime.combine(end + timedelta(days=1), datetime.min.time()), CommissionEntry.status == 'active').order_by(CommissionEntry.id).all()
+    eligible = {m.staff_id for m in BranchMembership.query.filter_by(branch_id=period.branch_id)}
+    if att.simple_mode():
+        eligible = {s.manv for s in NhanVien.query.filter(NhanVien.role.in_(['staff', 'letan', 'manager', 'admin']))}
+    new_entries = [e for e in entries if e.manv in eligible and not db.session.get(PayrollCommissionClaim, e.id)]
+    carry = []
+    for claim in PayrollCommissionClaim.query.filter_by(branch_id=period.branch_id).order_by(PayrollCommissionClaim.commission_id):
+        origin = db.session.get(PayrollLine, claim.line_id)
+        if origin.period_id == period.id:
+            continue
+        entry = db.session.get(CommissionEntry, claim.commission_id)
+        CommissionEntry.query.filter_by(id=entry.id).update({CommissionEntry.id: CommissionEntry.id}, synchronize_session=False)
+        db.session.refresh(entry)
+        value = money(entry.amount) if entry.status == 'active' else Decimal(0)
+        delta = value - claim.settled_amount
+        if not delta:
+            continue
+        prior = db.session.get(PayrollPeriod, origin.period_id)
+        if prior.status != 'LOCKED' or prior.to_date >= period.from_date:
+            raise att.OperationsError('Cần đối soát kỳ lương trước trước khi tính chênh lệch hoa hồng', 409)
+        carry.append((claim, entry, delta))
+    for staff_id in sorted(set(lines) | set(grouped) | {e.manv for e in new_entries} | {e.manv for _, e, _ in carry}):
+        rows = grouped[staff_id]
+        line = lines.get(staff_id)
+        if not line:
+            staff = db.session.get(NhanVien, staff_id)
+            line = PayrollLine(period_id=period.id, staff_id=staff_id, paid_minutes=0, base=0, overtime=0,
+                commission=0, allowance=0, deduction=0, net=0, source_snapshot=dict(staff_name=staff.hoten, attendance=[], commissions=[], commission_deltas=[]))
+            db.session.add(line); db.session.flush()
+        line.base = sum((amounts(s)[0] for s in rows), Decimal(0))
+        line.overtime = sum((amounts(s)[1] for s in rows), Decimal(0))
+        line.paid_minutes = sum(s.paid_minutes for s in rows)
+        added = [e for e in new_entries if e.manv == staff_id]
+        corrections = [row for row in carry if row[1].manv == staff_id]
+        for entry in added:
+            if not att.simple_mode() and BranchMembership.query.filter_by(staff_id=staff_id).count() != 1:
+                raise att.OperationsError('Hoa hồng nhân viên nhiều cơ sở cần đối soát riêng', 409)
+            db.session.add(PayrollCommissionClaim(commission_id=entry.id, line_id=line.id, branch_id=period.branch_id, settled_amount=entry.amount, revision=1))
+            line.commission += entry.amount
+        for claim, entry, delta in corrections:
+            claim.revision += 1
+            claim.settled_amount += delta
+            line.commission += delta
+            db.session.add(PayrollCommissionDelta(commission_id=entry.id, line_id=line.id, revision=claim.revision, amount=delta))
+        line.source_snapshot = dict(line.source_snapshot, attendance=[att.session_data(s) for s in rows],
+            commissions=[*line.source_snapshot['commissions'], *[commission_service.serialize(e) for e in added]],
+            commission_deltas=[*line.source_snapshot['commission_deltas'], *[dict(commission_id=e.id, source_status=e.status,
+                amount=str(delta), revision=c.revision) for c,e,delta in corrections]])
+        line.net = line.base + line.overtime + line.commission + line.allowance - line.deduction
+    period.version += 1
+    db.session.flush()
+    att.audit(actor, period.branch_id, 'payroll_recalculated', period, None, period_data(period), 'Tính lại bảng lương tháng, giữ điều chỉnh thủ công')
+    return period
+
+
+def monthly_transition(actor, period, data, action):
+    att.require_branch(actor, period.branch_id, True)
+    att.lock_branch(period.branch_id)
+    db.session.refresh(period)
+    if data.get('version') != period.version:
+        raise att.OperationsError('Bảng lương đã thay đổi; tải lại trước khi tiếp tục', 409)
+    reason = att.reason_text(data.get('reason'))
+    attendance = db.session.get(AttendancePeriod, period.attendance_period_id)
+    before = dict(**period_data(period), lines=[line_data(l) for l in PayrollLine.query.filter_by(period_id=period.id)])
+    if action == 'reopen':
+        if actor.role != 'admin':
+            raise att.OperationsError('Chỉ quản trị viên được mở lại bảng lương', 403)
+        if period.status != 'LOCKED':
+            raise att.OperationsError('Chỉ mở lại bảng lương đã chốt', 409)
+        if PayrollPeriod.query.filter(PayrollPeriod.branch_id == period.branch_id, PayrollPeriod.from_date > period.to_date).first():
+            raise att.OperationsError('Đã có kỳ lương tiếp theo; cần đối soát kỳ sau trước khi mở lại để giữ đúng hoa hồng', 409)
+        for session in AttendanceSession.query.filter(AttendanceSession.branch_id == period.branch_id,
+                AttendanceSession.work_date.between(period.from_date, period.to_date), AttendanceSession.approval_status == 'LOCKED'):
+            session.approval_status = 'APPROVED'
+        attendance.status, attendance.locked_at, attendance.locked_by = 'DRAFT', None, None
+        period.status, period.locked_at, period.approved_by = 'DRAFT', None, None
+    else:
+        if period.status not in {'DRAFT', 'APPROVED'}:
+            raise att.OperationsError('Bảng lương đã chốt', 409)
+        readiness = attendance_readiness(actor, attendance)
+        if not readiness['ended'] or any(readiness[k] for k in ['open', 'submitted', 'missing', 'pending_requests']):
+            raise att.OperationsError('Tháng chưa kết thúc hoặc còn công chưa xử lý. Mở Bảng công để kiểm tra.', 409, 'unresolved_attendance')
+        if actor.role != 'admin' and readiness['requires_other_manager']:
+            raise att.OperationsError('Quản trị viên cần chốt kỳ có công của người thực hiện', 403)
+        # Refresh all source amounts in the same branch transaction before freezing.
+        import calendar
+        if (period.status == 'DRAFT' and period.from_date.day == 1
+                and period.to_date == period.from_date.replace(day=calendar.monthrange(period.from_date.year, period.from_date.month)[1])):
+            period = monthly_payroll(actor, dict(month=period.from_date.strftime('%Y-%m'), branch_id=period.branch_id))
+        if commission_warnings(period):
+            raise att.OperationsError('Hoa hồng nguồn thay đổi; cần tính lại trước khi chốt', 409)
+        for session in AttendanceSession.query.filter(AttendanceSession.branch_id == period.branch_id,
+                AttendanceSession.work_date.between(period.from_date, period.to_date), AttendanceSession.approval_status == 'APPROVED'):
+            session.approval_status = 'LOCKED'
+        attendance.status, attendance.locked_at, attendance.locked_by = 'LOCKED', att.now_utc(), actor.manv
+        period.status, period.locked_at, period.approved_by = 'LOCKED', att.now_utc(), actor.manv
+    period.version += 1
+    db.session.flush()
+    after = dict(**period_data(period), lines=[line_data(l) for l in PayrollLine.query.filter_by(period_id=period.id)])
+    att.audit(actor, period.branch_id, 'payroll_' + action, period, before, after, reason)
     return period

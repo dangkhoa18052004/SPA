@@ -23,10 +23,10 @@ function createStore(): Store {
     void api<{ conversations: Conversation[] }>('/api/chat/conversations').then(data => {
       if (request === sequence) emit({ data: { conversations: newestConversations(data.conversations) }, loading: false, error: '' });
     }).catch(error => { if (request === sequence) emit({ ...store.state, loading: false, error: error.message }); })
-      .finally(() => { if (request === sequence && store.listeners.size) timer = window.setTimeout(reload, 15000); });
+      .finally(() => { if (request === sequence && store.listeners.size) timer = window.setTimeout(reload, 5000); });
   }
-  function start() { document.addEventListener('visibilitychange', reload); window.addEventListener('focus', reload); reload(); }
-  function stop() { ++sequence; window.clearTimeout(timer); document.removeEventListener('visibilitychange', reload); window.removeEventListener('focus', reload); }
+  function start() { document.addEventListener('visibilitychange', reload); window.addEventListener('focus', reload); window.addEventListener('online', reload); reload(); }
+  function stop() { ++sequence; window.clearTimeout(timer); document.removeEventListener('visibilitychange', reload); window.removeEventListener('focus', reload); window.removeEventListener('online', reload); }
   return store;
 }
 
@@ -46,5 +46,7 @@ export function useChatConversations(me: Me) {
   }, [key, enabled]);
   const reload = () => stores.get(key)?.reload();
   const visible = enabled && state.identity === key ? state : { loading: enabled, error: '', data: undefined };
-  return { ...visible, reload, totalUnread: visible.data?.conversations.reduce((sum, c) => sum + Math.max(0, c.unread_count || 0), 0) || 0 };
+  return { ...visible, reload,
+    unreadConversations: visible.data?.conversations.filter(c => c.unread_count > 0).length || 0,
+    totalUnread: visible.data?.conversations.reduce((sum, c) => sum + Math.max(0, c.unread_count || 0), 0) || 0 };
 }

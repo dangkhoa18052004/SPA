@@ -73,7 +73,7 @@ def require_enabled():
 
 def lock_branch(branch_id):
     # An UPDATE also serializes writes in SQLite. All operations use branch -> shift order.
-    count = Branch.query.filter_by(id=branch_id).update({Branch.id: Branch.id}, synchronize_session=False)
+    count = Branch.query.filter_by(id=branch_id, active=True).update({Branch.id: Branch.id}, synchronize_session=False)
     if not count:
         raise OperationsError('Không tìm thấy cơ sở', 404)
     return db.session.get(Branch, branch_id)
@@ -85,12 +85,13 @@ def allowed_branches(actor, manage=False):
             return []
         return [fixed_branch_id()]
     if actor.role == 'admin':
-        return [b.id for b in Branch.query.all()]
+        return [b.id for b in Branch.query.filter_by(active=True).all()]
     if manage and actor.role != 'manager':
         return []
-    query = BranchMembership.query.filter_by(staff_id=actor.manv)
+    query = BranchMembership.query.join(Branch, BranchMembership.branch_id == Branch.id).filter(
+        BranchMembership.staff_id == actor.manv, Branch.active.is_(True))
     if manage:
-        query = query.filter_by(can_manage=True)
+        query = query.filter(BranchMembership.can_manage.is_(True))
     return [m.branch_id for m in query.all()]
 
 
@@ -343,7 +344,7 @@ def punch(actor, data, kind):
 
 def approve_session(actor, session, data):
     require_branch(actor, session.branch_id, True)
-    if actor.manv == session.staff_id:
+    if actor.manv == session.staff_id and actor.role != 'admin':
         raise OperationsError('Không được tự duyệt công của mình', 403)
     lock_branch(session.branch_id)
     db.session.refresh(session)
@@ -441,7 +442,7 @@ def adjustment_data(item):
 
 def decide_adjustment(actor, item, data):
     require_branch(actor, item.branch_id, True)
-    if actor.manv == item.staff_id:
+    if actor.manv == item.staff_id and actor.role != 'admin':
         raise OperationsError('Không được tự duyệt điều chỉnh công', 403)
     NhanVien.query.filter_by(manv=item.staff_id).update({NhanVien.manv: NhanVien.manv}, synchronize_session=False)
     lock_branch(item.branch_id)
@@ -524,7 +525,7 @@ def record_exception(actor, data):
     shift = assigned_shift(staff, data.get('shift_assignment_id'))
     branch_id = shift_branch_id(shift)
     require_branch(actor, branch_id, True)
-    if actor.manv == staff_id:
+    if actor.manv == staff_id and actor.role != 'admin':
         raise OperationsError('Không được tự xử lý ngoại lệ công của mình', 403)
     lock_branch(branch_id)
     ensure_unlocked(branch_id, shift.ngay)

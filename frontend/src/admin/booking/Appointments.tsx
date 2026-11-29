@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Input, Modal, Pagination, Result, Select, Skeleton, Space, Statistic, Table, Tag } from 'antd';
+import { Alert, App, Button, Card, Descriptions, Drawer, Dropdown, Empty, Input, Pagination, Result, Select, Skeleton, Space, Statistic, Table, Tag } from 'antd';
 import { api, ApiError, post } from '../../api';
 import { ResourceState, useResource } from '../../components';
 import { useQuery } from '../../router';
@@ -8,7 +8,7 @@ import { InvoicePayment, ReceiptModal } from '../billing/InvoicePayment';
 import { BookingDrawer } from './BookingDrawer';
 import { ChangeServices } from './ChangeServices';
 import { ChangeStaff } from './ChangeStaff';
-import { bookingSource, dateRange, dateTime, matchesAppointment, spaToday, statusColor, statusLabel, vnd } from './model';
+import { appointmentStatus, bookingSource, dateRange, dateTime, matchesAppointment, spaToday, statusColor, statusLabel, vnd } from './model';
 import type { AdminService, AppointmentDetail, AppointmentRow, RangeKey, Statistics } from './model';
 import './booking.css';
 
@@ -16,7 +16,7 @@ const PAGE = 10;
 const LIVE_REFRESH_MS = 5000;
 const RANGES: { value: RangeKey; label: string }[] = [{ value: '', label: 'Toàn bộ thời gian' }, { value: 'today', label: 'Hôm nay' },
   { value: 'week', label: 'Tuần này' }, { value: 'month', label: 'Tháng này' }, { value: 'custom', label: 'Chọn ngày…' }];
-const status = (row: { trangthai: string; trangthai_vi?: string }) => <Tag color={statusColor[row.trangthai] || 'default'}>{statusLabel[row.trangthai] || row.trangthai_vi || row.trangthai}</Tag>;
+const status = (row: { trangthai: string; trangthai_vi?: string }) => <Tag color={statusColor[appointmentStatus(row.trangthai)] || 'default'}>{statusLabel[appointmentStatus(row.trangthai)] || row.trangthai_vi || row.trangthai}</Tag>;
 const paymentTag = (row: AppointmentRow) => !row.payment_status ? null
   : <Tag color={['Đã thanh toán', 'Đã thanh toán bằng gói'].includes(row.payment_status) ? 'green' : 'orange'}>{row.payment_status}</Tag>;
 
@@ -59,11 +59,13 @@ export default function Appointments({ me }: { me: Me }) {
   const staffOnly = me.user.role === 'staff';
   const desk = ['admin', 'manager', 'letan'].includes(me.user.role);
   const today = spaToday();
-  const range = (query.get('range') || (staffOnly ? 'today' : '')) as RangeKey;
-  const from = query.get('from') || ''; const to = query.get('to') || '';
-  const statusFilter = query.get('status') || '';
-  const search = query.get('q') || '';
   const customerId = Number(query.get('makh')) || null;
+  const defaultRange = staffOnly || (me.user.role === 'letan' && !customerId) ? 'today' : '';
+  const requestedRange = query.get('range');
+  const range = (requestedRange === 'all' ? '' : requestedRange ?? defaultRange) as RangeKey;
+  const from = query.get('from') || ''; const to = query.get('to') || '';
+  const statusFilter = appointmentStatus(query.get('status') || '');
+  const search = query.get('q') || '';
   const page = Math.max(1, Number(query.get('page')) || 1);
   const [draftFrom, setDraftFrom] = useState(from); const [draftTo, setDraftTo] = useState(to);
   const [searchDraft, setSearchDraft] = useState(search);
@@ -82,7 +84,7 @@ export default function Appointments({ me }: { me: Me }) {
   const servicesResource = useResource<AdminService[] | { services: AdminService[] }>('/api/admin/services');
   const services = useMemo(() => { const d = servicesResource.data; return Array.isArray(d) ? d : d?.services || []; }, [servicesResource.data]);
   const rows = useMemo(() => { const d = list.data; return !listPath || !d ? [] : Array.isArray(d) ? d : d.appointments || []; }, [list.data, listPath]);
-  const visible = rows.filter(r => matchesAppointment(r, search) && (!staffOnly || !statusFilter || r.trangthai === statusFilter));
+  const visible = rows.filter(r => matchesAppointment(r, search) && (!staffOnly || !statusFilter || appointmentStatus(r.trangthai) === statusFilter));
   const pageRows = visible.slice((page - 1) * PAGE, page * PAGE);
   const customerName = customerId ? rows.find(r => r.makh === customerId)?.khachhang_hoten : undefined;
 
@@ -134,9 +136,8 @@ export default function Appointments({ me }: { me: Me }) {
     catch (e) { message.error((e as Error).message); reload(); }
     finally { setActing(''); }
   }
-  function confirmAction(row: AppointmentRow, kind: 'check-in' | 'confirm' | 'complete') {
+  function confirmAction(row: AppointmentRow, kind: 'check-in' | 'complete') {
     const texts = { 'check-in': ['Check-in khách', `Xác nhận khách đã đến: ${row.khachhang_hoten} – ${dateTime(row.ngaygio)}? Lịch chuyển sang "Đang thực hiện" và không còn bị tự hủy.`, 'Check-in'],
-      confirm: ['Xác nhận lịch hẹn', `Xác nhận lịch #${row.malh} của ${row.khachhang_hoten}?`, 'Xác nhận'],
       complete: ['Hoàn thành lịch hẹn', `Khách ${row.khachhang_hoten} đã hoàn thành dịch vụ? Buổi gói đang giữ sẽ được trừ.`, 'Hoàn thành'] }[kind];
     modal.confirm({ title: texts[0], content: texts[1], okText: texts[2], cancelText: 'Quay lại',
       onOk: () => act(`${kind}-${row.malh}`, () => post(`/api/admin/appointments/${row.malh}/${kind}`, {}), texts[2]) });
@@ -161,22 +162,31 @@ export default function Appointments({ me }: { me: Me }) {
       else message.error(err.message);
     } finally { setActing(''); }
   }
-  const actions = (row: AppointmentRow) => {
+  const actions = (row: AppointmentRow, compact = false) => {
     const p = row.permissions || {}; const busy = (k: string) => acting === `${k}-${row.malh}`;
+    const invoiceId = row.invoice?.mahd;
+    const secondary = [
+      ...(p.canViewInvoice && invoiceId !== undefined ? [{ key: 'receipt', label: 'Xem hóa đơn', run: () => setReceipt(invoiceId) }] : []),
+      ...(p.canChangeServices ? [{ key: 'services', label: 'Đổi dịch vụ', run: () => setChanging(row.malh) }] : []),
+      ...(p.canChangeStaff ? [{ key: 'staff', label: 'Đổi nhân viên', ariaLabel: `Đổi nhân viên lịch #${row.malh}`, run: () => setStaffing(row.malh) }] : []),
+      ...(p.canCancel ? [{ key: 'cancel', label: 'Hủy', danger: true, run: () => cancel(row) }] : []),
+      ...(p.canView ? [{ key: 'detail', label: compact ? 'Xem chi tiết' : 'Xem', ariaLabel: `Xem chi tiết lịch #${row.malh}`, run: () => setDetail(row.malh) }] : []),
+    ];
     return <>
       {p.canCheckIn && <Button type="primary" size="small" loading={busy('check-in')} onClick={() => confirmAction(row, 'check-in')} aria-label={`Check-in lịch #${row.malh}`}>Check-in</Button>}
-      {p.canConfirm && <Button type="primary" size="small" loading={busy('confirm')} onClick={() => confirmAction(row, 'confirm')}>Xác nhận</Button>}
       {p.canComplete && <Button size="small" loading={busy('complete')} onClick={() => confirmAction(row, 'complete')}>Hoàn thành</Button>}
       {p.canPayInvoice && row.invoice && <Button size="small" type="primary" onClick={() => setPaying(row.invoice!.mahd)}>Thu tiền</Button>}
-      {p.canViewInvoice && row.invoice && <Button size="small" onClick={() => setReceipt(row.invoice!.mahd)}>Xem hóa đơn</Button>}
       {p.canCreateInvoice && <Button size="small" type="primary" loading={busy('invoice')} onClick={() => createInvoice(row)}>Tạo hóa đơn</Button>}
-      {p.canChangeServices && <Button size="small" onClick={() => setChanging(row.malh)}>Đổi dịch vụ</Button>}
-      {p.canChangeStaff && <Button size="small" onClick={() => setStaffing(row.malh)} aria-label={`Đổi nhân viên lịch #${row.malh}`}>Đổi nhân viên</Button>}
-      {p.canCancel && <Button size="small" danger loading={busy('cancel')} onClick={() => cancel(row)}>Hủy</Button>}
-      {p.canView && <Button size="small" onClick={() => setDetail(row.malh)} aria-label={`Xem chi tiết lịch #${row.malh}`}>Xem</Button>}
+      {compact ? secondary.length > 0 && <Dropdown trigger={['click']} menu={{
+        items: secondary.map(({ key, label, danger }) => ({ key, label, danger, disabled: busy(key) })),
+        onClick: ({ key }) => secondary.find(action => action.key === key)?.run(),
+      }}>
+        <Button size="small" aria-label={`Thêm thao tác lịch #${row.malh}`} aria-haspopup="menu">Thêm ▾</Button>
+      </Dropdown> : secondary.map(({ key, label, ariaLabel, danger, run }) =>
+        <Button key={key} size="small" aria-label={ariaLabel} danger={danger} loading={busy(key)} onClick={run}>{label}</Button>)}
     </>;
   };
-  const filtersActive = !!(range || statusFilter || search || customerId);
+  const filtersActive = range !== defaultRange || !!(statusFilter || search || customerId);
   const s = stats.data?.statistics;
 
   return <>
@@ -187,13 +197,12 @@ export default function Appointments({ me }: { me: Me }) {
     </div>
     <div className="appointment-summary admin-stats">
       <Card><Statistic title="Tổng lịch hẹn" value={s?.total ?? '…'} /></Card>
-      <Card><Statistic title="Chờ xác nhận" value={s?.pending ?? '…'} /></Card>
       <Card><Statistic title="Đã xác nhận" value={s?.confirmed ?? '…'} /></Card>
       <Card><Statistic title="Chưa hoàn thành" value={s ? s.total - s.completed - s.cancelled : '…'} /></Card>
     </div>
     <Card className="section-title">
       <div className="booking-filters">
-        <Select aria-label="Khoảng thời gian" value={range} onChange={v => setQuery({ range: v || null, from: null, to: null, page: null })} options={RANGES} />
+        <Select aria-label="Khoảng thời gian" value={range} onChange={v => setQuery({ range: v || 'all', from: null, to: null, page: null })} options={RANGES} />
         {!staffOnly && <Select aria-label="Trạng thái" value={statusFilter} onChange={v => setQuery({ status: v || null, page: null })}
           options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.entries(statusLabel).map(([value, label]) => ({ value, label }))]} />}
         <Input.Search aria-label="Tìm lịch hẹn" placeholder="Tên, SĐT khách, mã lịch, dịch vụ…" allowClear value={searchDraft}
@@ -218,10 +227,10 @@ export default function Appointments({ me }: { me: Me }) {
           { title: 'Dịch vụ', dataIndex: 'dichvu_ten' }, { title: 'Nhân viên', dataIndex: 'nhanvien_hoten' },
           { title: 'Trạng thái', render: (_: unknown, r: AppointmentRow) => <Space direction="vertical" size={4}>{status(r)}{r.prepaid && <Tag color="green">Đã trả trước</Tag>}{paymentTag(r)}</Space> },
           { title: 'Thao tác', render: (_: unknown, r: AppointmentRow) => <Space wrap size={6}>{actions(r)}</Space>, width: 300 }]} /></div>
-        <div className="mobile-cards">{pageRows.map(r => <Card key={r.malh} className="small-card appointment-card">
+        <div className="mobile-cards">{pageRows.map(r => <Card key={r.malh} className="small-card appointment-card" data-appointment-id={r.malh}>
           <div className="card-head"><strong>{dateTime(r.ngaygio)} · #{r.malh}</strong><Space size={4} wrap>{status(r)}{r.prepaid && <Tag color="green">Đã trả trước</Tag>}{paymentTag(r)}</Space></div>
           <h2>{r.khachhang_hoten}</h2><p>{r.dichvu_ten}</p><p className="muted">{r.nhanvien_hoten}{r.khachhang_sdt ? ` · ${r.khachhang_sdt}` : ''}</p>
-          <Space wrap size={6}>{actions(r)}</Space></Card>)}</div>
+          <Space wrap size={6}>{actions(r, true)}</Space></Card>)}</div>
         {visible.length > PAGE && <Pagination className="pager" current={page} pageSize={PAGE} total={visible.length} showSizeChanger={false}
           onChange={n => setQuery({ page: n > 1 ? n : null })} />}
       </>)}

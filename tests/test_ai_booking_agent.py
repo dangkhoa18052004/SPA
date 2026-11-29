@@ -66,7 +66,9 @@ def test_without_key_ai_reports_configuration_and_core_still_works(app, client, 
     app.config['GEMINI_API_KEY'] = ''
     r = chat(client, customer_auth_headers, 'Có dịch vụ gì?')
     assert r.status_code == 503 and 'GEMINI_API_KEY' in r.json['msg'] and r.json['configured'] is False
-    assert client.get('/api/ai/status').json == {'success': True, 'configured': False, 'model': None}
+    status = client.get('/api/ai/status').json
+    assert {key: status[key] for key in ('success', 'configured', 'model')} == {'success': True, 'configured': False, 'model': None}
+    assert status['conversation_kind'] == 'anonymous' and status['conversation_scope']
     assert client.post('/api/ai/business-summary', headers=admin_auth_headers, json={}).status_code == 503
     assert client.get('/api/services').status_code == 200
     assert client.get('/api/dashboard/stats', headers=admin_auth_headers).status_code == 200

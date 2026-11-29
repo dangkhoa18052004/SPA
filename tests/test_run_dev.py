@@ -89,3 +89,41 @@ def test_web_child_and_reloader_do_not_start_another_worker(monkeypatch):
     monkeypatch.setenv('WERKZEUG_RUN_MAIN', 'true')
     assert entrypoint.main([]) == 0
     assert calls == ['web', 'web']
+
+
+def test_launcher_https_option_reaches_web_child(monkeypatch):
+    handlers = configure_launcher(monkeypatch)
+    monkeypatch.delenv('DEV_HTTPS', raising=False)
+    children = [Child(100), Child(200), Child(300)]
+    starts = []
+    def start(command, **options):
+        starts.append((command, options))
+        return children[len(starts) - 1]
+    monkeypatch.setattr(run_dev.subprocess, 'Popen', start)
+    monkeypatch.setattr(run_dev.time, 'sleep', lambda seconds: handlers[signal.SIGINT](signal.SIGINT, None))
+    if run_dev.os.name != 'nt':
+        monkeypatch.setattr(run_dev.os, 'killpg', lambda pid, number: next(child for child in children if child.pid == pid).send_signal(number))
+    assert run_dev.main(['--https', '--interval', '20', '--appointment-id', '64']) == 0
+    assert starts[0][0][-4:] == ['--interval', '20', '--appointment-id', '64']
+    assert starts[2][0][-2:] == ['run.py', '--web-only']
+    assert starts[2][1]['env']['DEV_HTTPS'] == '1'
+    assert all(child.stopped for child in children)
+    assert 'DEV_HTTPS' not in run_dev.os.environ
+
+
+def test_https_web_entrypoint_uses_tls_handler(monkeypatch):
+    from app.config import Config
+    from dev_https import TimeoutRequestHandler
+    monkeypatch.setattr(Config, 'SQLALCHEMY_DATABASE_URI', 'sqlite://')
+    import run as entrypoint
+    monkeypatch.delenv('DEV_HTTPS', raising=False)
+    monkeypatch.setenv('PORT', '5000')
+    context = object()
+    calls = []
+    monkeypatch.setattr('dev_https.ssl_context', lambda path: context)
+    monkeypatch.setattr(entrypoint.app, 'run', lambda **options: calls.append(options))
+    assert entrypoint.main(['--web-only', '--https']) == 0
+    assert calls[0]['ssl_context'] is context
+    assert calls[0]['request_handler'] is TimeoutRequestHandler
+    assert calls[0]['threaded'] is True
+    assert calls[0]['port'] == 5000

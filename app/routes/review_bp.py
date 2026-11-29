@@ -182,6 +182,28 @@ def manage_reviews_api():
         raise ReviewValidationError('Bộ lọc đánh giá không hợp lệ.')
 
 
+@review_bp.route('/manage/<int:review_id>', methods=['PUT', 'DELETE'])
+@roles_required('admin', 'manager')
+def moderate_review(review_id):
+    if not g.current_user.trangthai:
+        raise ReviewPermissionError('Tài khoản đã ngừng hoạt động.')
+    review = DanhGia.query.filter_by(madg=review_id).with_for_update().first()
+    if not review:
+        raise ReviewNotFoundError()
+    if request.method == 'DELETE':
+        db.session.delete(review)
+        action = 'deleted'
+    else:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or set(data) != {'hidden'} or type(data['hidden']) is not bool:
+            raise ReviewValidationError('Trạng thái ẩn đánh giá không hợp lệ.')
+        review.hidden = data['hidden']
+        action = 'hidden' if review.hidden else 'restored'
+    db.session.commit()
+    current_app.logger.info('Review %s %s by staff %s', review_id, action, g.current_user.manv)
+    return jsonify(success=True)
+
+
 @review_bp.route('/<int:review_id>/reply', methods=['POST', 'PUT', 'DELETE'])
 @roles_required('admin', 'manager', 'staff')
 def official_reply(review_id):

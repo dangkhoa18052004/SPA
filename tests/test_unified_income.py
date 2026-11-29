@@ -24,7 +24,7 @@ def test_old_page_redirects_to_single_income_page(app, client, salary_history):
     assert response.status_code == 302 and response.headers['Location'] == '/employee/income'
     assert client.get('/admin/my-salary', follow_redirects=True).status_code == 200
     app.config['PAYROLL_V2_ENABLED'] = False
-    assert client.get('/admin/my-salary').status_code == 200
+    assert client.get('/admin/my-salary').location == '/employee/income'
 
 
 def test_history_excludes_overlap_and_other_staff_without_deleting_data(app, client, staff_auth_headers, salary_history):

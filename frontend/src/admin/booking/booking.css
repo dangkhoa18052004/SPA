@@ -11,6 +11,13 @@
 .invoice-cash{display:grid;gap:8px;margin-top:16px}
 .invoice-qr{display:grid;justify-items:center;gap:8px;margin-top:16px;text-align:center}
 .loyalty-editor .ant-space{margin:8px 0}
+.loyalty-editor{min-width:0;overflow-wrap:anywhere}
+.loyalty-voucher{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;min-width:0;margin:8px 0}
+.loyalty-voucher .loyalty-voucher-select{flex:1 1 260px;min-width:0;max-width:100%}
+.loyalty-voucher-dropdown .ant-select-item-option-content{white-space:normal;overflow-wrap:anywhere}
+.invoice-totals .ant-descriptions-item-container{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.invoice-totals .ant-descriptions-item-label{min-width:0;overflow-wrap:anywhere}
+.invoice-totals .ant-descriptions-item-content{white-space:nowrap}
 .booking-form .ant-form-item{margin-bottom:18px}
 .booking-treatments{display:grid;gap:12px}
 .booking-treatment-item{display:flex;margin:0 0 10px!important;line-height:1.5}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Progress, Radio, Result, Select, Skeleton, Space, Statistic, Table, Tabs, Tag } from 'antd';
 import { api, ApiError } from '../../api';
+import { requestKey as createRequestKey } from '../../request-key';
 import { ResourceState, useResource } from '../../components';
 import { useCursorResource } from '../../useCursorResource';
 import { useQuery } from '../../router';
@@ -8,7 +9,7 @@ import type { Me } from '../../types';
 import { fold, spaToday, vnd } from '../booking/model';
 import { dayText, progress, saleLabels, saleState, treatmentLabels, usageLabels, validityLabel } from './model';
 import type { CustomerTreatment, SaleState, ServicePackage } from './model';
-import { AppLink } from './ui';
+import { AppLink, DeleteCatalogButton } from './ui';
 import '../booking/booking.css';
 import './catalog.css';
 
@@ -23,7 +24,7 @@ function GiftForm({ treatment, services, onClose, onDone }: { treatment: Custome
   const [error, setError] = useState('');
   const submitting = useRef(false);
   const [uncertain, setUncertain] = useState(false);
-  const [requestKey] = useState(() => crypto.randomUUID());
+  const [requestKey] = useState(createRequestKey);
   const pendingBody = useRef<Record<string, unknown> | null>(null);
   const mode = Form.useWatch('mode', form) || 'unlimited';
   async function save(values: { madv: number; quantity: number; mode: string; validity_days?: number; expires_at?: string; gift_note?: string }) {
@@ -116,7 +117,9 @@ function PackageList({ canManage }: { canManage: boolean }) {
   const tokens = fold(search).split(/\s+/).filter(Boolean);
   const rows = all.filter(p => (!sale || saleState(p) === sale) && tokens.every(t => fold(`#${p.magoi} ${p.tengoi} ${p.items.map(i => i.tendv).join(' ')}`).includes(t)));
   const actions = (p: ServicePackage) => <Space wrap size={6}><AppLink href={`/admin/packages/${p.magoi}`} size="small">Xem</AppLink>
-    <AppLink href={`/admin/packages/${p.magoi}/edit`} size="small">Sửa</AppLink></Space>;
+    <AppLink href={`/admin/packages/${p.magoi}/edit`} size="small">Sửa</AppLink>
+    <DeleteCatalogButton url={`/api/admin/packages/${p.magoi}`} name={p.tengoi} description="Xóa vĩnh viễn gói dịch vụ này. Gói có giao dịch mua, liệu trình hoặc dữ liệu liên quan sẽ không thể xóa; bạn có thể ngừng bán gói đó."
+      onDeleted={resource.reload} /></Space>;
   const items = (p: ServicePackage) => p.items.map(i => <div key={i.madv}>{i.tendv} <strong>× {i.total_sessions}</strong></div>);
   return <>
     <div className="appointment-summary admin-stats">

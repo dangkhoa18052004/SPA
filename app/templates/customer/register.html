@@ -39,7 +39,7 @@
                     {% endif %}
                 {% endwith %}
                 
-                <form id="registerForm" >
+                <form id="registerForm" data-next-url="{{ url_for('customer.verify_otp_page', redirect=auth_return) }}">
                     <div class="form-group">
                         <label for="hoten">
                             <i class="fas fa-user"></i> Họ và tên <span class="required">*</span>
@@ -149,7 +149,7 @@
                 </div>
                 
                 <div class="auth-footer">
-                    <p>Đã có tài khoản? <a href="/auth/login">Đăng nhập ngay</a></p>
+                    <p>Đã có tài khoản? <a href="{{ url_for('customer.login_page', redirect=auth_return) }}">Đăng nhập ngay</a></p>
                 </div>
                 
                 <div class="back-home">
@@ -159,7 +159,7 @@
         </div>
     </div>
     
-    <script src="{{ url_for('static', filename='js/customers/auth.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/customers/auth.js', v='1.3') }}"></script>
     <script>
         function toggleConfirmPassword() {
             const passwordInput = document.getElementById('confirm_password');
