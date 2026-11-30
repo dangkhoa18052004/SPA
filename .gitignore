@@ -80,8 +80,10 @@ iot/**/include/secrets.h
 # Local QA evidence, screenshots and probe logs (may contain real data or tokens)
 output/
 plans/2026-11-01 → 2026-11-07
-.agents/
+.agent/
+plans/
 AGENTS.md
 docs/customer-ui/
 docs/refactor-2026-10-19/
 CSDL.sql
+docs/
