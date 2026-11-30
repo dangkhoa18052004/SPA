@@ -34,7 +34,7 @@ function StaffForm({ editing, positions, onClose, onSaved }: { editing: StaffMem
     const body = new FormData();
     body.append('hoten', v.hoten.trim()); body.append('taikhoan', v.taikhoan.trim()); body.append('email', v.email?.trim() || '');
     body.append('sdt', v.sdt?.trim() || ''); body.append('macv', String(v.macv)); body.append('role', v.role); body.append('trangthai', String(v.trangthai));
-    if (isNew) body.append('matkhau', v.matkhau || '');
+    if (v.matkhau) body.append('matkhau', v.matkhau);
     if (file) body.append('anhnhanvien', file);
     setBusy(true);
     try {
@@ -52,7 +52,8 @@ function StaffForm({ editing, positions, onClose, onSaved }: { editing: StaffMem
       <Form.Item label="Họ tên" name="hoten" rules={[{ required: true, whitespace: true, message: 'Nhập họ tên' }, { max: 100 }]}><Input autoComplete="off" /></Form.Item>
       <div className="form-grid">
         <Form.Item label="Tài khoản đăng nhập" name="taikhoan" rules={[{ required: true, whitespace: true, message: 'Nhập tài khoản' }, { max: 50 }]}><Input autoComplete="off" /></Form.Item>
-        {isNew && <Form.Item label="Mật khẩu" name="matkhau" rules={[{ required: true, message: 'Nhập mật khẩu' }, { min: 6, message: 'Ít nhất 6 ký tự' }]}><Input.Password autoComplete="new-password" /></Form.Item>}
+        <Form.Item label={isNew ? 'Mật khẩu' : 'Mật khẩu mới'} name="matkhau" extra={!isNew ? 'Để trống để giữ mật khẩu hiện tại.' : undefined}
+          rules={[{ required: isNew, message: 'Nhập mật khẩu' }, { min: 6, message: 'Ít nhất 6 ký tự' }]}><Input.Password autoComplete="new-password" /></Form.Item>
       </div>
       <div className="form-grid">
         <Form.Item label="Email" name="email" rules={[{ type: 'email', message: 'Email chưa đúng định dạng' }]}><Input type="email" /></Form.Item>

@@ -69,6 +69,9 @@ def update_staff(manv):
     if not staff: return jsonify({"msg": "Không tìm thấy nhân viên"}), 404
     
     data = request.form
+    matkhau = data.get("matkhau")
+    if matkhau and len(matkhau) < 6:
+        return jsonify({"msg": "Mật khẩu phải có ít nhất 6 ký tự"}), 400
     
     new_taikhoan = data.get("taikhoan")
     if new_taikhoan and new_taikhoan != staff.taikhoan:
@@ -94,6 +97,9 @@ def update_staff(manv):
         avatar_file = request.files.get('anhnhanvien')
         if avatar_file:
             staff.anhnhanvien = save_staff_avatar(avatar_file)
+
+        if matkhau:
+            staff.matkhau = generate_password_hash(matkhau)
 
         db.session.commit()
         return jsonify({"msg": "Cập nhật thông tin nhân viên thành công"}), 200
@@ -347,7 +353,7 @@ def add_customer():
         return jsonify({"msg": "Lỗi hệ thống khi thêm khách"}), 500
 
 @staff_manage_bp.route("/customers/edit/<int:makh>", methods=["PUT"])
-@roles_required('admin', 'manager') # Chỉ admin/manager được sửa
+@roles_required('admin')
 def edit_customer(makh):
     """API: Cập nhật thông tin khách hàng."""
     customer = KhachHang.query.get(makh)
@@ -383,7 +389,7 @@ def edit_customer(makh):
         return jsonify({"msg": "Lỗi hệ thống khi cập nhật"}), 500
 
 @staff_manage_bp.route("/customers/update-status/<int:makh>", methods=["PATCH"])
-@roles_required('admin', 'manager')
+@roles_required('admin')
 def update_customer_status(makh):
     """API: Cập nhật trạng thái (khóa/mở khóa)."""
     customer = KhachHang.query.get(makh)
