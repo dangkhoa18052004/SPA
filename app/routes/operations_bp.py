@@ -233,9 +233,8 @@ def adjustments():
 @staff_api()
 def payslips():
     query = PayrollLine.query.join(PayrollPeriod).filter(PayrollLine.staff_id == g.current_user.manv,
-        or_(PayrollPeriod.status == 'LOCKED', OperationsAudit.query.filter(
-            OperationsAudit.entity_type == 'payroll_period', OperationsAudit.entity_id == PayrollPeriod.id,
-            OperationsAudit.action == 'payroll_reopen').exists())).order_by(PayrollPeriod.from_date.desc())
+        or_(PayrollPeriod.status == 'LOCKED', PayrollLine.id.in_(
+            payroll.archived_payslip_ids(g.current_user.manv)))).order_by(PayrollPeriod.from_date.desc())
     return jsonify(page(query, payroll.published_line_data))
 
 

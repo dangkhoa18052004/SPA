@@ -24,7 +24,8 @@ export default function MonthlyPayroll({ me }: { me: Me }) {
   }
   const status = (p: Period) => <Tag color={p.status === 'LOCKED' ? 'green' : 'gold'}>{p.status === 'LOCKED' ? 'Đã chốt' : 'Bản nháp'}</Tag>;
   return <section><h1>Bảng lương tháng</h1><p>Chọn tháng và tính lương → Kiểm tra / điều chỉnh → Chốt.</p>
-    <Alert type="info" message="Lương công + tăng ca + hoa hồng + thưởng/phụ cấp − khấu trừ. Tổng trước thuế/bảo hiểm; chốt phiếu chưa chuyển tiền." />
+    <Alert type="info" message="Lương công + tăng ca + hoa hồng + thưởng/phụ cấp − khấu trừ. Tổng trước thuế/bảo hiểm; chốt phiếu chưa chuyển tiền."
+      description="Tính lương lấy toàn bộ tháng đã chọn, chỉ tính công đã duyệt. Nếu đã có một bảng lương cho vài ngày trong tháng, bản nháp sẽ được mở rộng và giữ các điều chỉnh. Với kỳ đã chốt, quản trị viên cần bấm Mở lại để chỉnh sửa trước khi tính cả tháng." />
     <Space wrap className="section-title"><Input type="month" aria-label="Tháng lương" value={month} onChange={e => setMonth(e.target.value)} />
       <Select aria-label="Cơ sở tính lương" value={branch} onChange={setBranch} options={branches.map(b => ({ value: b.id, label: b.name }))} style={{minWidth:180}} />
       <Button type="primary" disabled={!month || !branch || !me.features.payroll} loading={busy} onClick={() => void run(async () => {

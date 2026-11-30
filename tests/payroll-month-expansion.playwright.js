@@ -1,0 +1,42 @@
+async page => {
+  const base = new URL(page.url()).origin, errors = [], failed = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('requestfailed', r => { if (!r.failure()?.errorText.includes('ERR_ABORTED')) failed.push(r.url()); });
+  const assert = (ok, message) => { if (!ok) throw Error(message); };
+  const login = await (await page.request.get(`${base}/__qa/login/admin`)).json();
+  await page.goto(`${base}/__qa/ping`);
+  await page.evaluate(s => localStorage.setItem('admin_token', s.access_token), login);
+  const headers = { Authorization: `Bearer ${login.access_token}` };
+  const post = async (path, data) => {
+    const response = await page.request.post(base + path, { headers, data });
+    const result = await response.json();
+    assert(response.ok(), JSON.stringify(result));
+    return result;
+  };
+  const me = await (await page.request.get(base + '/api/me/operations', { headers })).json();
+  const branch_id = me.managed_branch_ids[0];
+  const attendance = await post('/api/admin/attendance-periods', { branch_id, from_date: '2026-09-01', to_date: '2026-09-07' });
+  await post(`/api/admin/attendance-periods/${attendance.id}/lock`, { reason: 'QA partial period' });
+  const partial = await post('/api/admin/payroll-periods', { attendance_period_id: attendance.id });
+  await post(`/api/admin/payroll-periods/${partial.id}/finalize`, { version: partial.version, reason: 'QA finalize partial period' });
+  await post('/api/admin/attendance-periods', { branch_id, from_date: '2026-09-08', to_date: '2026-09-08' });
+  await page.goto(base + '/admin/operations/payroll');
+  await page.getByLabel('Tháng lương').fill('2026-09');
+  await page.getByRole('button', { name: 'Tính lương', exact: true }).click();
+  await page.getByText(/Quản trị viên cần mở lại bảng lương/).waitFor();
+  const card = page.locator('.ant-card').filter({ hasText: '2026-09-01 → 2026-09-07' });
+  await card.getByRole('button', { name: 'Mở lại để chỉnh sửa', exact: true }).click();
+  const modal = page.locator('.ant-modal-content');
+  await modal.getByLabel('Lý do / ghi chú đối soát').fill('QA expand partial payroll to month');
+  await modal.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+  await modal.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Tính lương', exact: true }).click();
+  await page.locator('.ant-drawer-content').getByText('Bản nháp', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('heading', { name: '2026-09-01 → 2026-09-30', exact: true }).waitFor();
+  assert(await page.getByRole('heading', { name: '2026-09-01 → 2026-09-07', exact: true }).count() === 0, 'Old partial card remains');
+  const detail = await (await page.request.get(`${base}/api/admin/payroll-periods/${partial.id}`, { headers })).json();
+  assert(detail.status === 'DRAFT' && detail.to_date === '2026-09-30', 'Period not expanded in place');
+  assert(errors.length === 0 && failed.length === 0, JSON.stringify({ errors, failed }));
+  return { expandedPeriodId: detail.id, from: detail.from_date, to: detail.to_date, errors, failed };
+}
