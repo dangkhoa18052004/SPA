@@ -15,6 +15,7 @@ import time
 import urllib.request
 
 import websocket
+from browser_cdp import wait_for_devtools_port
 from werkzeug.serving import make_server, WSGIRequestHandler
 
 
@@ -48,10 +49,14 @@ class Harness:
         chrome = os.environ.get('CHROME_PATH') or shutil.which('google-chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
         self.profile = artifacts / 'chrome-profile'
         options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
-        self.process = subprocess.Popen([chrome, '--headless', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+        self.process = subprocess.Popen([chrome, '--headless', '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
             '--remote-allow-origins=*', '--remote-debugging-port=0', '--user-data-dir=' + str(self.profile), 'about:blank'],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)
-        self.browser = Browser(self)
+            stdout=subprocess.DEVNULL, **options)
+        try:
+            self.browser = Browser(self)
+        except Exception:
+            self.close()
+            raise
 
     def query(self, fn):
         """Read/write the database from the script without racing a request."""
@@ -60,19 +65,18 @@ class Harness:
 
     def close(self):
         self.process.terminate()
+        try:
+            self.process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait(timeout=10)
         self.server.shutdown()
 
 
 class Browser:
     def __init__(self, harness):
         self.h = harness
-        active = harness.profile / 'DevToolsActivePort'
-        port = None
-        for _ in range(100):
-            try:
-                port = int(active.read_text().splitlines()[0]); break
-            except (OSError, IndexError, ValueError):  # Chrome may still be writing the file (Windows)
-                time.sleep(.1)
+        port = wait_for_devtools_port(harness.profile, harness.process)
         targets = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'))
         target = next(t for t in targets if t['type'] == 'page')
         self.ws = websocket.create_connection(target['webSocketDebuggerUrl'], timeout=30)

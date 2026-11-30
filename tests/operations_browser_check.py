@@ -19,6 +19,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import websocket
+from browser_cdp import wait_for_devtools_port
 from flask import request
 from flask_jwt_extended import create_access_token
 from werkzeug.serving import make_server, WSGIRequestHandler
@@ -103,19 +104,14 @@ base = f'http://127.0.0.1:{server.server_port}'
 chrome = os.environ.get('CHROME_PATH') or shutil.which('google-chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
 profile = artifacts / 'chrome-profile'
 options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
-process = subprocess.Popen([chrome, '--headless', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+process = subprocess.Popen([chrome, '--headless', '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--remote-allow-origins=*', '--remote-debugging-port=0', '--user-data-dir=' + str(profile), 'about:blank'],
-    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)
+    stdout=subprocess.DEVNULL, **options)
 
 
 class Browser:
     def __init__(self):
-        active = profile / 'DevToolsActivePort'
-        for _ in range(100):
-            if active.exists():
-                break
-            time.sleep(.1)
-        port = int(active.read_text().splitlines()[0])
+        port = wait_for_devtools_port(profile, process)
         targets = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'))
         target = next(t for t in targets if t['type'] == 'page')
         self.ws = websocket.create_connection(target['webSocketDebuggerUrl'], timeout=20)

@@ -10,6 +10,26 @@ def free_port():
         return sock.getsockname()[1]
 
 
+def wait_for_devtools_port(profile, process, timeout=15):
+    """Wait for Chrome's port file, including partial writes and startup failures."""
+    active = profile / 'DevToolsActivePort'
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        code = process.poll()
+        if code is not None:
+            raise RuntimeError(f'Chrome exited with code {code} before DevTools was ready. '
+                               'See Chrome stderr in the browser check log.')
+        try:
+            port = int(active.read_text(encoding='utf-8').splitlines()[0])
+            if 0 < port < 65536:
+                return port
+        except (OSError, IndexError, ValueError):
+            pass
+        time.sleep(.1)
+    raise TimeoutError(f'Chrome did not create a valid DevToolsActivePort within {timeout}s. '
+                       'See Chrome stderr in the browser check log.')
+
+
 class Browser:
     def __init__(self, ws):
         self.ws = ws
