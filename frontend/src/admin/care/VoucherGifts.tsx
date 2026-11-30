@@ -6,6 +6,7 @@ import type { Me, Page } from '../../types';
 import type { Reward } from './model';
 import { options, redemptionGroups, redemptionLabels, utcDate } from './model';
 import { vnd } from '../booking/model';
+import './care.css';
 
 export const issuanceLabels: Record<string, string> = { points_redemption: 'Đổi bằng điểm', welcome: 'Quà chào mừng', staff_gift: 'Được spa tặng' };
 export const voucherBenefit = (r: Reward) => r.reward_type === 'voucher_percent'
@@ -80,7 +81,11 @@ export default function VoucherGifts({ recipient, me }: { recipient: { makh: num
     <Space wrap><Button type="primary" disabled={recipient.trangthai !== 'active'} onClick={() => setOpen(true)}>Tặng voucher</Button><Button onClick={r.reload}>Tải lại lịch sử</Button></Space>
     {recipient.trangthai !== 'active' && <p>Chỉ tặng voucher cho khách đang hoạt động.</p>}
     <h3>Lịch sử voucher được tặng</h3>
-    <Space wrap className="care-section"><Select aria-label="Nguồn voucher" value={source} options={options({ '': 'Mọi nguồn tặng', welcome: 'Quà chào mừng', staff_gift: 'Được spa tặng' })} onChange={v => { setSource(v); setPage(1); }} /><Select aria-label="Trạng thái voucher" value={status} options={options(redemptionGroups)} onChange={v => { setStatus(v); setPage(1); }} /><InputNumber aria-label="Mã nhân viên tặng" placeholder="Mã nhân viên tặng" min={1} precision={0} value={staff} onChange={v => { setStaff(v); setPage(1); }} /></Space>
+    <div className="care-section care-voucher-filters">
+      <Select aria-label="Nguồn voucher" popupMatchSelectWidth={false} classNames={{ popup: { root: 'care-voucher-dropdown' } }} value={source} options={options({ '': 'Mọi nguồn tặng', welcome: 'Quà chào mừng', staff_gift: 'Được spa tặng' })} onChange={v => { setSource(v); setPage(1); }} />
+      <Select aria-label="Trạng thái voucher" popupMatchSelectWidth={false} classNames={{ popup: { root: 'care-voucher-dropdown' } }} value={status} options={options(redemptionGroups)} onChange={v => { setStatus(v); setPage(1); }} />
+      <InputNumber aria-label="Mã nhân viên tặng" placeholder="Mã nhân viên tặng" min={1} precision={0} value={staff} onChange={v => { setStaff(v); setPage(1); }} />
+    </div>
     <ResourceState {...r} empty={!r.data?.items.length} />
     {!r.loading && !r.error && r.data?.items.map(g => <Card key={g.id} size="small" className="care-section">
       <h4>{g.reward.name}</h4><Tag>{issuanceLabels[g.issuance_source]}</Tag><Tag>{redemptionLabels[g.status]}</Tag>
