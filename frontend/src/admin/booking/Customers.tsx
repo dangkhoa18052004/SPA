@@ -189,7 +189,7 @@ function Profile({ makh, revision, me, onClose, onEdit }: { makh: number | null;
   const [appointments, setAppointments] = useState<AppointmentRow[]>();
   const [treatments, setTreatments] = useState<Treatment[]>();
   const [tabError, setTabError] = useState('');
-  const canManage = ['admin', 'manager'].includes(me.user.role);
+  const canEdit = me.user.role === 'admin';
   useEffect(() => {
     let active = true; setData(undefined); setError(''); setAppointments(undefined); setTreatments(undefined); setTabError('');
     if (makh === null) return;
@@ -210,7 +210,7 @@ function Profile({ makh, revision, me, onClose, onEdit }: { makh: number | null;
       <Space wrap className="section-title">
         <Button type="primary" onClick={() => navigate(`/admin/appointments?makh=${data.makh}&new=1`)}>Đặt lịch cho khách</Button>
         <Button onClick={() => navigate(`/admin/appointments?makh=${data.makh}`)}>Mở trong Lịch hẹn</Button>
-        {canManage && <Button onClick={() => onEdit(data)}>Sửa thông tin</Button>}
+        {canEdit && <Button onClick={() => onEdit(data)}>Sửa thông tin</Button>}
       </Space>
       <Tabs className="section-title" onChange={key => { setTabError(''); void load(key); }} items={[
         { key: 'voucher-gifts', label: 'Voucher tặng', children: <VoucherGifts key={data.makh} recipient={data} me={me} /> },
@@ -234,7 +234,7 @@ function Profile({ makh, revision, me, onClose, onEdit }: { makh: number | null;
 
 /**
  * Customer list for the desk. Buttons follow the server's real permissions: quick add for
- * admin/manager/front desk, full add/edit/lock for admin and manager.
+ * admin/manager/front desk, full add for admin/manager, edit/lock for admin.
  */
 export default function Customers({ me }: { me: Me }) {
   if (!['admin', 'manager', 'letan'].includes(me.user.role)) return <Result status="403" title="Không có quyền xem danh sách khách hàng" extra={<Button href="/admin/dashboard">Về tổng quan</Button>} />;
@@ -246,6 +246,7 @@ function CustomerList({ me }: { me: Me }) {
   const [query, setQuery] = useQuery();
   const resource = useResource<Customer[]>('/api/admin/customers/list');
   const canManage = ['admin', 'manager'].includes(me.user.role);
+  const canEdit = me.user.role === 'admin';
   const canQuick = canManage || me.user.role === 'letan';
   const statusFilter = query.get('status') || '';
   const search = query.get('q') || '';
@@ -274,8 +275,8 @@ function CustomerList({ me }: { me: Me }) {
     <Button size="small" onClick={() => setQuery({ view: c.makh })}>Hồ sơ</Button>
     <Button size="small" type="primary" disabled={c.trangthai !== 'active'} title={c.trangthai !== 'active' ? 'Chỉ tặng voucher cho khách đang hoạt động' : `Tặng voucher cho ${c.hoten}`} onClick={() => setGifting(c)}>Tặng voucher</Button>
     <Button size="small" onClick={() => navigate(`/admin/appointments?makh=${c.makh}`)}>Lịch hẹn</Button>
-    {canManage && <Button size="small" onClick={() => openEdit(c.makh)}>Sửa</Button>}
-    {canManage && <Button size="small" danger={c.trangthai !== 'blocked'} onClick={() => toggleLock(c)}>{c.trangthai === 'blocked' ? 'Mở khóa' : 'Khóa'}</Button>}
+    {canEdit && <Button size="small" onClick={() => openEdit(c.makh)}>Sửa</Button>}
+    {canEdit && <Button size="small" danger={c.trangthai !== 'blocked'} onClick={() => toggleLock(c)}>{c.trangthai === 'blocked' ? 'Mở khóa' : 'Khóa'}</Button>}
   </Space>;
   return <>
     <div className="page-heading section-toolbar">
