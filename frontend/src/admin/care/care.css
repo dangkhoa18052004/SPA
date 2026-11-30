@@ -33,7 +33,13 @@
 .care-message img { max-width:100%; max-height:220px; object-fit:contain; }
 .care-message small { display:block; margin-top:6px; color:#52645d; }
 .care-message-book { margin-bottom:10px; }
-.care-compose { margin-top:14px; display:grid; gap:10px; }
+.care-compose { position:relative; margin-top:14px; display:grid; grid-template-columns:minmax(0,1fr) 48px; align-items:end; gap:10px; }
+.care-compose label { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.care-compose textarea.ant-input { min-height:48px; padding:12px 16px; border-radius:24px; background:#f8f9f8; line-height:22px; resize:none; }
+.care-compose .care-compose-send.ant-btn { width:48px; min-width:48px; height:48px; padding:0; border:0; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; }
+.care-compose .care-compose-send.ant-btn-primary:not(:disabled) { background:#c9a655; color:#fff; box-shadow:0 4px 12px #c9a65530; }
+.care-compose .care-compose-send.ant-btn-primary:not(:disabled):hover { background:#b49142; }
+.care-compose-send svg { display:block; }
 .care-chart-row { display:grid; grid-template-columns:minmax(100px,1fr) 2fr 55px; gap:12px; align-items:center; margin:12px 0; }
 .care-chart-row .ant-progress { margin:0; }
 .care-summary-facts { padding-left:20px; }
