@@ -58,6 +58,14 @@
  .care-toolbar > * { max-width:100%; }
 }
 .care-chat-back { display:none; }
+.care-chat-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:12px; }
+.care-chat-header-main { min-width:0; flex:1 1 220px; }
+.care-chat-header-main h2 { margin:0; overflow-wrap:anywhere; }
+.care-chat-assignee { margin:4px 0 0; color:#52645d; }
+.care-chat-customer-link { color:var(--brand, #16675b); text-decoration:none; }
+.care-chat-customer-link:hover,.care-chat-customer-link:focus-visible { text-decoration:underline; }
+.care-chat-assign { flex:0 1 auto; margin-left:auto; max-width:100%; }
+.care-chat-assign .ant-collapse-header { white-space:nowrap; }
 
 .care-conversation-name { font-weight:500; }
 .care-conversation.is-unread .care-conversation-name,.care-conversation.is-unread p { font-weight:700; }

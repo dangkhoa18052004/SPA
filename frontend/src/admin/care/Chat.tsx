@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Badge, Button, Card, Collapse, Empty, Input, Pagination, Result, Select, Space } from 'antd';
 import { ApiError, api, post, put } from '../../api';
 import { ResourceState, useResource } from '../../components';
-import { useQuery } from '../../router';
+import { useQuery, isPlainClick, navigate } from '../../router';
 import type { Me } from '../../types';
 import { useChatConversations } from '../../chat-state';
 import { fold, vnd } from '../booking/model';
@@ -34,6 +34,7 @@ export function Thread({ conversation, me, close, refresh, compact = false }: { 
   const inputId = compact ? 'floating-chat-message-input' : 'chat-message-input';
   const { modal } = App.useApp(); const desk = ['admin', 'manager', 'letan'].includes(me.user.role);
   const canBook = ['admin', 'manager', 'letan', 'staff'].includes(me.user.role) && me.features.admin_booking && !!conversation.makh;
+  const canViewCustomer = desk && me.features.admin_booking && !!conversation.makh;
   async function bookService(serviceId: number) {
     if (bookingBusy || !canBook) return;
     setBookingBusy(true); setBookingError('');
@@ -87,9 +88,18 @@ export function Thread({ conversation, me, close, refresh, compact = false }: { 
       } else if (active.current) { setUncertain(true); setError((e as Error).message); await load(); }
     } finally { sendLock.current = false; if (active.current) setSending(false); }
   }
-  return <><Card className="care-chat-thread"><Space wrap><Button className="care-chat-back" onClick={close}>← Danh sách</Button><h2>{conversation.customer_name}</h2></Space>
-    <p>{conversation.assigned_staff_name ? `Phụ trách: ${conversation.assigned_staff_name}` : 'Hộp thư chăm sóc chung'}</p>
-    {desk && !compact && <Collapse size="small" items={[{ key: 'assign', label: 'Thay đổi người phụ trách', children: <Assignment conversation={conversation} refresh={refresh} /> }]} />}
+  return <><Card className="care-chat-thread">
+    <div className="care-chat-header">
+      <div className="care-chat-header-main">
+        <Space wrap><Button className="care-chat-back" onClick={close}>← Danh sách</Button><h2>{canViewCustomer ? <a className="care-chat-customer-link" href={`/admin/customers?view=${conversation.makh}`} onClick={event => {
+          if (!isPlainClick(event)) return;
+          event.preventDefault();
+          navigate(`/admin/customers?view=${conversation.makh}`);
+        }}>{conversation.customer_name}</a> : conversation.customer_name}</h2></Space>
+        <p className="care-chat-assignee">{conversation.assigned_staff_name ? `Phụ trách: ${conversation.assigned_staff_name}` : 'Hộp thư chăm sóc chung'}</p>
+      </div>
+      {desk && !compact && <Collapse size="small" className="care-chat-assign" items={[{ key: 'assign', label: 'Thay đổi người phụ trách', children: <Assignment conversation={conversation} refresh={refresh} /> }]} />}
+    </div>
     <ResourceState loading={loading} error={error} reload={() => { void load(); }} />
     {bookingError && <Alert type="warning" showIcon message={bookingError} closable onClose={() => setBookingError('')} />}
     <div ref={box} className="care-messages" aria-label="Nội dung hội thoại" aria-live="polite">{messages.map(m => <article key={m.matn} className={`care-message${m.is_from_staff ? ' sent' : ''}`}><MessageContent text={m.noidung} bookingBusy={bookingBusy} onBook={canBook ? serviceId => void bookService(serviceId) : undefined} /><small>{m.is_from_staff ? 'Spa' : 'Khách'} · {utcDate(m.thoigian)}</small></article>)}{!loading && !messages.length && !error && <Empty description="Hội thoại chưa có tin nhắn" />}</div>
@@ -111,7 +121,7 @@ function Assignment({ conversation, refresh }: { conversation: Conversation; ref
   const people = useResource<{ items: { manv: number; hoten: string }[] }>('/api/admin/conversations/assignees');
   const [assigned, setAssigned] = useState<number>(); const [busy, setBusy] = useState(false); const { message } = App.useApp();
   async function assign(remove = false) { setBusy(true); try { await put(`/api/admin/conversations/${conversation.maht}/${remove ? 'unassign' : 'assign'}`, remove ? {} : { manv: assigned }); refresh(); message.success(remove ? 'Đã chuyển về hộp thư chung' : 'Đã phân người phụ trách'); } catch (e) { message.error((e as Error).message); } finally { setBusy(false); } }
-  return <><ResourceState {...people} /><Space wrap className="care-section"><Select aria-label="Nhân viên nhận hội thoại" placeholder="Chọn kỹ thuật viên" value={assigned} onChange={setAssigned} style={{ minWidth: 180 }} options={(people.data?.items || []).map(p => ({ value: p.manv, label: p.hoten }))} /><Button disabled={!assigned} loading={busy} onClick={() => { void assign(); }}>Giao phụ trách</Button>{conversation.assigned_staff_id && <Button disabled={busy} onClick={() => { void assign(true); }}>Về hộp thư chung</Button>}</Space></>;
+  return <><ResourceState {...people} /><Space wrap><Select aria-label="Nhân viên nhận hội thoại" placeholder="Chọn kỹ thuật viên" value={assigned} onChange={setAssigned} style={{ minWidth: 180 }} options={(people.data?.items || []).map(p => ({ value: p.manv, label: p.hoten }))} /><Button disabled={!assigned} loading={busy} onClick={() => { void assign(); }}>Giao phụ trách</Button>{conversation.assigned_staff_id && <Button disabled={busy} onClick={() => { void assign(true); }}>Về hộp thư chung</Button>}</Space></>;
 }
 function Inbox({ me }: { me: Me }) {
   const [q, query] = useQuery(); const r = useChatConversations(me);
