@@ -73,3 +73,8 @@
 .care-redemptions summary { min-height:44px; padding:10px 0; cursor:pointer; }
 .care-redemptions button { min-height:44px; }
 @media(max-width:767px) { .care-redemptions { grid-template-columns:minmax(0,1fr); } }
+.care-voucher-filters { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:20px; }
+.care-voucher-filters .ant-select { flex:1 1 160px; min-width:150px; max-width:100%; }
+.care-voucher-filters .ant-input-number { flex:1 1 160px; min-width:150px; width:auto; max-width:100%; }
+.care-voucher-dropdown { max-width:calc(100vw - 32px); }
+.care-voucher-dropdown .ant-select-item-option-content { white-space:normal; overflow-wrap:anywhere; }
