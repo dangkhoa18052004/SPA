@@ -23,6 +23,11 @@ def money(value):
     return number.quantize(Decimal('1'), rounding=ROUND_HALF_UP)
 
 
+def active_branch_count(staff_id):
+    return BranchMembership.query.join(Branch, Branch.id == BranchMembership.branch_id).filter(
+        BranchMembership.staff_id == staff_id, Branch.active.is_(True)).count()
+
+
 def parse_date(value):
     try:
         return date.fromisoformat(value)
@@ -59,6 +64,22 @@ def published_line_data(line):
         if snapshot['id'] == line.id:
             return dict(snapshot, adjusting=True)
     raise att.OperationsError('Phiếu lương chưa được chốt', 403)
+
+
+def archived_payslip_ids(staff_id):
+    """Only lines actually published before reopening are visible while adjusting."""
+    archives = OperationsAudit.query.join(PayrollPeriod, PayrollPeriod.id == OperationsAudit.entity_id).join(
+        PayrollLine, PayrollLine.period_id == PayrollPeriod.id).filter(
+        PayrollLine.staff_id == staff_id, PayrollPeriod.status != 'LOCKED',
+        OperationsAudit.entity_type == 'payroll_period', OperationsAudit.action == 'payroll_reopen').order_by(
+        OperationsAudit.id.desc())
+    seen, ids = set(), []
+    for archive in archives:
+        if archive.entity_id in seen:
+            continue
+        seen.add(archive.entity_id)
+        ids.extend(line['id'] for line in (archive.before or {}).get('lines', []) if line['staff_id'] == staff_id)
+    return ids
 
 
 def legacy_salary_query(actor):
@@ -219,8 +240,7 @@ def build_payroll(actor, attendance_period, monthly=False):
         CommissionEntry.query.filter_by(id=entry.id).update({CommissionEntry.id: CommissionEntry.id}, synchronize_session=False)
         if db.session.get(PayrollCommissionClaim, entry.id):
             continue
-        memberships = BranchMembership.query.filter_by(staff_id=entry.manv).all()
-        if not att.simple_mode() and len(memberships) != 1:
+        if not att.simple_mode() and active_branch_count(entry.manv) != 1:
             raise att.OperationsError('Hoa hồng nhân viên nhiều cơ sở chưa có phân bổ; cần đối soát riêng', 409, 'commission_branch_ambiguous')
         commission_rows[entry.manv].append(entry)
     # Reconcile previously paid commissions even if the source earned in an earlier month.
@@ -378,6 +398,54 @@ def reconcile_draft(actor, period, data):
     return period
 
 
+def monthly_attendance_period(actor, branch_id, start, end):
+    """Expand one editable payroll in place, preserving lines, claims and audit IDs."""
+    branch_id = att.integer(branch_id, 'Mã cơ sở', 1)
+    att.require_branch(actor, branch_id, True)
+    att.lock_branch(branch_id)
+    overlaps = AttendancePeriod.query.filter(AttendancePeriod.branch_id == branch_id,
+        AttendancePeriod.from_date <= end, AttendancePeriod.to_date >= start).order_by(AttendancePeriod.from_date).all()
+    if not overlaps:
+        return create_attendance_period(actor, dict(branch_id=branch_id, from_date=str(start), to_date=str(end)))
+    if len(overlaps) == 1 and overlaps[0].from_date == start and overlaps[0].to_date == end:
+        return overlaps[0]
+    payrolls = PayrollPeriod.query.filter(PayrollPeriod.attendance_period_id.in_([p.id for p in overlaps])).all()
+    for period in overlaps:
+        if period.from_date < start or period.to_date > end:
+            raise att.OperationsError('Kỳ công giao sang tháng khác; cần đối soát khoảng ngày trước khi tính lương tháng', 409)
+    for period in payrolls:
+        if period.status != 'DRAFT':
+            raise att.OperationsError(
+                f'Bảng lương {period.from_date} → {period.to_date} đã duyệt/chốt. '
+                'Quản trị viên cần mở lại bảng lương rồi bấm Tính lương cho cả tháng để tránh tính trùng.',
+                409, 'payroll_overlap_locked')
+    if len(payrolls) > 1:
+        raise att.OperationsError('Tháng có nhiều bảng lương riêng; cần đối soát các bảng lương trước khi gộp tháng', 409)
+    if any(p.status != 'DRAFT' for p in overlaps):
+        raise att.OperationsError('Kỳ công đã khóa; cần mở lại bảng lương liên quan trước khi tính cả tháng', 409)
+    if PayrollPeriod.query.filter(PayrollPeriod.branch_id == branch_id, PayrollPeriod.from_date > end).first():
+        raise att.OperationsError('Đã có kỳ lương sau tháng này; cần đối soát lịch sử trước khi gộp tháng', 409)
+    payroll = payrolls[0] if payrolls else None
+    attendance = next(p for p in overlaps if p.id == payroll.attendance_period_id) if payroll else overlaps[0]
+    before = period_data(attendance)
+    # Only remove empty draft period containers; sessions are linked by date, not period ID.
+    for other in overlaps:
+        if other.id != attendance.id:
+            att.audit(actor, branch_id, 'attendance_period_merged', other, period_data(other),
+                dict(attendance_period_id=attendance.id), 'Gộp kỳ công nháp vào tháng')
+            db.session.delete(other)
+    db.session.flush()
+    attendance.from_date, attendance.to_date = start, end
+    if payroll:
+        prior = period_data(payroll)
+        payroll.from_date, payroll.to_date = start, end
+        payroll.version += 1
+        att.audit(actor, branch_id, 'payroll_expanded', payroll, prior, period_data(payroll), 'Chuyển bản nháp sang cả tháng')
+    db.session.flush()
+    att.audit(actor, branch_id, 'attendance_period_expanded', attendance, before, period_data(attendance), 'Chuyển kỳ công sang cả tháng')
+    return attendance
+
+
 def monthly_payroll(actor, data):
     """Open or recalculate one monthly draft using existing period/claim models."""
     import calendar
@@ -386,7 +454,7 @@ def monthly_payroll(actor, data):
     except ValueError:
         raise att.OperationsError('Chọn tháng theo YYYY-MM')
     end = start.replace(day=calendar.monthrange(start.year, start.month)[1])
-    attendance = create_attendance_period(actor, dict(branch_id=data.get('branch_id'), from_date=str(start), to_date=str(end)))
+    attendance = monthly_attendance_period(actor, data.get('branch_id'), start, end)
     if (not PayrollPeriod.query.filter_by(attendance_period_id=attendance.id).first()
             and PayrollPeriod.query.filter(PayrollPeriod.branch_id == attendance.branch_id, PayrollPeriod.from_date > end).first()):
         raise att.OperationsError('Đã có kỳ lương sau tháng này; cần đối soát lịch sử trước khi tạo kỳ trước đó', 409)
@@ -436,7 +504,7 @@ def monthly_payroll(actor, data):
         added = [e for e in new_entries if e.manv == staff_id]
         corrections = [row for row in carry if row[1].manv == staff_id]
         for entry in added:
-            if not att.simple_mode() and BranchMembership.query.filter_by(staff_id=staff_id).count() != 1:
+            if not att.simple_mode() and active_branch_count(staff_id) != 1:
                 raise att.OperationsError('Hoa hồng nhân viên nhiều cơ sở cần đối soát riêng', 409)
             db.session.add(PayrollCommissionClaim(commission_id=entry.id, line_id=line.id, branch_id=period.branch_id, settled_amount=entry.amount, revision=1))
             line.commission += entry.amount

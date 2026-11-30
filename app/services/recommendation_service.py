@@ -7,7 +7,7 @@ from flask import current_app
 
 from sqlalchemy import func, exists
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import joinedload, selectinload, defer
+from sqlalchemy.orm import joinedload, selectinload, defer, undefer
 
 from ..extensions import db
 from ..models import (CustomerBehavior, DichVu, KhachHang, LichHen, ChiTietLichHen,
@@ -280,14 +280,16 @@ class Ranking:
     def serialize_rows(self, services, packages):
         from .package_service import serialize_package
         # Fetch images only for the selected cards, in one query.
-        selected = {s.madv: s for s in DichVu.query.filter(DichVu.madv.in_([row['madv'] for row in services])).all()}
+        selected = {s.madv: s for s in DichVu.query.options(undefer(DichVu.anhdichvu)).filter(
+            DichVu.madv.in_([row['madv'] for row in services])).all()}
         for row in services:
             service = selected[row['madv']]
             from .service_pricing import public_price
             row.update(**public_price(service), thoiluong=service.thoiluong, mota=service.mota or '',
                 anhdichvu=base64.b64encode(service.anhdichvu).decode('ascii') if service.anhdichvu else None)
         selected_packages = {p.magoi: p for p in GoiDichVu.query.options(
-            selectinload(GoiDichVu.items).joinedload(GoiDichVuItem.service)).filter(
+            undefer(GoiDichVu.anhgoi),
+            selectinload(GoiDichVu.items).joinedload(GoiDichVuItem.service).undefer(DichVu.anhdichvu)).filter(
             GoiDichVu.magoi.in_([row['magoi'] for row in packages])).all()}
         for row in packages:
             row.update(serialize_package(selected_packages[row['magoi']]))

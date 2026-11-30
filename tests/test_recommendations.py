@@ -215,13 +215,19 @@ def test_public_response_is_personalized_without_gemini(app, client, catalog, cu
     assert response.json['packages'][0]['magoi'] == catalog['packages'][0]
 
 
-def test_query_count_does_not_grow_with_catalog(app, catalog):
+@pytest.mark.parametrize('related', [False, True])
+def test_query_count_does_not_grow_with_catalog(app, catalog, related):
     with app.app_context():
         def count_queries():
             queries = []
             def capture(*args): queries.append(args[2])
             event.listen(db.engine, 'before_cursor_execute', capture)
-            try: Ranking(catalog['a']).response()
+            try:
+                ranking = Ranking(catalog['a'])
+                if related:
+                    ranking.related(catalog['services'][0], service_limit=6, package_limit=4)
+                else:
+                    ranking.response()
             finally: event.remove(db.engine, 'before_cursor_execute', capture)
             return len(queries)
         small = count_queries()
