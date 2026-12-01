@@ -16,8 +16,11 @@ async page => {
   if(await page.locator('.otp-input').evaluateAll(inputs=>inputs.map(i=>i.value).join(''))!=='123456')throw new Error('OTP paste failed');
   checks.push('Five auth pages at five viewports; OTP paste');
   await page.goto(base+'/auth/register');
-  for(const [name,value] of Object.entries({hoten:'Khách test',email:'ui@example.com',sdt:'0900000088',diachi:'Local test',taikhoan:'ui_test',matkhau:'password123',confirm_password:'password123'}))await page.locator(`[name="${name}"]`).fill(value);
-  await page.locator('[name=agree_terms]').check();
+  await page.locator('#check_sdt').fill('0900000088');
+  await page.getByRole('button',{name:/Tiếp tục/}).click();
+  await page.locator('#registerForm').waitFor();
+  for(const [name,value] of Object.entries({hoten:'Khách test',email:'ui@example.com',diachi:'Local test',taikhoan:'ui_test',matkhau:'password123',confirm_password:'password123'}))await page.locator(`#registerForm [name="${name}"]`).fill(value);
+  await page.locator('#registerForm [name=agree_terms]').check();
   let registrations=0;
   await page.route('**/api/auth/register',async route=>{registrations++;await new Promise(r=>setTimeout(r,250));await route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({success:false,message:'Dữ liệu kiểm thử chưa hợp lệ'})});});
   await page.locator('#registerForm').evaluate(form=>{form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});

@@ -27,6 +27,8 @@ export const bookingSource: Record<string, string> = { admin: 'Bin Spa hỗ tr�
 export const treatmentStatus: Record<string, { label: string; color: string }> = { active: { label: 'Đang hoạt động', color: 'green' },
   used_up: { label: 'Đã dùng hết', color: 'default' }, expired: { label: 'Hết hạn', color: 'orange' }, cancelled: { label: 'Đã hủy', color: 'red' } };
 export const customerStatus: Record<string, { label: string; color: string }> = {
+  offline: { label: 'Hồ sơ tại quầy · chưa kích hoạt online', color: 'default' },
+  offline_blocked: { label: 'Đã khóa · hồ sơ tại quầy', color: 'red' },
   active: { label: 'Hoạt động', color: 'green' }, pending: { label: 'Chờ xác thực', color: 'default' }, blocked: { label: 'Đã khóa', color: 'red' } };
 
 /** Spa opening slots used by the desk (same list as the legacy form). */

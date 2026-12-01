@@ -112,11 +112,12 @@
     }
 
     async function isAuthFailure(response, data) {
-        if (response.status !== 401 && response.status !== 422) return false;
+        if (![401, 403, 422].includes(response.status)) return false;
         // Flask-JWT-Extended uses {msg: ...} for malformed JWTs. A business
         // validation response must not clear a session or retry a mutation.
         try {
             const body = data || await response.clone().json();
+            if (body?.code === 'session_expired') return true;
             if (response.status === 401) return !(body?.success === false && typeof body.message === 'string' && !body.msg);
             return typeof body?.msg === 'string' && body.success !== false &&
                 !body.message && !body.errors && /^(?:Not enough segments|Signature verification failed|Token has expired|Invalid (?:header|payload|crypto|signature|subject)|Subject must be|The specified alg|Algorithm not supported|Only [\w ]+ tokens are allowed|Missing [\w -]+ Header|Bad [\w -]+ header)/i.test(body.msg);

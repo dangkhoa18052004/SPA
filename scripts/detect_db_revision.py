@@ -94,6 +94,17 @@ def detect(engine):
     pricing_signs = [has(k, t, c) for _, k, t, c in pricing_markers]
     review_visibility = has('column', 'danhgia', 'hidden')
     durable_uploads = has('table', 'stored_upload', None)
+    auth_signs = [has('column', table, 'auth_version') for table in ('khachhang', 'nhanvien')]
+    sync_state = has('table', 'payment_sync_state', None)
+    if sync_state and (not all(auth_signs) or not all(has('column', 'payment_sync_state', column) for column in
+            ('name', 'window_start', 'overlap_start', 'lease_token', 'lease_until', 'last_success_at', 'error_code'))):
+        return 'unknown', None
+    activation = has('table', 'customer_account_activation', None)
+    if activation and (not sync_state or not all(has('column', 'customer_account_activation', column) for column in
+            ('makh', 'token_hash', 'pending_email', 'otp_hash', 'otp_attempts', 'completed_at'))):
+        return 'unknown', None
+    if any(auth_signs) and (not all(auth_signs) or not durable_uploads):
+        return 'unknown', None
     if durable_uploads and not review_visibility:
         return 'unknown', None
     if review_visibility and not all(pricing_signs):
@@ -112,6 +123,13 @@ def detect(engine):
         if all(has(k, t, c) for _, k, t, c in remaining) and correct_indexes:
             if any(pricing_signs) and not all(pricing_signs):
                 return 'unknown', None
+            if all(auth_signs):
+                for table in ('khachhang', 'nhanvien'):
+                    column = next(c for c in insp.get_columns(table) if c['name'] == 'auth_version')
+                    constraints = {c['name'] for c in insp.get_check_constraints(table)}
+                    if column['nullable'] or f'ck_{table}_auth_version' not in constraints:
+                        return 'unknown', None
+                return 'legacy', '20261201_0036' if activation else '20261201_0035' if sync_state else '20261201_0034'
             return 'legacy', '20261129_0033' if durable_uploads else '20261128_0032' if review_visibility else '20261108_0031' if all(pricing_signs) else '20261108_0030'
         return 'unknown', None
 

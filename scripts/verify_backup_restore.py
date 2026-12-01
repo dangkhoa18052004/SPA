@@ -4,6 +4,8 @@ Never reads DATABASE_URL or connects to the running business database.
 """
 import argparse
 import json
+import hashlib
+import time
 import os
 from pathlib import Path
 import socket
@@ -22,10 +24,23 @@ def snapshot(engine):
         counts = {name: conn.execute(text(f'SELECT COUNT(*) FROM {name}')).scalar() for name in TABLES}
         counts['service_receipts'] = str(conn.execute(text('SELECT COALESCE(SUM(sotien),0) FROM thanhtoan')).scalar())
         counts['locked_payroll'] = str(conn.execute(text("SELECT COALESCE(SUM(l.net),0) FROM payroll_line l JOIN payroll_period p ON p.id=l.period_id WHERE p.status='LOCKED'")).scalar())
+        fingerprints = {}
+        for table, columns, order in (
+            ('khachhang', 'makh,matkhau,trangthai', 'makh'),
+            ('nhanvien', 'manv,matkhau,trangthai,role', 'manv'),
+            ('lichhen', 'malh,makh,manv,ngaygio,trangthai', 'malh'),
+            ('hoadon', 'mahd,makh,tongtien,trangthai', 'mahd')):
+            digest = hashlib.sha256()
+            for row in conn.execute(text(f'SELECT {columns} FROM {table} ORDER BY {order}')):
+                digest.update(json.dumps(list(row), default=str, ensure_ascii=False).encode('utf-8'))
+                digest.update(b'\n')
+            fingerprints[table] = digest.hexdigest()
+        counts['business_fingerprints'] = fingerprints
         return counts
 
 
 def main():
+    started_at = time.monotonic()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
     parser.add_argument('--postgres-bin', type=Path, default=Path(r'C:\Program Files\PostgreSQL\17\bin'))
@@ -65,7 +80,8 @@ def main():
         after = snapshot(engine)
         if before != after: raise AssertionError('Business data changed during migration on restored copy')
         with engine.connect() as conn: revision = conn.execute(text('SELECT version_num FROM alembic_version')).scalar()
-        result = dict(archive=archive.name, restored=True, migration_revision=revision, business_data_preserved=True, counts=after)
+        result = dict(archive=archive.name, restored=True, migration_revision=revision, business_data_preserved=True,
+                      elapsed_seconds=round(time.monotonic()-started_at, 2), counts=after)
         (directory / 'result.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
         print(json.dumps(dict(restored=True, migration_revision=revision, business_data_preserved=True, artifacts=str(directory))))
     finally:

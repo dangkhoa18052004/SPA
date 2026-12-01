@@ -30,7 +30,7 @@ async page => {
   if (await page.locator('#searchInput').inputValue() !== 'gội') throw new Error('Search deep link lost');
   await page.locator('#searchInput').fill('không tồn tại');
   await page.locator('#noResults').waitFor({state:'visible'});
-  await page.getByRole('button',{name:'Xóa bộ lọc'}).click();
+  await page.getByRole('button',{name:'Xem tất cả dịch vụ', exact:true}).click();
   await page.waitForFunction(() => document.querySelectorAll('#servicesGrid article').length === 4);
   if (await page.locator('#servicesGrid article').count() !== 4) throw new Error('Reset filters failed');
   await page.locator('#servicesGrid article').first().getByRole('link',{name:/Chi tiết/}).click();

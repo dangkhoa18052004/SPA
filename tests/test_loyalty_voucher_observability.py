@@ -56,7 +56,7 @@ def test_welcome_stock_skip_and_database_failure_have_distinct_events(app, clien
     with app.app_context():
         db.session.get(LoyaltyReward, gift_template).stock = 0
         db.session.commit()
-    assert client.post('/api/auth/verify-otp', json={'otp_code': '123456'}).status_code == 200
+    assert client.post('/api/auth/verify-otp', json={'otp_code': '123456', 'email': 'stock-event@example.test'}).status_code == 200
     assert events(caplog)[-1]['reason'] == 'out_of_stock'
     with app.app_context():
         db.session.get(LoyaltyReward, gift_template).stock = 1
@@ -67,7 +67,7 @@ def test_welcome_stock_skip_and_database_failure_have_distinct_events(app, clien
         original(*args, **kwargs)
         raise IntegrityError('PRIVATE_SQL', {}, Exception('PRIVATE_DATABASE_ERROR'))
     monkeypatch.setattr(loyalty, 'issue_reward', fail)
-    assert client.post('/api/auth/verify-otp', json={'otp_code': '123456'}).status_code == 500
+    assert client.post('/api/auth/verify-otp', json={'otp_code': '123456', 'email': 'failure-event@example.test'}).status_code == 500
     rows = events(caplog)
     assert [row['event'] for row in rows] == ['skipped', 'failed']
     assert rows[-1]['error_type'] == 'IntegrityError'

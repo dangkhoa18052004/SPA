@@ -57,6 +57,19 @@ async page => {
   await page.locator('dialog[open]').waitFor();
   await page.keyboard.press('Escape');
   checks.push('Completed appointment review context');
+  await page.locator('.menu-link[data-section=info]').click();
+  await page.locator('[data-goto-section=password]').click();
+  await page.getByLabel('Mật khẩu hiện tại',{exact:true}).fill('password');
+  await page.getByLabel('Mật khẩu mới',{exact:true}).fill('new-test-password');
+  await page.getByLabel('Nhập lại mật khẩu mới',{exact:true}).fill('new-test-password');
+  await page.getByRole('button',{name:'Đổi mật khẩu',exact:true}).click();
+  await page.waitForURL(/\/auth\/login/);
+  if(await page.evaluate(()=>localStorage.getItem('access_token')))throw new Error('Old token survived password change');
+  await page.locator('#taikhoan').fill('customer_test');
+  await page.locator('#matkhau').fill('new-test-password');
+  await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
+  await page.waitForURL(/\/profile/);
+  checks.push('Password change clears cached auth and requires login with the new password');
   if(errors.length)throw new Error(JSON.stringify(errors));
   return {checks,responsive:[360,390,768,1024,1440],errors};
 }

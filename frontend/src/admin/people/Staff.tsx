@@ -53,7 +53,7 @@ function StaffForm({ editing, positions, onClose, onSaved }: { editing: StaffMem
       <div className="form-grid">
         <Form.Item label="Tài khoản đăng nhập" name="taikhoan" rules={[{ required: true, whitespace: true, message: 'Nhập tài khoản' }, { max: 50 }]}><Input autoComplete="off" /></Form.Item>
         <Form.Item label={isNew ? 'Mật khẩu' : 'Mật khẩu mới'} name="matkhau" extra={!isNew ? 'Để trống để giữ mật khẩu hiện tại.' : undefined}
-          rules={[{ required: isNew, message: 'Nhập mật khẩu' }, { min: 6, message: 'Ít nhất 6 ký tự' }]}><Input.Password autoComplete="new-password" /></Form.Item>
+          rules={[{ required: isNew, message: 'Nhập mật khẩu' }, { min: 12, max: 128, message: 'Từ 12 đến 128 ký tự' }]}><Input.Password autoComplete="new-password" /></Form.Item>
       </div>
       <div className="form-grid">
         <Form.Item label="Email" name="email" rules={[{ type: 'email', message: 'Email chưa đúng định dạng' }]}><Input type="email" /></Form.Item>

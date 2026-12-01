@@ -373,6 +373,41 @@ def process_jobs(batch_size=50, now=None, appointment_id=None):
 # CLI Commands
 # ---------------------------------------------------------------------------
 
+def run_worker_cycle(batch_size=50, appointment_id=None, email_only=False):
+    """Independent capability failures never prevent other configured jobs."""
+    from .runtime_service import heartbeat, prune_auth_buckets
+    from .appointment_service import auto_cancel_no_shows
+    from .sepay_sync_service import sync as sepay_sync, enabled as sepay_enabled
+    jobs = []
+    statuses = {}
+    if not email_only and appointment_id is None:
+        jobs.extend([('auto_cancel', auto_cancel_no_shows), ('auth_cleanup', prune_auth_buckets)])
+        if sepay_enabled():
+            jobs.append(('sepay', sepay_sync))
+        else:
+            statuses['sepay'] = 'disabled'
+            heartbeat('disabled', name='notification.sepay')
+    if email_service.configured_api_key():
+        jobs.append(('email', lambda: process_jobs(batch_size=batch_size) if appointment_id is None
+                     else process_jobs(batch_size=batch_size, appointment_id=appointment_id)))
+    else:
+        statuses['email'] = 'disabled'
+        heartbeat('disabled', name='notification.email')
+    for name, operation in jobs:
+        try:
+            result = operation()
+            statuses[name] = 'degraded' if isinstance(result, dict) and result.get('failed') else 'ok'
+            if name == 'email' and any(result.get(key) for key in ('sent', 'failed', 'cancelled')):
+                click.echo('[notification-worker] sent={sent} failed={failed} cancelled={cancelled}'.format(**result))
+        except Exception as exc:
+            db.session.rollback()
+            statuses[name] = 'degraded'
+            current_app.logger.error('[notification-worker] %s failed (%s)', name, type(exc).__name__)
+        heartbeat(statuses[name], name='notification.' + name)
+    heartbeat('ok' if all(status == 'ok' for status in statuses.values()) else 'degraded')
+    return statuses
+
+
 def register_commands(app):
     @app.cli.command('process-notification-jobs')
     @click.option('--batch-size', default=50, type=click.IntRange(1, 500))
@@ -424,7 +459,8 @@ def register_commands(app):
                   help='So jobs toi da moi lan xu ly')
     @click.option('--appointment-id', type=click.IntRange(1), default=None,
                   help='Only process this appointment during a real-email integration check.')
-    def notification_worker(interval, batch_size, appointment_id):
+    @click.option('--email-only', is_flag=True, help='Run only email; requires RESEND_API_KEY.')
+    def notification_worker(interval, batch_size, appointment_id, email_only):
         '''
         Worker lien tuc xu ly NotificationJob. Chay nhu PROCESS RIENG biet.
 
@@ -441,20 +477,8 @@ def register_commands(app):
         '''
         configured = bool(email_service.configured_api_key())
         click.echo(f'RESEND_API_KEY configured: {"yes" if configured else "no"}')
-        if not configured:
+        if not configured and (email_only or appointment_id is not None):
             raise click.ClickException('RESEND_API_KEY is not configured for notification worker.')
-        # Có khóa chưa đủ: hỏi Resend để phát hiện khóa đã bị thu hồi (lỗi 401 "API key is invalid").
-        try:
-            import requests
-            check = requests.get('https://api.resend.com/domains', timeout=10,
-                                 headers={'Authorization': f'Bearer {email_service.configured_api_key()}'})
-            if check.status_code in (400, 401, 403):
-                click.echo('[notification-worker] CANH BAO: Resend tu choi RESEND_API_KEY (khoa sai hoac da bi thu hoi). '
-                           'Email se KHONG gui duoc cho den khi cap nhat khoa moi trong .env roi khoi dong lai.')
-            elif check.ok:
-                click.echo('[notification-worker] RESEND_API_KEY hop le.')
-        except Exception as exc:  # mất mạng: không chặn worker
-            click.echo(f'[notification-worker] Khong kiem tra duoc Resend: {type(exc).__name__}')
         current_app.logger.setLevel(logging.INFO)
         click.echo(f'Notification worker started. interval={interval}s batch_size={batch_size} appointment={appointment_id or "all"}')
         click.echo('[notification-worker] Nhan Ctrl+C de dung.')
@@ -475,42 +499,7 @@ def register_commands(app):
             pass  # Windows khong ho tro SIGTERM day du
 
         while running:
-            cycle_ok = True
-            try:
-                # Tự hủy lịch khách không đến (quá NO_SHOW_GRACE_MINUTES) trước khi gửi email trong outbox.
-                from .appointment_service import auto_cancel_no_shows
-                cancelled = auto_cancel_no_shows()
-                if cancelled:
-                    click.echo(f'[notification-worker] no-show auto-cancelled={len(cancelled)}')
-            except Exception as exc:
-                db.session.rollback()
-                cycle_ok = False
-                current_app.logger.error(f'[notification-worker] Loi tu huy lich: {exc}', exc_info=True)
-            try:
-                # Đối soát tiền vào SePay khi webhook không tới (máy chủ nội bộ); chống trùng theo mã giao dịch.
-                from .sepay_sync_service import sync as sepay_sync
-                synced = sepay_sync()
-                if synced:
-                    click.echo(f'[notification-worker] sepay-sync processed={synced}')
-            except Exception as exc:
-                db.session.rollback()
-                cycle_ok = False
-                current_app.logger.error(f'[notification-worker] Loi dong bo SePay: {exc}', exc_info=True)
-            try:
-                result = process_jobs(batch_size=batch_size) if appointment_id is None else process_jobs(
-                    batch_size=batch_size, appointment_id=appointment_id)
-                if result['failed']:
-                    cycle_ok = False
-                if result['sent'] or result['failed'] or result['cancelled']:
-                    click.echo(
-                        '[notification-worker] sent={sent} failed={failed} cancelled={cancelled}'.format(**result)
-                    )
-            except Exception as exc:
-                db.session.rollback()
-                cycle_ok = False
-                current_app.logger.error(f'[notification-worker] Loi xu ly jobs: {exc}', exc_info=True)
-            from .runtime_service import heartbeat
-            heartbeat('ok' if cycle_ok else 'degraded')
+            run_worker_cycle(batch_size=batch_size, appointment_id=appointment_id, email_only=email_only)
             for _ in range(interval):
                 if not running:
                     break

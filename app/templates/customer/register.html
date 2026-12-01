@@ -27,7 +27,7 @@
                     </a>
                 </div>
                 
-                <h2>Đăng ký tài khoản</h2>
+                <h2 id="registerTitle">Đăng ký tài khoản</h2>
                 
                 {% with messages = get_flashed_messages(with_categories=true) %}
                     {% if messages %}
@@ -39,7 +39,94 @@
                     {% endif %}
                 {% endwith %}
                 
-                <form id="registerForm" data-next-url="{{ url_for('customer.verify_otp_page', redirect=auth_return) }}">
+                <form id="phoneCheckForm" class="auth-step" novalidate>
+                    <p class="auth-step-intro">Nhập số điện thoại để bắt đầu. Nếu bạn đã từng sử dụng dịch vụ tại Bin Spa, chúng tôi sẽ giúp bạn kích hoạt tài khoản từ hồ sơ sẵn có.</p>
+                    <div class="form-group">
+                        <label for="check_sdt">
+                            <i class="fas fa-phone"></i> Số điện thoại <span class="required">*</span>
+                        </label>
+                        <input type="tel" id="check_sdt" name="sdt" placeholder="Nhập số điện thoại"
+                               inputmode="numeric" autocomplete="tel" pattern="[0-9]{10,15}" maxlength="15" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full">
+                        <i class="fas fa-arrow-right"></i> Tiếp tục
+                    </button>
+                </form>
+
+                <div id="accountExistsStep" class="auth-step" hidden>
+                    <div class="alert alert-info" data-static role="status" id="accountExistsMessage"></div>
+                    <a id="existsLoginLink" class="btn btn-primary btn-full" href="{{ url_for('customer.login_page', redirect=auth_return) }}">
+                        <i class="fas fa-sign-in-alt"></i> Đăng nhập
+                    </a>
+                    <div class="auth-step-links">
+                        <a id="existsForgotLink" href="{{ url_for('customer.forgot_password_page') }}">Quên mật khẩu?</a>
+                        <button type="button" class="btn-text" data-restart-register>Dùng số điện thoại khác</button>
+                    </div>
+                </div>
+
+                <form id="activationForm" class="auth-step" hidden novalidate data-next-url="{{ url_for('customer.activation_verify_otp_page', redirect=auth_return) }}">
+                    <div class="alert alert-info" data-static role="status">
+                        Số điện thoại <strong data-phone-label></strong> đã có hồ sơ tại Bin Spa.
+                        Vui lòng kiểm tra họ tên và bổ sung email, mật khẩu để tạo tài khoản. Lịch sử dịch vụ và điểm tích lũy của bạn được giữ nguyên.
+                    </div>
+                    <div class="form-group">
+                        <label for="act_hoten">
+                            <i class="fas fa-user"></i> Họ và tên <span class="required">*</span>
+                        </label>
+                        <input type="text" id="act_hoten" name="hoten" maxlength="100" autocomplete="name" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="act_sdt">
+                            <i class="fas fa-phone"></i> Số điện thoại
+                        </label>
+                        <input type="tel" id="act_sdt" class="input-locked" readonly aria-readonly="true" aria-describedby="act_sdt_hint">
+                        <small class="form-hint" id="act_sdt_hint"><i class="fas fa-lock"></i> Số điện thoại gắn với hồ sơ tại spa và không thể thay đổi.</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="act_email">
+                            <i class="fas fa-envelope"></i> Email <span class="required">*</span>
+                        </label>
+                        <input type="email" id="act_email" name="email" placeholder="example@email.com" maxlength="100" autocomplete="email" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="act_matkhau">
+                            <i class="fas fa-lock"></i> Mật khẩu <span class="required">*</span>
+                        </label>
+                        <div class="password-input">
+                            <input type="password" id="act_matkhau" name="matkhau" placeholder="Nhập mật khẩu từ 12 đến 128 ký tự"
+                                   minlength="12" maxlength="128" autocomplete="new-password" required>
+                            <button type="button" class="toggle-password" onclick="togglePasswordFor('act_matkhau', this)" aria-label="Hiện mật khẩu" aria-controls="act_matkhau" aria-pressed="false">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="act_confirm">
+                            <i class="fas fa-lock"></i> Xác nhận mật khẩu <span class="required">*</span>
+                        </label>
+                        <div class="password-input">
+                            <input type="password" id="act_confirm" name="confirm_matkhau" placeholder="Nhập lại mật khẩu"
+                                   maxlength="128" autocomplete="new-password" required>
+                            <button type="button" class="toggle-password" onclick="togglePasswordFor('act_confirm', this)" aria-label="Hiện mật khẩu xác nhận" aria-controls="act_confirm" aria-pressed="false">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" name="agree_terms" required>
+                            <span>Tôi đồng ý với <a href="/terms" target="_blank">Điều khoản dịch vụ</a> và <a href="/privacy" target="_blank">Chính sách bảo mật</a></span>
+                        </label>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full">
+                        <i class="fas fa-user-plus"></i> Tạo tài khoản
+                    </button>
+                    <div class="auth-step-links">
+                        <button type="button" class="btn-text" data-restart-register>Bắt đầu lại</button>
+                    </div>
+                </form>
+
+                <form id="registerForm" class="auth-step" hidden data-next-url="{{ url_for('customer.verify_otp_page', redirect=auth_return) }}">
                     <div class="form-group">
                         <label for="hoten">
                             <i class="fas fa-user"></i> Họ và tên <span class="required">*</span>
@@ -69,10 +156,12 @@
                         <input type="tel" 
                                id="sdt" 
                                name="sdt" 
-                               placeholder="Nhập số điện thoại" 
-                               pattern="[0-9]{10}"
+                               class="input-locked"
+                               placeholder="Nhập số điện thoại"
+                               pattern="[0-9]{10,15}"
+                               readonly aria-readonly="true"
                                required>
-                        
+                        <small class="form-hint"><button type="button" class="btn-text" data-restart-register>Đổi số điện thoại</button></small>
                     </div>
                     
                     <div class="form-group">
@@ -106,8 +195,8 @@
                             <input type="password" 
                                    id="matkhau" 
                                    name="matkhau" 
-                                   placeholder="Nhập mật khẩu ít nhất 6 kí tự"
-                                   minlength="6"
+                                   placeholder="Nhập mật khẩu từ 12 đến 128 ký tự"
+                                   minlength="12" maxlength="128"
                                    required>
                             <button type="button" class="toggle-password" onclick="togglePassword()" aria-label="Hiện mật khẩu" aria-controls="matkhau" aria-pressed="false">
                                 <i class="fas fa-eye" id="eyeIcon"></i>
@@ -159,7 +248,7 @@
         </div>
     </div>
     
-    <script src="{{ url_for('static', filename='js/customers/auth.js', v='1.3') }}"></script>
+    <script src="{{ url_for('static', filename='js/customers/auth.js', v='20261201.4') }}"></script>
     <script>
         function toggleConfirmPassword() {
             const passwordInput = document.getElementById('confirm_password');

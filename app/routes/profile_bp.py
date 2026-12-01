@@ -4,28 +4,17 @@ from flask import Blueprint, request, jsonify, current_app, g, send_from_directo
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from ..extensions import db
 from ..models import CaLam, Luong, nhanvien_calam, NhanVien, KhachHang
-from ..decorators import login_required, roles_required
+from ..decorators import get_current_user, login_required, roles_required
 from werkzeug.security import generate_password_hash, check_password_hash
 import os
 from datetime import datetime
 from ..services.upload_service import InvalidUploadError, save_validated_image
+from ..services.auth_validation import json_object, text_field, new_password
 
 profile_bp = Blueprint("profile", __name__, url_prefix="/api/profile")
 
 def get_current_user_from_jwt():
-    """Helper function to get current user from JWT token"""
-    identity = get_jwt_identity()
-    
-    if identity.startswith("customer:"):
-        user_id = int(identity.split(":")[1])
-        user = KhachHang.query.get(user_id)
-        return user, 'customer'
-    elif identity.startswith("staff:"):
-        user_id = int(identity.split(":")[1])
-        user = NhanVien.query.get(user_id)
-        return user, 'staff'
-    
-    return None, None
+    return get_current_user()
 
 @profile_bp.route("", methods=["GET"])
 @jwt_required()
@@ -70,6 +59,10 @@ def get_my_profile():
 def update_my_profile():
     user, user_type = get_current_user_from_jwt()
     data = request.get_json() or {}
+    limits = {'hoten': 100, 'sdt': 20, 'diachi': 255, 'email': 100}
+    for name, maximum in limits.items():
+        if name in data:
+            text_field(data, name, maximum, required=name == 'hoten')
 
     try:
         user.hoten = data.get("hoten", user.hoten)
@@ -148,19 +141,19 @@ def get_avatar(filename):
 @jwt_required()
 def change_password():
     user, user_type = get_current_user_from_jwt()
-    data = request.get_json()
+    data = json_object()
     
-    current_password = data.get("matkhau_cu")
-    new_password = data.get("matkhau_moi")
+    current_password = text_field(data, 'matkhau_cu', 128, strip=False)
+    password = new_password(data.get('matkhau_moi'))
     
-    if not current_password or not new_password:
+    if not current_password or not password:
         return jsonify({"success": False, "message": "Vui lòng cung cấp mật khẩu cũ và mật khẩu mới"}), 400
     
     if not check_password_hash(user.matkhau, current_password):
         return jsonify({"success": False, "message": "Mật khẩu hiện tại không chính xác"}), 401
     
     try:
-        user.matkhau = generate_password_hash(new_password)
+        user.matkhau = generate_password_hash(password)
         db.session.commit()
         return jsonify({"success": True, "message": "Đổi mật khẩu thành công!"}), 200
     except Exception as e:

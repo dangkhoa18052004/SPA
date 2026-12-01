@@ -176,3 +176,37 @@ def test_search_appointment_id(app, client, admin_auth_headers, billing_records)
     rows = listing(client, admin_auth_headers, '?search=56')['transactions']
     assert len(rows) == 1 and rows[0]['transaction_type'] == 'service'
     assert rows[0]['appointment_id'] == 56
+
+
+def test_server_pagination_order_stats_and_query_bound(app, client, admin_auth_headers, billing_records):
+    from sqlalchemy import event
+    with app.app_context():
+        db.session.add_all([HoaDon(makh=app.config['TEST_CUSTOMER_ID'], manv=app.config['TEST_ADMIN_ID'],
+            tongtien=100000, ngaylap=datetime(2026, 10, 3, 7, 17), trangthai='Chưa thanh toán') for _ in range(43)])
+        db.session.commit()
+        engine = db.engine
+    queries = []
+    def record(_connection, _cursor, statement, _parameters, _context, _many):
+        if statement.lstrip().upper().startswith('SELECT'):
+            queries.append(statement)
+    event.listen(engine, 'before_cursor_execute', record)
+    try:
+        one = listing(client, admin_auth_headers, '?page_size=1')
+        small_count = len(queries)
+        queries.clear()
+        large = listing(client, admin_auth_headers, '?page_size=20')
+        large_count = len(queries)
+    finally:
+        event.remove(engine, 'before_cursor_execute', record)
+    assert large_count <= small_count + 4  # One extra source can require its collections; never one query per row.
+    assert len(one['transactions']) == 1 and len(large['transactions']) == 20
+    assert one['stats'] == large['stats'] and one['total'] == 45
+    pages = [listing(client, admin_auth_headers, f'?page={page}&page_size=7') for page in range(1, 8)]
+    rows = [row for result in pages for row in result['transactions']]
+    keys = [(row['transaction_type'], row['id']) for row in rows]
+    assert len(set(keys)) == len(keys) == 45
+    assert all(result['stats'] == one['stats'] for result in pages)
+    assert rows == sorted(rows, key=lambda row: (row['created_at'], row['transaction_type'], row['id']), reverse=True)
+    assert listing(client, admin_auth_headers, '?page=999&page_size=7')['page'] == 7
+    for query in ('?page=0', '?page=-1', '?page_size=0', '?page_size=101', '?page_size=hello'):
+        assert client.get('/api/admin/billing/transactions' + query, headers=admin_auth_headers).status_code == 400

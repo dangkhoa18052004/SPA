@@ -13,6 +13,7 @@ provider or database is started by this dispatcher.
 import argparse
 import ast
 import json
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -35,7 +36,7 @@ CUSTOMER_SCRIPTS = ('customer-ui-foundation.playwright.js', 'customer-ui-public.
     'customer-ui-account.playwright.js', 'customer-ui-transactions.playwright.js',
     'customer-ui-hardening.playwright.js', 'customer-ui-treatments.playwright.js',
     'customer-ui-rewards.playwright.js', 'customer-ui-reviews.playwright.js',
-    'customer-ui-final-hardening.playwright.js')
+    'customer-ui-final-hardening.playwright.js', 'customer-quick-view.playwright.js', 'customer-auth-security.playwright.js')
 PREVIEW_URL = 'http://127.0.0.1:5097'
 
 
@@ -105,7 +106,12 @@ def run_logged(command, label, output, env):
     path = output / (label + '.log')
     print(f'[ui-check] {label}: running', flush=True)
     with path.open('w', encoding='utf-8') as log:
-        result = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            result = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                    timeout=600 if command[0] == sys.executable else 180)
+        except subprocess.TimeoutExpired:
+            log.write('\n[ui-check] Harness command timed out; retained log and fixture cleanup follows.\n')
+            result = subprocess.CompletedProcess(command, 124)
     content = path.read_text(encoding='utf-8', errors='replace')
     # Playwright CLI can print an execution error yet exit zero. Treat it as
     # failure; a CLI transport exit code alone is not evidence of a passed test.
@@ -142,9 +148,18 @@ def cleanup_check(output, env, reuse_preview, *, skin_map=False, customer=False,
                     if preview.poll() is not None or time.monotonic() >= deadline:
                         raise RuntimeError('Isolated preview did not start; inspect preview.log')
                     time.sleep(.2)
+            if customer:
+                with urllib.request.urlopen(PREVIEW_URL + '/__qa/ping', timeout=2) as response:
+                    marker = json.load(response)
+                manifest = ROOT / 'app/static/portal/.vite/manifest.json'
+                expected = hashlib.sha256(manifest.read_bytes()).hexdigest()
+                if marker.get('manifest_sha256') != expected:
+                    raise RuntimeError('Preview artifact does not match the current frontend manifest')
+                (output / 'manifest-sha256.log').write_text(expected + '\n', encoding='utf-8')
             # The test scripts also verify the fixture marker before mutations.
             browser_opened = True  # close even if open partially succeeds
-            code = run_logged([cli, '-s=' + session, 'open', PREVIEW_URL + '/__qa/ping', '--browser=msedge'],
+            browser = env.get('PLAYWRIGHT_CLI_BROWSER') or ('msedge' if os.name == 'nt' else 'chrome')
+            code = run_logged([cli, '-s=' + session, 'open', PREVIEW_URL + '/__qa/ping', '--browser=' + browser],
                               'browser-open', output, env)
             if code:
                 return code
@@ -175,6 +190,9 @@ def cleanup_check(output, env, reuse_preview, *, skin_map=False, customer=False,
 
 
 def main(argv=None):
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='backslashreplace')
+        sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     checks = python_checks()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--list', action='store_true', help='List available suites without opening a browser.')
@@ -203,7 +221,11 @@ def main(argv=None):
         parser.error('--case is only valid with --suite customer')
     output = ROOT / '.test-tmp' / ('ui-check-' + uuid4().hex)
     output.mkdir(parents=True, exist_ok=False)
-    env = dict(os.environ, PYTHON_DOTENV_DISABLED='1', PYTHONDONTWRITEBYTECODE='1', APP_ENV='testing')
+    manifest = ROOT / 'app/static/portal/.vite/manifest.json'
+    if manifest.is_file():
+        (output / 'manifest-sha256.log').write_text(hashlib.sha256(manifest.read_bytes()).hexdigest() + '\n', encoding='utf-8')
+    env = dict(os.environ, PYTHON_DOTENV_DISABLED='1', PYTHONDONTWRITEBYTECODE='1', APP_ENV='testing',
+               PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
     try:
         if args.suite == 'customer':
             # Historical customer journeys mutate their fixtures. Give each one

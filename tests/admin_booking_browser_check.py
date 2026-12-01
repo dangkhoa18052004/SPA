@@ -79,6 +79,9 @@ def bootstrap(response):
         init = 'localStorage.setItem("admin_token",' + json.dumps(tokens[app.config['BROWSER_ROLE']]) + ');'
         init += 'window.__uiErrors=[];window.addEventListener("error",e=>{if(e.message)window.__uiErrors.push(e.message)});'
         init += 'window.addEventListener("unhandledrejection",e=>window.__uiErrors.push(String(e.reason)));'
+        init += '''window.__apiFailures=[];const originalFetch=window.fetch;window.fetch=async(...args)=>{
+            const response=await originalFetch(...args);if(!response.ok){const body=await response.clone().json().catch(()=>({}));
+            window.__apiFailures.push({path:new URL(response.url,location.origin).pathname,status:response.status,message:body.message||body.msg});}return response;};'''
         response.set_data(response.get_data(as_text=True).replace('<head>', '<head><script>' + init + '</script>', 1))
     return response
 
@@ -152,6 +155,11 @@ class Browser:
                 if 'navigated or closed' not in str(error):
                     raise
                 time.sleep(.2)
+            except AssertionError:
+                self.screenshot('failure')
+                state = self.js('({text:document.body.innerText.slice(-4000),errors:window.__uiErrors,requests:window.__apiFailures})')
+                (artifacts / 'failure.json').write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding='utf-8')
+                raise AssertionError(f'{label}: {state}') from None
 
     def navigate(self, path):
         self.call('Page.navigate', dict(url=base + path))
@@ -298,22 +306,28 @@ try:
     # 4. Filters live in the URL; Back restores them.
     browser.navigate('/admin/appointments')
     browser.choose('Khoảng thời gian', 'Hôm nay')
-    browser.wait("location.search.includes('range=today')")
+    browser.wait("(new URLSearchParams(location.search).get('range')||'today')==='today'")
     browser.js("document.querySelector('input[aria-label=\"Tìm lịch hẹn\"]').focus()")
     browser.call('Input.insertText', dict(text='gội'))
     browser.key('Enter', 13)
     browser.wait("location.search.includes('q=')")
     browser.wait("document.querySelectorAll('.desktop-table tbody tr.ant-table-row').length===2", 'two hair bookings today')
     browser.js('history.back()')
-    browser.wait("!location.search.includes('q=') && location.search.includes('range=today')")
+    browser.wait("!location.search.includes('q=') && (new URLSearchParams(location.search).get('range')||'today')==='today'")
+    browser.js('history.forward()')
+    browser.wait("location.search.includes('q=') && document.querySelectorAll('.desktop-table tbody tr.ant-table-row').length===2", 'Forward restores filtered bookings')
+    browser.call('Page.reload')
+    browser.wait("location.search.includes('q=') && document.querySelectorAll('.desktop-table tbody tr.ant-table-row').length===2", 'Reload preserves shared filter URL')
+    browser.js('history.back()')
+    browser.wait("!location.search.includes('q=') && (new URLSearchParams(location.search).get('range')||'today')==='today'")
     browser.navigate(f"/admin/appointments?makh={walkin}")
     browser.wait("document.body.textContent.includes('Đang xem lịch của khách') && document.querySelectorAll('.desktop-table tbody tr.ant-table-row').length===2", 'customer filter')
 
-    # 5. Desk journey on today's booking: confirm → check-in → complete → invoice → cash → receipt.
+    # 5. Bookings are already confirmed; desk flow starts at check-in.
     pay = journey['pay']
     browser.navigate('/admin/appointments?range=today')
     row = f"tr[data-row-key='{pay}']"
-    for label, ok in (('Xác nhận', 'Xác nhận'), ('Check-in', 'Check-in'), ('Hoàn thành', 'Hoàn thành')):
+    for label, ok in (('Check-in', 'Check-in'), ('Hoàn thành', 'Hoàn thành')):
         browser.wait(f"[...document.querySelectorAll(\"{row} button\")].some(b=>b.textContent.includes('{label}'))", label)
         browser.button(label, f'document.querySelector("{row}")')
         browser.confirm_modal(ok)
@@ -363,13 +377,13 @@ try:
     browser.js("[...document.querySelectorAll('.ant-drawer-open .ant-tabs-tab')].find(t=>t.textContent.includes('Liệu trình')).click()")
     browser.wait("document.querySelector('.ant-drawer-open')?.textContent.includes('Combo thư giãn')", 'treatments tab')
     browser.screenshot('customer-profile-1440')
-    app.config['BROWSER_ROLE'] = 'manager'
+    app.config['BROWSER_ROLE'] = 'admin'
     browser.navigate('/admin/customers?q=0909888777')
     browser.wait(f"document.querySelector(\"tr[data-row-key='{walkin}']\")")
     browser.button('Khóa', f"document.querySelector(\"tr[data-row-key='{walkin}']\")")
     browser.confirm_modal('Khóa')
     browser.wait(f"document.querySelector(\"tr[data-row-key='{walkin}']\").textContent.includes('Đã khóa')")
-    assert query(lambda: db.session.get(KhachHang, walkin).trangthai) == 'blocked'
+    assert query(lambda: db.session.get(KhachHang, walkin).trangthai) == 'offline_blocked'
     browser.button('Sửa', f"document.querySelector(\"tr[data-row-key='{walkin}']\")")
     browser.wait("document.querySelector('.ant-drawer-open input#hoten')")
     browser.type('.ant-drawer-open input#hoten', 'Khách Đã Đổi Tên')

@@ -3,30 +3,39 @@ from functools import wraps
 from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
 from flask import jsonify, g, current_app
 from .models import NhanVien, KhachHang
+from .extensions import db
 
 def get_current_user():
     """
     Hàm tiện ích lấy thông tin user (KhachHang hoặc NhanVien) từ JWT.
     Trả về (user_object, user_type)
     """
-    identity = get_jwt_identity()
-    if not identity or ':' not in identity:
+    return resolve_active_identity(get_jwt_identity())
+
+
+def resolve_active_identity(identity, *, require_active=True):
+    """Resolve a namespaced identity against current database state."""
+    if not isinstance(identity, str) or identity.count(':') != 1:
         return None, None
 
     try:
         user_type, user_id_str = identity.split(':', 1)
+        if not user_id_str.isascii() or not user_id_str.isdecimal():
+            return None, None
         user_id = int(user_id_str)
+        if user_id <= 0 or user_id > 2147483647:
+            return None, None
 
         if user_type == 'customer':
-            user = KhachHang.query.get(user_id)
-            return user, 'customer'
+            user = db.session.get(KhachHang, user_id)
+            return (user, 'customer') if user and (not require_active or user.trangthai == 'active') else (None, None)
         elif user_type == 'staff':
-            user = NhanVien.query.get(user_id)
-            return user, 'staff'
+            user = db.session.get(NhanVien, user_id)
+            return (user, 'staff') if user and (not require_active or user.trangthai) else (None, None)
         
         return None, None
         
-    except ValueError:
+    except (ValueError, TypeError):
         return None, None
 
 def login_required(fn):
@@ -63,9 +72,6 @@ def roles_required(*roles):
             user = g.current_user
             user_type = g.current_user_type
 
-            # Log để debug
-            current_app.logger.debug(f"🔐 roles_required check: user_type={user_type}, user={user}")
-
             # CHỈ KIỂM TRA NẾU LÀ STAFF
             if user_type != 'staff':
                 return jsonify({"msg": "Chức năng này chỉ dành cho nhân viên!"}), 403
@@ -80,7 +86,7 @@ def roles_required(*roles):
                 return fn(*args, **kwargs)
             
             # Kiểm tra role khác
-            if hasattr(user, 'role') and user.role not in roles:
+            if getattr(user, 'role', None) not in roles:
                 current_app.logger.warning(f"⚠️ User role '{user.role}' không được phép. Cần: {roles}")
                 return jsonify({"msg": f"Bạn không có quyền truy cập. Cần vai trò: {', '.join(roles)}"}), 403
             

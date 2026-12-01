@@ -272,9 +272,13 @@ function initAvatarUpload() {
 
 
 // ==================== LOAD APPOINTMENTS ====================
-async function loadUserAppointments() {
+let appointmentRequest = 0;
+let appointmentPage = {page: 1, page_size: 20, total: 0, status: 'all'};
+async function loadUserAppointments(page = 1, status = appointmentPage.status) {
+    const ticket = ++appointmentRequest;
     try {
-        const response = await customerAuthFetch('/api/appointments/my-appointments', {
+        const params = new URLSearchParams({page: String(page), page_size: '20', status});
+        const response = await customerAuthFetch(`/api/appointments/my-appointments?${params}`, {
             headers: getAuthHeaders(true)
         });
 
@@ -283,13 +287,17 @@ async function loadUserAppointments() {
         }
 
         const data = await response.json();
+        if (ticket !== appointmentRequest) return;
 
         if (data.success && data.appointments) {
+            appointmentPage = {page: data.page || 1, page_size: data.page_size || 20,
+                total: data.total ?? data.appointments.length, status};
             displayAppointments(data.appointments);
         } else {
             displayNoAppointments();
         }
     } catch (error) {
+        if (ticket !== appointmentRequest) return;
         console.error('Error loading appointments:', error);
         window.CustomerAccount.error('appointments', 'Không thể tải lịch hẹn. Vui lòng thử lại.');
     }
@@ -298,7 +306,7 @@ async function loadUserAppointments() {
 let myAppointments = [];
 
 function displayAppointments(appointments) {
-    myAppointments = appointments || []; window.CustomerAccount.appointments(myAppointments);
+    myAppointments = appointments || []; window.CustomerAccount.appointments(myAppointments, appointmentPage);
 }
 
 function displayNoAppointments() {

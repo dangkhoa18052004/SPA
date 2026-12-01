@@ -25,8 +25,8 @@ export function QuickCustomer({ open, onClose, onCreated }: { open: boolean; onC
   return <Modal open={open} title="Thêm nhanh khách vãng lai" onCancel={() => { if (!busy) onClose(); }} footer={null} destroyOnHidden>
     <Form form={form} layout="vertical" onFinish={save} disabled={busy}>
       <Form.Item label="Họ tên" name="hoten" rules={[{ required: true, whitespace: true, message: 'Nhập họ tên' }, { max: 100 }]}><Input autoFocus /></Form.Item>
-      <Form.Item label="Số điện thoại" name="sdt" rules={[{ required: true, message: 'Nhập số điện thoại' }, { pattern: /^[0-9+ ]{8,15}$/, message: 'Số điện thoại gồm 8–15 chữ số' }]}><Input inputMode="tel" /></Form.Item>
-      <p className="muted">Tài khoản đăng nhập của khách là số điện thoại; khách có thể đổi mật khẩu sau.</p>
+      <Form.Item label="Số điện thoại" name="sdt" rules={[{ required: true, message: 'Nhập số điện thoại' }, { pattern: /^[0-9]{10,15}$/, message: 'Số điện thoại gồm 10–15 chữ số' }]}><Input inputMode="tel" /></Form.Item>
+      <p className="muted">Tạo hồ sơ tại quầy để đặt lịch, không cần tài khoản. Khách có thể tự tạo tài khoản online bằng số điện thoại này (xác thực qua email).</p>
       <Space><Button onClick={onClose} disabled={busy}>Hủy</Button><Button type="primary" htmlType="submit" loading={busy}>Lưu khách hàng</Button></Space>
     </Form>
   </Modal>;

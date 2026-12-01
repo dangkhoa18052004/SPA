@@ -16,6 +16,7 @@ import urllib.request
 import websocket
 import uuid
 import re
+from app.services.auth_session_service import bind_session_version
 from flask import session
 from flask_jwt_extended import create_access_token
 from werkzeug.serving import make_server, WSGIRequestHandler
@@ -67,7 +68,7 @@ with app.app_context():
 
 @app.before_request
 def test_session():
-    session.update(user_id=customer_id,user_type='customer',hoten='Khách thử nghiệm')
+    session.update(user_id=customer_id,user_type='customer',hoten='Khách thử nghiệm'); bind_session_version()
 
 
 @app.after_request

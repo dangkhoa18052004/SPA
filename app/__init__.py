@@ -2,7 +2,7 @@ import os
 from flask_cors import CORS
 from flask import Flask, jsonify, request, g, render_template
 from uuid import uuid4
-from werkzeug.exceptions import NotFound, RequestEntityTooLarge
+from werkzeug.exceptions import HTTPException, NotFound, RequestEntityTooLarge
 from .config import Config, validate_production_config, database_engine_options
 from .extensions import db, migrate, jwt, mail
 
@@ -28,10 +28,52 @@ def create_app(config_overrides=None):
     migrate.init_app(app, db)
     jwt.init_app(app)
     mail.init_app(app)
+    from .services.auth_session_service import version_matches, valid_cookie_user
+
+    @jwt.additional_claims_loader
+    def account_version_claim(identity):
+        from .decorators import resolve_active_identity
+        user, _kind = resolve_active_identity(identity)
+        return {'auth_version': user.auth_version} if user else {}
 
     @app.before_request
     def assign_request_id():
         g.request_id = uuid4().hex
+        from flask import session
+        if request.endpoint != 'static' and not request.path.startswith('/static/') and session.get('user_type') and not valid_cookie_user()[0]:
+            session.clear()
+        if (request.path == '/api' or request.path.startswith('/api/')) and request.blueprint != 'iot' and request.is_json and request.get_data(cache=True):
+            if not isinstance(request.get_json(), dict):
+                return jsonify(success=False, message='JSON phải là một object'), 400
+
+    @jwt.user_lookup_loader
+    def load_active_jwt_user(_header, _claims):
+        # Runs for every @jwt_required, including routes with their own helpers.
+        from .decorators import resolve_active_identity
+        user, user_type = resolve_active_identity(_claims.get('sub'))
+        if not version_matches(user, _claims.get('auth_version')):
+            return None
+        g.current_user, g.current_user_type = user, user_type
+        return user
+
+    @jwt.user_lookup_error_loader
+    def inactive_jwt_user(_header, _claims):
+        from .decorators import resolve_active_identity
+        user, kind = resolve_active_identity(_claims.get('sub'), require_active=False)
+        inactive = user and (not user.trangthai if kind == 'staff' else user.trangthai != 'active')
+        return jsonify(success=False, code='session_expired', message='Phiên đăng nhập không hợp lệ hoặc tài khoản không hoạt động'), 403 if inactive else 401
+
+    @jwt.invalid_token_loader
+    def invalid_jwt(_reason):
+        return jsonify(success=False, code='session_expired', message='Token không hợp lệ'), 401
+
+    @jwt.expired_token_loader
+    def expired_jwt(_header, _claims):
+        return jsonify(success=False, code='session_expired', message='Phiên đăng nhập đã hết hạn'), 401
+
+    @jwt.unauthorized_loader
+    def missing_jwt(_reason):
+        return jsonify(success=False, code='session_expired', message='Vui lòng đăng nhập'), 401
 
     from .services.runtime_service import register_runtime
     register_runtime(app)
@@ -39,6 +81,14 @@ def create_app(config_overrides=None):
     @app.after_request
     def operations_response_headers(response):
         response.headers['X-Request-ID'] = g.get('request_id', uuid4().hex)
+        if (request.path == '/api' or request.path.startswith('/api/')) and response.status_code >= 400 and response.is_json:
+            payload = response.get_json()
+            if isinstance(payload, dict):
+                payload.setdefault('success', False)
+                payload.setdefault('message', payload.get('msg', 'Yêu cầu không thành công'))
+                payload.setdefault('code', f'http_{response.status_code}')
+                payload.setdefault('request_id', g.get('request_id'))
+                response.set_data(app.json.dumps(payload))
         if request.blueprint == 'operations':
             response.headers['Cache-Control'] = 'no-store'
             response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -48,6 +98,8 @@ def create_app(config_overrides=None):
 
     @app.errorhandler(NotFound)
     def handle_page_not_found(error):
+        if request.path == '/api' or request.path.startswith('/api/'):
+            return handle_http_error(error)
         # Pages get a Vietnamese 404 with ways back; APIs, assets and health checks keep their responses.
         if request.path.startswith(('/api/', '/static/', '/health', '/__qa/')) or not request.accept_mimetypes.accept_html:
             return error
@@ -60,6 +112,26 @@ def create_app(config_overrides=None):
             "success": False,
             "message": "Tệp tải lên vượt quá dung lượng cho phép"
         }), 413
+
+    @app.errorhandler(HTTPException)
+    def handle_http_error(error):
+        if request.path != '/api' and not request.path.startswith('/api/'):
+            return error
+        response = error.get_response()
+        response.data = app.json.dumps(dict(success=False, code=f'http_{error.code}',
+            message=error.description if error.code < 500 else error.name, request_id=g.get('request_id')))
+        response.content_type = 'application/json'
+        return response
+
+    @app.errorhandler(Exception)
+    def handle_unexpected_error(error):
+        db.session.rollback()
+        # Never log request bodies, provider messages or credentials here.
+        app.logger.error('Unhandled %s; request_id=%s', type(error).__name__, g.get('request_id'))
+        if request.path == '/api' or request.path.startswith('/api/'):
+            return jsonify(success=False, message='Lỗi hệ thống. Vui lòng thử lại sau.'), 500
+        from werkzeug.exceptions import InternalServerError
+        return InternalServerError()
 
     from .routes.dashboard_api_bp import dashboard_api_bp
     from .routes.auth_bp import auth_bp
@@ -107,6 +179,8 @@ def create_app(config_overrides=None):
     from .routes.iot_bp import iot_bp
     app.register_blueprint(iot_bp)
     register_commands(app)
+    from .services.legacy_account_service import register_commands as register_legacy_account_commands
+    register_legacy_account_commands(app)
 
     # Đăng ký blueprints admin
     from .admin.staff_manage_bp import staff_manage_bp

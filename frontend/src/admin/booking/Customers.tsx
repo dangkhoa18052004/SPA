@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Image, Input, Pagination, Result, Select, Skeleton, Space, Statistic, Table, Tabs, Tag } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Descriptions, Drawer, Empty, Form, Image, Input, Pagination, Result, Select, Skeleton, Space, Statistic, Table, Tabs, Tag } from 'antd';
 import { api, patch, post, put } from '../../api';
 import { ResourceState, useResource } from '../../components';
 import { navigate, useQuery } from '../../router';
@@ -14,7 +14,7 @@ import './booking.css';
 
 const PAGE = 10;
 type CustomerDetail = Customer & { diachi: string | null; taikhoan: string };
-type FormValues = { hoten: string; sdt: string; email?: string; taikhoan: string; diachi?: string; matkhau?: string; trangthai: string };
+type FormValues = { hoten: string; sdt: string; email?: string; taikhoan: string; diachi?: string; matkhau?: string; trangthai: string; ownership_verified?:boolean };
 const avatar = (c: Customer) => c.anhdaidien ? `/api/profile/avatar/${encodeURIComponent(c.anhdaidien)}` : '/static/images/default-avatar.svg';
 const statusTag = (value: string) => <Tag color={customerStatus[value]?.color}>{customerStatus[value]?.label || value}</Tag>;
 
@@ -51,11 +51,12 @@ function CustomerForm({ editing, onClose, onSaved }: { editing: CustomerDetail |
       <Form.Item label="Địa chỉ" name="diachi"><Input /></Form.Item>
       <div className="form-grid">
         <Form.Item label={isNew ? 'Mật khẩu' : 'Mật khẩu mới'} name="matkhau" extra={isNew ? undefined : 'Bỏ trống nếu không đổi'}
-          rules={isNew ? [{ required: true, message: 'Nhập mật khẩu' }, { min: 6, message: 'Ít nhất 6 ký tự' }] : [{ min: 6, message: 'Ít nhất 6 ký tự' }]}>
+          rules={isNew ? [{ required: true, message: 'Nhập mật khẩu' }, { min: 12, max: 128, message: 'Từ 12 đến 128 ký tự' }] : [{ min: 12, max: 128, message: 'Từ 12 đến 128 ký tự' }]}>
           <Input.Password autoComplete="new-password" /></Form.Item>
         <Form.Item label="Trạng thái" name="trangthai" rules={[{ required: true }]}>
           <Select options={Object.entries(customerStatus).map(([value, s]) => ({ value, label: s.label }))} /></Form.Item>
       </div>
+      {editing&&editing!=='new'&&editing.trangthai.startsWith('offline')&&<Form.Item name="ownership_verified" valuePropName="checked" extra="Bắt buộc kèm mật khẩu mới khi chuyển sang Hoạt động. Không xác minh chỉ bằng số điện thoại hoặc email tự khai."><Checkbox>Đã xác minh chủ hồ sơ trực tiếp tại spa để kích hoạt online</Checkbox></Form.Item>}
       <Space><Button onClick={close} disabled={busy}>Hủy</Button><Button type="primary" htmlType="submit" loading={busy}>Lưu</Button></Space>
     </Form>
   </Drawer>;
@@ -265,10 +266,10 @@ function CustomerList({ me }: { me: Me }) {
     try { setEditing(await api<CustomerDetail>(`/api/admin/customers/detail/${makh}`)); } catch (e) { message.error((e as Error).message); }
   }
   function toggleLock(c: Customer) {
-    const lock = c.trangthai !== 'blocked';
+    const lock = !['blocked','offline_blocked'].includes(c.trangthai);
     modal.confirm({ title: `${lock ? 'Khóa' : 'Mở khóa'} khách hàng #${c.makh}?`, content: lock ? `${c.hoten} sẽ không đăng nhập và đặt lịch trực tuyến được cho đến khi mở khóa.` : `${c.hoten} sẽ dùng lại được tài khoản.`,
       okText: lock ? 'Khóa' : 'Mở khóa', okButtonProps: { danger: lock }, cancelText: 'Quay lại', autoFocusButton: 'cancel',
-      onOk: async () => { try { const r = await patch<{ msg: string }>(`/api/admin/customers/update-status/${c.makh}`, { trangthai: lock ? 'blocked' : 'active' });
+      onOk: async () => { try { const r = await patch<{ msg: string }>(`/api/admin/customers/update-status/${c.makh}`, { trangthai: lock ? 'blocked' : c.trangthai==='offline_blocked'?'offline':'active' });
         message.success(r.msg); resource.reload(); } catch (e) { message.error((e as Error).message); } } });
   }
   const actions = (c: Customer) => <Space wrap size={6}>
@@ -276,7 +277,7 @@ function CustomerList({ me }: { me: Me }) {
     <Button size="small" type="primary" disabled={c.trangthai !== 'active'} title={c.trangthai !== 'active' ? 'Chỉ tặng voucher cho khách đang hoạt động' : `Tặng voucher cho ${c.hoten}`} onClick={() => setGifting(c)}>Tặng voucher</Button>
     <Button size="small" onClick={() => navigate(`/admin/appointments?makh=${c.makh}`)}>Lịch hẹn</Button>
     {canEdit && <Button size="small" onClick={() => openEdit(c.makh)}>Sửa</Button>}
-    {canEdit && <Button size="small" danger={c.trangthai !== 'blocked'} onClick={() => toggleLock(c)}>{c.trangthai === 'blocked' ? 'Mở khóa' : 'Khóa'}</Button>}
+    {canEdit && <Button size="small" danger={!['blocked','offline_blocked'].includes(c.trangthai)} onClick={() => toggleLock(c)}>{['blocked','offline_blocked'].includes(c.trangthai) ? 'Mở khóa' : 'Khóa'}</Button>}
   </Space>;
   return <>
     <div className="page-heading section-toolbar">

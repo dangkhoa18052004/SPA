@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import conftest
+from app.services.auth_session_service import bind_session_version
 from flask import jsonify, redirect, request, session
 from PIL import Image
 from app.extensions import db
@@ -159,7 +160,7 @@ def main():
         # Only present in this loopback-only preview, never registered by create_app.
         session.clear()
         if request.args.get('customer') == '1':
-            session.update(user_id=app.config['TEST_CUSTOMER_ID'], user_type='customer')
+            session.update(user_id=app.config['TEST_CUSTOMER_ID'], user_type='customer'); bind_session_version()
         return redirect('/skin-analysis')
 
     @app.route('/__preview/mode')

@@ -120,7 +120,7 @@ def test_customer_change_rules(app, client, customer_auth_headers, package_data)
     for body in ({'madv_list': []}, {'madv_list': [package_data['service']]}, {'madv_list': [999999]}):
         assert client.put(f'/api/appointments/{future}/services', headers=customer_auth_headers, json=body).status_code == 400
     with app.app_context():
-        other = KhachHang(hoten='Khác', taikhoan='other_cc', matkhau='x')
+        other = KhachHang(hoten='Khác', taikhoan='other_cc', matkhau='x', trangthai='active')
         db.session.add(other); db.session.commit()
         token = create_access_token(identity=f'customer:{other.makh}')
     r = client.put(f'/api/appointments/{future}/services', headers={'Authorization': f'Bearer {token}'},

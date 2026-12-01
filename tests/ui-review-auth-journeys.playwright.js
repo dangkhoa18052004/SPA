@@ -16,12 +16,15 @@ async (page, {base, out, context}) => {
   await page.setViewportSize({width: 390, height: 800});
 
   const register = async (suffix) => {
-    const user = {hoten: `Khách QA ${suffix}`, email: `qa.${suffix}.${stamp}@example.com`, sdt: `09${stamp}${'ab'.indexOf(suffix) + 1}`.slice(0, 10), taikhoan: `qa_${suffix}_${stamp}`, matkhau: 'QaPass#123'};
+    const user = {hoten: `Khách QA ${suffix}`, email: `qa.${suffix}.${stamp}@example.com`, sdt: `09${stamp}${'ab'.indexOf(suffix) + 1}`.slice(0, 10), taikhoan: `qa_${suffix}_${stamp}`, matkhau: 'QaPass#123456'};
     await page.goto(base + '/auth/register');
-    for (const k of ['hoten', 'email', 'sdt', 'taikhoan']) await page.locator('#' + k).fill(user[k]);
+    await page.locator('#check_sdt').fill(user.sdt);
+    await page.getByRole('button', {name: /Tiếp tục/}).click();
+    await page.locator('#registerForm').waitFor();
+    for (const k of ['hoten', 'email', 'taikhoan']) await page.locator('#' + k).fill(user[k]);
     await page.locator('#matkhau').fill(user.matkhau);
     await page.locator('#confirm_password').fill(user.matkhau);
-    await page.locator('input[name=agree_terms]').check();
+    await page.locator('#registerForm input[name=agree_terms]').check();
     await page.locator('#registerForm button[type=submit]').click();
     await page.waitForURL(/\/auth\/verify-otp/, {timeout: 8000});
     return user;

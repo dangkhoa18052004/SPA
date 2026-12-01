@@ -560,6 +560,21 @@ function viewServiceDetail(serviceId) {
 }
 
 // ==================== QUICK VIEW MODAL ====================
+let quickViewTrigger = null;
+let quickViewPreviousOverflow = '';
+const quickViewInert = new Map();
+function quickViewKeys(event) {
+    const modal = document.getElementById('quickViewModal');
+    if (!modal?.classList.contains('show')) return;
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeQuickView(); }
+    if (event.key === 'Tab') {
+        const nodes = [...modal.querySelectorAll('button, a[href], input, [tabindex="0"]')].filter(el => !el.disabled && el.getClientRects().length);
+        const first = nodes[0], last = nodes[nodes.length - 1];
+        if (!first) { event.preventDefault(); modal.querySelector('[role="dialog"]').focus(); return; }
+        if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
+    }
+}
 function openQuickView(serviceId) {
     let service = allServices.find(s => s.madv === serviceId);
     if (!service && pickerServicesMap[serviceId]) {
@@ -581,7 +596,7 @@ function openQuickView(serviceId) {
             </div>
             <div class="quick-view-info">
                 <span class="quick-view-tag"><i class="fas fa-spa"></i> Dịch Vụ Cao Cấp Bin Spa</span>
-                <h2 class="quick-view-title">${escapeHtml(service.tendv)}</h2>
+                <h2 id="quickViewTitle" class="quick-view-title">${escapeHtml(service.tendv)}</h2>
                 <div class="quick-view-meta">
                     <span class="quick-view-price">${formatPrice(service.gia)}</span>
                     <span class="quick-view-duration"><i class="far fa-clock"></i> ${service.thoiluong || 60} phút</span>
@@ -601,7 +616,21 @@ function openQuickView(serviceId) {
         </div>
     `;
     
+    if (!modal.classList.contains('show')) {
+        quickViewTrigger = document.activeElement;
+        quickViewPreviousOverflow = document.body.style.overflow;
+        for (const sibling of document.body.children) {
+            if (sibling !== modal && sibling instanceof HTMLElement && !['SCRIPT', 'STYLE', 'LINK'].includes(sibling.tagName)) {
+                quickViewInert.set(sibling, sibling.inert);
+                sibling.inert = true;
+            }
+        }
+    }
     modal.classList.add('show');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    modal.querySelector('.quick-view-close')?.focus({preventScroll: true});
+    document.addEventListener('keydown', quickViewKeys, true);
 
     if (typeof currentLang !== 'undefined' && currentLang === 'en') {
         translateDOM('en');
@@ -611,7 +640,13 @@ function openQuickView(serviceId) {
 function closeQuickView(e) {
     if (e && e.target && e.target.closest('.quick-view-content')) return;
     const modal = document.getElementById('quickViewModal');
-    if (modal) modal.classList.remove('show');
+    if (modal) { modal.classList.remove('show'); modal.setAttribute('aria-hidden', 'true'); }
+    document.removeEventListener('keydown', quickViewKeys, true);
+    document.body.style.overflow = quickViewPreviousOverflow;
+    for (const [element, previous] of quickViewInert) element.inert = previous;
+    quickViewInert.clear();
+    if (quickViewTrigger?.isConnected) quickViewTrigger.focus();
+    quickViewTrigger = null;
 }
 
 // ==================== GIAO DIỆN ====================

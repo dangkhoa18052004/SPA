@@ -57,7 +57,11 @@ async page => {
     if(/serif/i.test(s.fontFamily)&&!/sans-serif/i.test(s.fontFamily))issues.push({tag:e.tagName,font:s.fontFamily});
    }
    const rect=root.getBoundingClientRect();
-   return {checked,minimum:+minimum.toFixed(2),issues,overflow:root.scrollWidth>root.clientWidth,pageOverflow:document.documentElement.scrollWidth>innerWidth,centered:Math.abs(rect.x+rect.width/2-innerWidth/2)<2};
+   // The account shell reserves a stable scrollbar gutter. Native dialogs are
+   // centered in the usable layout viewport, excluding that gutter.
+   const layoutWidth=document.documentElement.getBoundingClientRect().width;
+   return {checked,minimum:+minimum.toFixed(2),issues,overflow:root.scrollWidth>root.clientWidth,pageOverflow:document.documentElement.scrollWidth>innerWidth,
+    viewportWidth:innerWidth,layoutWidth,dialogX:rect.x,dialogWidth:rect.width,centered:Math.abs(rect.x+rect.width/2-layoutWidth/2)<2};
   });
   assert(!report.overflow&&!report.pageOverflow&&report.issues.length===0&&(!selector.includes('Dialog')||report.centered),'Review typography/layout '+JSON.stringify({mode,width,view,...report}));typography.push({mode,width,view,...report});
  };

@@ -81,6 +81,11 @@ def verify_otp_page():
     email = session.get('registration_email')  # None: JS lấy từ sessionStorage (otp_email)
     return render_template('customer/verify_otp.html', email=email, auth_return=_auth_return_path())
 
+@customer_bp.route('/auth/activate/verify-otp')
+def activation_verify_otp_page():
+    # Email/token come from this tab's sessionStorage; nothing is trusted from the URL.
+    return render_template('customer/verify_otp.html', email=None, activation=True, auth_return=_auth_return_path())
+
 @customer_bp.route('/auth/forgot-password')
 def forgot_password_page():
     return render_template('customer/forgot_password.html')

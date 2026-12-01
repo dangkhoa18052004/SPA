@@ -543,7 +543,7 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
         db.session.flush()
 
         from . import service_pricing
-        pricing_context = service_pricing.context(customer_id)
+        pricing_context = service_pricing.context(customer_id, allow_offline=booking_source == 'admin')
         prices = {s.madv: service_pricing.quote(s, pricing_context) for s in services}
         _confirm_prices(prices, expected_prices)
         for madv in madv_ids:
@@ -677,8 +677,10 @@ def change_appointment_services(appointment_id, madv_list, user_id=None, role='c
       package_usages (tùy chọn) chỉ áp cho dịch vụ chưa có buổi gói đang giữ.
     """
     apt = _lock_appointment(appointment_id)
+    if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0 or role not in ('customer', 'staff', 'admin', 'manager', 'letan'):
+        raise AppointmentPermissionError("Người thực hiện không hợp lệ")
     if role == 'customer':
-        if user_id is not None and apt.makh != user_id:
+        if apt.makh != user_id:
             raise AppointmentPermissionError("Bạn không có quyền sửa lịch hẹn này")
         if not customer_can_modify(apt):
             raise AppointmentValidationError(
@@ -700,7 +702,7 @@ def change_appointment_services(appointment_id, madv_list, user_id=None, role='c
         raise AppointmentValidationError("Một số dịch vụ không tồn tại trong hệ thống")
     old_ids = [d.madv for d in apt.chitiet]
     from . import service_pricing
-    pricing_context = service_pricing.context(apt.makh)
+    pricing_context = service_pricing.context(apt.makh, allow_offline=role != 'customer')
     previous_quotes = {d.madv: service_pricing.booked_quote(d) for d in apt.chitiet}
     quotes = {s.madv: previous_quotes.get(s.madv) or service_pricing.quote(s, pricing_context) for s in services}
     _confirm_prices(quotes, expected_prices)
@@ -888,9 +890,15 @@ def cancel_appointment(appointment_id, user_id=None, role='customer', reason=Non
     apt = _lock_appointment(appointment_id)
 
     # Kiểm tra quyền
+    if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
+        raise AppointmentPermissionError("Thiếu người thực hiện hợp lệ")
     if role == 'customer':
-        if user_id is not None and apt.makh != user_id:
+        if apt.makh != user_id:
             raise AppointmentPermissionError("Bạn không có quyền hủy lịch hẹn này")
+    elif role not in ('admin', 'manager', 'letan'):
+        raise AppointmentPermissionError("Bạn không có quyền hủy lịch hẹn này")
+    if reason is not None and (not isinstance(reason, str) or len(reason) > 1000):
+        raise AppointmentValidationError("Lý do hủy không hợp lệ")
 
     # Kiểm tra trạng thái hiện tại
     if apt.trangthai in AppointmentStatus.FINAL_STATUSES:
@@ -948,6 +956,8 @@ def update_appointment_status(appointment_id, new_status, user_id=None, role='st
     apt = _lock_appointment(appointment_id)
 
     # Nhân viên role='staff' chỉ được cập nhật lịch của chính mình
+    if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0 or role not in ('staff', 'admin', 'manager', 'letan'):
+        raise AppointmentPermissionError("Người thực hiện không hợp lệ")
     if role == 'staff' and apt.manv != user_id:
         raise AppointmentPermissionError("Bạn không có quyền sửa lịch hẹn này")
 

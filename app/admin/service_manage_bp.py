@@ -60,9 +60,9 @@ def customer_prices():
         if not assigned_appointment and not can_book_for_assigned_customer(g.current_user, customer_id):
             return jsonify(msg='Không có quyền xem giá cho khách hàng này'), 403
     customer = db.session.get(KhachHang, customer_id)
-    if not customer or customer.trangthai != 'active':
+    if not customer or customer.trangthai not in ('active', 'offline'):
         return jsonify(msg='Khách hàng không tồn tại hoặc đã ngừng hoạt động'), 404
-    ctx = service_pricing.context(customer_id)
+    ctx = service_pricing.context(customer_id, allow_offline=True)
     lightweight = request.args.get('images') == 'url'
     rows = [dict(serialize_service(s, ctx, include_image=not lightweight),
                  **({'image_url': catalogue_photo(s, has_image)} if lightweight else {}))

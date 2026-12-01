@@ -13,6 +13,7 @@ import unicodedata
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import conftest
+from app.services.auth_session_service import bind_session_version
 from flask import redirect, request, session
 from app.extensions import db
 from app.models import DichVu
@@ -76,7 +77,7 @@ def main():
     @app.get('/__preview/session')
     def preview_session():
         session.clear()
-        if request.args.get('customer')=='1':session.update(user_id=app.config['TEST_CUSTOMER_ID'],user_type='customer')
+        if request.args.get('customer')=='1':session.update(user_id=app.config['TEST_CUSTOMER_ID'],user_type='customer'); bind_session_version()
         return redirect('/services')
     @app.get('/favicon.ico')
     def favicon():return '',204

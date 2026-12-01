@@ -26,7 +26,7 @@ class ProviderResponse:
 
 
 @pytest.mark.parametrize('value', [None, '', '   '])
-def test_worker_missing_key_fails_before_processing(app, monkeypatch, value):
+def test_email_only_worker_missing_key_fails_before_processing(app, monkeypatch, value):
     if value is None:
         monkeypatch.delenv('RESEND_API_KEY', raising=False)
     else:
@@ -34,7 +34,7 @@ def test_worker_missing_key_fails_before_processing(app, monkeypatch, value):
     monkeypatch.setattr(email_service.resend, 'api_key', 'stale-import-key')
     calls = []
     monkeypatch.setattr(notifications, 'process_jobs', lambda **kw: calls.append(kw))
-    result = app.test_cli_runner().invoke(args=['notification-worker', '--interval', '15'])
+    result = app.test_cli_runner().invoke(args=['notification-worker', '--interval', '15', '--email-only'])
     assert result.exit_code == 1
     assert 'RESEND_API_KEY configured: no' in result.output
     assert 'RESEND_API_KEY is not configured for notification worker.' in result.output
@@ -54,6 +54,35 @@ def test_transport_reads_process_key_and_returns_provider_id(app, monkeypatch, c
     assert calls[0]['headers']['Idempotency-Key'] == 'appointment:1:postcare'
     assert 'p***@example.test' in caplog.text and 'provider-test-id' in caplog.text
     assert 'private@example.test' not in caplog.text and 'worker-env-key' not in caplog.text
+
+
+def test_worker_without_email_continues_business_jobs(app, monkeypatch):
+    calls = []
+    monkeypatch.delenv('RESEND_API_KEY', raising=False)
+    monkeypatch.setattr('app.services.sepay_sync_service.enabled', lambda: True)
+    monkeypatch.setattr('app.services.appointment_service.auto_cancel_no_shows', lambda: calls.append('cancel'))
+    monkeypatch.setattr('app.services.sepay_sync_service.sync', lambda: calls.append('sepay'))
+    monkeypatch.setattr(notifications, 'process_jobs', lambda **kw: pytest.fail('Email must remain disabled'))
+    with app.app_context():
+        statuses = notifications.run_worker_cycle()
+    assert calls == ['cancel', 'sepay']
+    assert statuses == dict(auto_cancel='ok', sepay='ok', auth_cleanup='ok', email='disabled')
+
+
+def test_worker_job_failure_does_not_skip_other_capabilities(app, monkeypatch):
+    calls = []
+    monkeypatch.setenv('RESEND_API_KEY', 'mock-key')
+    monkeypatch.setattr('app.services.sepay_sync_service.enabled', lambda: True)
+    def fail():
+        raise RuntimeError('synthetic failure')
+    monkeypatch.setattr('app.services.appointment_service.auto_cancel_no_shows', fail)
+    monkeypatch.setattr('app.services.sepay_sync_service.sync', lambda: calls.append('sepay'))
+    monkeypatch.setattr(notifications, 'process_jobs', lambda **kw: calls.append('email') or dict(sent=0, failed=0, cancelled=0))
+    with app.app_context():
+        statuses = notifications.run_worker_cycle()
+    assert calls == ['sepay', 'email']
+    assert statuses['auto_cancel'] == 'degraded'
+    assert statuses['sepay'] == statuses['email'] == 'ok'
 
 
 def test_provider_403_is_persisted_then_retry_uses_same_key(app, client, admin_auth_headers, monkeypatch, caplog):

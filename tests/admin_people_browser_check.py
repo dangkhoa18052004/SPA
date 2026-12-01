@@ -62,7 +62,7 @@ try:
     browser.wait("document.querySelector('.ant-drawer-open input#hoten')")
     browser.type('.ant-drawer-open input#hoten', 'Trần Thị Mai')
     browser.type('.ant-drawer-open input#taikhoan', 'mai.tran')
-    browser.type('.ant-drawer-open input#matkhau', 'matkhau-123')
+    browser.type('.ant-drawer-open input#matkhau', 'matkhau-12345')
     browser.type('.ant-drawer-open input#sdt', '0905556677')
     browser.choose('Chức vụ', 'Kỹ thuật viên', search='kỹ')
     browser.screenshot('staff-form-1440')

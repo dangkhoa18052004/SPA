@@ -54,6 +54,8 @@ def validate_production_config(config):
             "Thiếu cấu hình bảo mật bắt buộc cho production: "
             + ", ".join(sorted(missing))
         )
+    if not config.get('AUTH_RATE_LIMIT_ENABLED'):
+        raise RuntimeError('Production requires AUTH_RATE_LIMIT_ENABLED=true')
 
 class Config:
     UPLOAD_STORAGE = os.getenv('UPLOAD_STORAGE', 'filesystem')
@@ -70,7 +72,7 @@ class Config:
     RECOMMENDATION_METRICS_ENABLED = _is_truthy(os.getenv('RECOMMENDATION_METRICS_ENABLED', 'false'))
     BI_REPORTS_ENABLED = _is_truthy(os.getenv('BI_REPORTS_ENABLED', 'false'))
     OBSERVABILITY_ENABLED = _is_truthy(os.getenv('OBSERVABILITY_ENABLED', 'false'))
-    AUTH_RATE_LIMIT_ENABLED = _is_truthy(os.getenv('AUTH_RATE_LIMIT_ENABLED', 'false'))
+    AUTH_RATE_LIMIT_ENABLED = _is_truthy(os.getenv('AUTH_RATE_LIMIT_ENABLED', 'true'))
     # Only set this behind a known, trusted proxy; never trust arbitrary X-Forwarded-*.
     TRUSTED_PROXY_HOPS = int(os.getenv('TRUSTED_PROXY_HOPS', '0'))
     PAYROLL_V2_CUTOVER_DATE = os.getenv('PAYROLL_V2_CUTOVER_DATE', '')
@@ -98,11 +100,6 @@ class Config:
     MAIL_USE_TLS = os.getenv("MAIL_USE_TLS", "True") == "True"
     MAIL_FROM = os.getenv("MAIL_FROM")
 
-    # Twilio (Chỉ bao gồm các biến bạn đã định nghĩa)
-    TWILIO_SID = os.getenv("TWILIO_SID")
-    TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
-    TWILIO_FROM = os.getenv("TWILIO_FROM")
-    
     # MoMo
     MOMO_PARTNER_CODE_SANDBOX = os.getenv("MOMO_PARTNER_CODE_SANDBOX")
     MOMO_ACCESS_KEY_SANDBOX = os.getenv("MOMO_ACCESS_KEY_SANDBOX")

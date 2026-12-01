@@ -10,6 +10,7 @@ const PASSWORD_CHECKS = new Set(['/api/profile/change-password']);
 // Flask-JWT-Extended returns 422 for malformed tokens and signatures from an old key.
 // Match its JWT error envelope so ordinary validation failures keep the current session.
 function sessionFailure(status: number, result: Record<string, unknown>, path: string): boolean {
+  if ((status === 401 || status === 403) && result.code === 'session_expired') return true;
   const jwtFailure = (status === 401 || status === 422) && typeof result?.msg === 'string' &&
     result.success !== false && !result.message && !result.errors &&
     /^(?:Not enough segments|Signature verification failed|Token has expired|Invalid (?:header|payload|crypto|signature|subject)|Subject must be|The specified alg|Algorithm not supported|Only [\w ]+ tokens are allowed|Missing [\w -]+ Header|Bad [\w -]+ header)/i.test(result.msg);

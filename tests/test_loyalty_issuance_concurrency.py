@@ -49,10 +49,10 @@ def test_welcome_otp_race_issues_once(concurrent_app):
     with app.app_context():
         from app.models import NhanVien
         issuance.update_welcome_config(dict(enabled=True,reward_id=template,starts_at=vn_iso(vn_now()-timedelta(minutes=1))),NhanVien.query.one().manv)
-        user=KhachHang(hoten='OTP race',taikhoan='otp-race',matkhau='hash',trangthai='pending',otp_code='987654',otp_expire=vn_now()+timedelta(minutes=10))
+        user=KhachHang(hoten='OTP race',taikhoan='otp-race',email='otp-race@example.test',matkhau='hash',trangthai='pending',otp_code='987654',otp_expire=vn_now()+timedelta(minutes=10))
         db.session.add(user);db.session.flush();db.session.add(CustomerOtpRegistration(makh=user.makh,registered_at=user.ngaytao));db.session.commit();uid=user.makh
     def activate(_):
-        with app.test_client() as client:return client.post('/api/auth/verify-otp',json={'otp_code':'987654'}).status_code
+        with app.test_client() as client:return client.post('/api/auth/verify-otp',json={'otp_code':'987654','email':'otp-race@example.test'}).status_code
     codes=sorted(race(activate,[1,2]))
     assert codes[0]==200 and codes[1] in (400,404)
     with app.app_context():

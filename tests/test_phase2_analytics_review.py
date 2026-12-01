@@ -91,6 +91,7 @@ def analytics_seed(app):
         cust2 = KhachHang(
             hoten="Khách Hàng Mới Hôm Nay",
             taikhoan="cust_new_today",
+            trangthai="active",
             matkhau="hashpass",
             ngaytao=datetime.combine(today, time(8, 0)),
         )

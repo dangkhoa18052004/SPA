@@ -183,8 +183,12 @@ def _welcome_skip(reason):
     return dict(issued=False, reason=reason)
 
 
-def issue_welcome(customer, now=None):
-    """Called only by successful pending -> active OTP CAS, with the customer lock held."""
+def issue_welcome(customer, now=None, *, opened_from_counter=False):
+    """Called only by successful pending/offline -> active OTP CAS, with the customer lock held.
+
+    A counter profile (walk-in) opening its online account is a new registration
+    at activation time, so its older profile creation date does not disqualify it.
+    """
     now = now or vn_now()
     once = f'welcome:{customer.makh}'
     previous = LoyaltyRewardRedemption.query.filter_by(welcome_once_key=once).first()
@@ -196,7 +200,8 @@ def issue_welcome(customer, now=None):
     if not config.starts_at or now < config.starts_at or (config.ends_at and now >= config.ends_at):
         return _welcome_skip('outside_program')
     registration = db.session.get(CustomerOtpRegistration, customer.makh)
-    if (not registration or not customer.ngaytao or customer.ngaytao < config.starts_at
+    profile_too_old = not customer.ngaytao or customer.ngaytao < config.starts_at
+    if (not registration or (profile_too_old and not opened_from_counter)
             or registration.registered_at < config.starts_at):
         return _welcome_skip('not_new_registration')
     if customer.trangthai != 'active':

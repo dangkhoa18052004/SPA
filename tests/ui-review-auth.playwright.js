@@ -27,17 +27,21 @@ async (page, ctx) => {
     checks.push('Customer with a server session but no local token is restored on /profile');
     // Register: client validation blocks before POST; server error keeps every field; double click sends once.
     await signOutAll();await page.goto(base+'/auth/register');
-    const fields={hoten:'Khách Đăng Ký QA',taikhoan:'qa_dangky',sdt:'0900000002',email:'qa-register@example.test',matkhau:'Matkhau@123',confirm_password:'Matkhau@124'};
-    for(const [name,value] of Object.entries(fields))await page.locator(`[name="${name}"]`).fill(value);
+    // The phone step would route this existing phone to login; force the form to exercise server-side 409 handling.
+    await page.route('**/api/auth/register/check-phone',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({success:true,status:'new',message:''})}));
+    await page.locator('#check_sdt').fill('0900000002');await page.getByRole('button',{name:/Tiếp tục/}).click();
+    await page.locator('#registerForm').waitFor();await page.unroute('**/api/auth/register/check-phone');
+    const fields={hoten:'Khách Đăng Ký QA',taikhoan:'qa_dangky',sdt:'0900000002',email:'qa-register@example.test',matkhau:'Matkhau@12345',confirm_password:'Matkhau@12346'};
+    for(const [name,value] of Object.entries(fields))if(name!=='sdt')await page.locator(`#registerForm [name="${name}"]`).fill(value);
     const agree=page.locator('#registerForm input[type=checkbox]');if(await agree.count())await agree.first().check();
     reset();await page.locator('#registerForm [type=submit]').click();
     await page.getByRole('alert').filter({hasText:'Mật khẩu xác nhận không khớp!'}).waitFor();
     assert(!posts['/api/auth/register'],'Mismatched password is not sent');
-    await page.locator('[name="confirm_password"]').fill(fields.matkhau);fields.confirm_password=fields.matkhau;
+    await page.locator('#registerForm [name="confirm_password"]').fill(fields.matkhau);fields.confirm_password=fields.matkhau;
     reset();await page.locator('#registerForm [type=submit]').dblclick();
     await page.getByRole('alert').filter({hasText:'SĐT này đã được đăng ký'}).waitFor();
     assert(posts['/api/auth/register']===1,'Double click registers once: '+posts['/api/auth/register']);
-    for(const [name,value] of Object.entries(fields))assert(await page.locator(`[name="${name}"]`).inputValue()===value,'Register keeps '+name);
+    for(const [name,value] of Object.entries(fields))assert(await page.locator(`#registerForm [name="${name}"]`).inputValue()===value,'Register keeps '+name);
     assert(new URL(page.url()).pathname==='/auth/register','Stays on register after error');
     await page.screenshot({path:`${out}/p103-register-error-390.png`,fullPage:true});
     checks.push('Register: mismatch blocked client-side, duplicate phone message, one POST on double click, all fields kept');

@@ -25,6 +25,7 @@ nhanvien_calam = db.Table('nhanvien_calam',
 # bảng khách hàng
 class KhachHang(db.Model):
     __tablename__ = 'khachhang'
+    __table_args__ = (db.CheckConstraint('auth_version >= 1', name='ck_khachhang_auth_version'),)
     makh = db.Column(db.Integer, primary_key=True)      
     hoten = db.Column(db.String(100), nullable=False)
     sdt = db.Column(db.String(20), unique=True, nullable=True)
@@ -32,6 +33,7 @@ class KhachHang(db.Model):
     email = db.Column(db.String(100), unique=True, nullable=True)
     taikhoan = db.Column(db.String(50), unique=True, nullable=False)
     matkhau = db.Column(db.String(255), nullable=False)    # lưu hash
+    auth_version = db.Column(db.Integer, nullable=False, default=1, server_default='1')
     anhdaidien = db.Column(db.String(255))
     ngaytao = db.Column(db.DateTime, default=vn_now)
     trangthai = db.Column(db.String(20), default='pending')
@@ -40,9 +42,33 @@ class KhachHang(db.Model):
     otp_code = db.Column(db.String(10), comment='Lưu mã OTP gửi đến email')
     otp_expire = db.Column(db.DateTime, comment='Lưu thời điểm hết hạn của mã OTP')
 
+
+class CustomerAccountActivation(db.Model):
+    """Online activation of a counter profile (trangthai='offline').
+
+    Holds the in-progress form and the email OTP until it is verified; tokens
+    and OTPs are stored as hashes. One row per profile, reused per attempt.
+    """
+    __tablename__ = 'customer_account_activation'
+    __table_args__ = (db.Index('uq_customer_activation_token', 'token_hash', unique=True),)
+    makh = db.Column(db.Integer, db.ForeignKey('khachhang.makh'), primary_key=True)
+    token_hash = db.Column(db.String(64))
+    token_expires_at = db.Column(db.DateTime)
+    pending_hoten = db.Column(db.String(100))
+    pending_email = db.Column(db.String(100))
+    pending_password_hash = db.Column(db.String(255))
+    otp_hash = db.Column(db.String(255))
+    otp_expires_at = db.Column(db.DateTime)
+    otp_attempts = db.Column(db.Integer, nullable=False, default=0, server_default='0')
+    otp_sent_at = db.Column(db.DateTime)
+    otp_send_count = db.Column(db.Integer, nullable=False, default=0, server_default='0')
+    completed_at = db.Column(db.DateTime)
+    updated_at = db.Column(db.DateTime, nullable=False, default=vn_now)
+
 # bảng nhân viên
 class NhanVien(db.Model):
     __tablename__ = 'nhanvien'
+    __table_args__ = (db.CheckConstraint('auth_version >= 1', name='ck_nhanvien_auth_version'),)
     manv = db.Column(db.Integer, primary_key=True)  
     hoten = db.Column(db.String(100), nullable=False)
     sdt = db.Column(db.String(20), unique=True, nullable=True)  
@@ -50,6 +76,7 @@ class NhanVien(db.Model):
     email = db.Column(db.String(100), unique=True, nullable=True)   
     taikhoan = db.Column(db.String(50), unique=True, nullable=False)
     matkhau = db.Column(db.String(255), nullable=False)    # lưu hash   
+    auth_version = db.Column(db.Integer, nullable=False, default=1, server_default='1')
     anhnhanvien = db.Column(db.String(255))
     macv = db.Column(db.Integer, db.ForeignKey('chucvu.macv'), nullable=False)
     ngaytao = db.Column(db.DateTime, default=vn_now)
@@ -605,7 +632,7 @@ from .operations_models import (Branch, BranchMembership, BranchGeoPolicy,
     PayrollPeriod, PayrollLine, PayrollAdjustment, PayrollCommissionClaim, OperationsAudit)
 from .operations_models import PayrollCommissionDelta
 from .crm_models import CustomerPreference, CustomerPreferenceAudit, RecommendationImpression, RecommendationTiming
-from .release_models import AuthRateBucket, ReportExportAudit, WorkerHeartbeat, AppointmentOutcome
+from .release_models import AuthRateBucket, PaymentSyncState, ReportExportAudit, WorkerHeartbeat, AppointmentOutcome
 from .ai_chat_models import AIChatJob
 from .skin_models import SkinAnalysis  # noqa: E402,F401
 from .iot_models import CustomerRFIDCard, RFIDEnrollment  # noqa: E402,F401

@@ -8,6 +8,7 @@ from threading import RLock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.time_utils import vn_now
 import conftest
+from app.services.auth_session_service import bind_session_version
 from flask import g, jsonify, request, session, redirect
 from flask_jwt_extended import create_access_token
 from app.extensions import db
@@ -175,7 +176,7 @@ def main():
         kind = 'customer' if role in ('customer', 'silver') else 'staff'
         key = 'TEST_SILVER_ID' if role == 'silver' else 'TEST_CUSTOMER_ID' if kind=='customer' else f'TEST_{role.upper()}_ID'
         uid = app.config[key]
-        session.update(user_id=uid,user_type=kind)
+        session.update(user_id=uid,user_type=kind); bind_session_version()
         if kind=='staff':
             with app.app_context():
                 actor = db.session.get(NhanVien, uid)
@@ -244,7 +245,7 @@ def main():
     try:
         # Browser route.fetch and normal navigation can keep separate sockets
         # alive. A single-threaded development server can block accepting one.
-        app.run(host='127.0.0.1',port=args.port,debug=False,use_reloader=False,threaded=True)
+        app.run(host='127.0.0.1',port=args.port,debug=False,use_reloader=False,threaded=False)
     finally:
         fixture.close()
 

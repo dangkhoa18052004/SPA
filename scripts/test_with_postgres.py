@@ -59,7 +59,8 @@ def main():
         command([initdb, '-D', data, '-A', 'trust', '-U', 'binspa_test', '--no-locale', '--encoding=UTF8'])
         command([ctl, '-D', data, '-l', directory / 'server.log', '-o', f'-h 127.0.0.1 -p {port} -c fsync=off', '-w', 'start'])
         started = True
-        environment = dict(os.environ, TEST_LOYALTY_POSTGRES_URL=f'postgresql://binspa_test@127.0.0.1:{port}/postgres', PYTHONDONTWRITEBYTECODE='1')
+        environment = dict(os.environ, TEST_LOYALTY_POSTGRES_URL=f'postgresql://binspa_test@127.0.0.1:{port}/postgres',
+                           PYTHONDONTWRITEBYTECODE='1', PYTHON_DOTENV_DISABLED='1', PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
         test_args = args.pytest_args
         if test_args and test_args[0] == '--':
             test_args = test_args[1:]

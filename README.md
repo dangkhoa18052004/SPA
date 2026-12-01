@@ -169,6 +169,16 @@ Firmware dùng `API_BASE_URL=https://binspa.id.vn` và chứng chỉ CA hợp l�
 
 ### 4. Khởi tạo database và quản trị viên
 
+Build và vận hành database là hai bước riêng. `build.sh` chỉ cài dependency và build frontend; không chạy migration hoặc tạo admin.
+
+Sau khi xác nhận đúng database và có bản sao lưu, chạy migration riêng với revision hiện tại chính xác (database mới dùng `empty`):
+
+```powershell
+python scripts/upgrade_database.py --database-name binspa_demo --expected-revision empty
+```
+
+Tên database ở ví dụ là dữ liệu giả. Runner dừng nếu sai tên, revision không khớp, schema chưa được quản lý hoặc đang có runner khác giữ khóa PostgreSQL. Bootstrap admin vẫn là lệnh riêng; không chạy tự động trong build. Khi áp dụng cho môi trường vận hành cần duyệt schema/config/deploy theo `AGENTS.md`.
+
 Với **database mới** đã tạo ở bước chuẩn bị:
 
 ```bash
@@ -177,6 +187,28 @@ python create_admin.py
 ```
 
 Nếu dùng database đã có dữ liệu, xem [hướng dẫn migration](docs/DATABASE_MIGRATIONS.md) và sao lưu trước khi nâng cấp. Không dùng `db.create_all()` thay cho lịch sử migration.
+
+Các thay đổi bảo mật và vận hành trong đợt 01/12/2026:
+
+- Mật khẩu mới có 12–128 ký tự, giữ nguyên khoảng trắng. Đăng nhập vẫn hỗ trợ mật khẩu cũ; không tự khóa người dùng chỉ vì độ dài cũ.
+- Hồ sơ tạo nhanh mang trạng thái `offline`, dùng cho nghiệp vụ tại quầy. Không có mật khẩu mặc định từ số điện thoại. Khách liên hệ spa xác minh trước khi được admin thiết lập quyền online; tự đăng ký lại số điện thoại không nhận được hồ sơ cũ. Mật khẩu mặc định cũ cũng bị chặn đăng nhập ngay trước backfill; email liên hệ chưa được xác minh của nhóm này không nhận challenge khôi phục. Admin kích hoạt qua form sửa hồ sơ cần mật khẩu mới và xác nhận đã xác minh; khóa/mở khóa hồ sơ tại quầy giữ trạng thái chưa kích hoạt (`offline_blocked`/`offline`).
+- Verify OTP nhận `{email, otp_code}`. Reset nhận `{identifier, reset_code, matkhau}`; identifier là email hoặc số điện thoại đã yêu cầu mã. Không còn reset chỉ bằng mã toàn cục.
+- JWT/cookie chứa `auth_version`. Reset, đổi mật khẩu, admin đặt mật khẩu hoặc khóa tài khoản thu hồi phiên cũ. Token/cookie trước đợt chuyển đổi phải đăng nhập lại. Web/worker phải dùng cùng artifact/schema; không hạ code về bản bỏ qua version sau khi đã thu hồi phiên.
+- `AUTH_RATE_LIMIT_ENABLED` mặc định bật; production từ chối khởi động nếu tắt. Giới hạn IP và tài khoản lưu trong DB, trả `429`/`Retry-After`, lỗi kho đếm trả `503`. Chỉ cấu hình `TRUSTED_PROXY_HOPS` theo số proxy tin cậy thực tế.
+- `notification-worker` chạy độc lập các nhánh email, tự hủy no-show, dọn bucket và SePay. Thiếu Resend key không dừng tác vụ khác; `--email-only` hoặc `--appointment-id` yêu cầu có key. Mỗi nhánh có heartbeat riêng khi bật observability.
+- GET hóa đơn/trạng thái gói chỉ đọc DB. Cần chạy worker để đối soát SePay nếu webhook chưa tới; local không chạy worker sẽ chờ webhook hoặc lệnh đối soát chủ đích. SePay v1 chia cửa sổ theo thời gian, lưu checkpoint/lease và quét chồng lặp 48 giờ. Backlog sau lần khởi tạo tiếp tục được đọc kể cả downtime dài; dữ liệu trước mốc khởi tạo cần backfill được duyệt riêng. Một giây chạm 5.000 giao dịch dừng với mã cần đối soát, không bỏ qua.
+- Các request SePay được giãn cách 0,4 giây để tránh vượt [giới hạn API v1](https://developer.sepay.vn/vi/sepay-api/v1/gioi-thieu). Khi nhận 429, worker giữ checkpoint và dùng lease hiện có để chia sẻ thời gian chờ từ `x-sepay-userapi-retry-after` giữa các process; các tác vụ khác tiếp tục chạy. Khởi động lại worker sau khi thay code để nạp cơ chế này.
+- Billing và lịch cá nhân nhận `page`, `page_size` (1–100, mặc định 20), trả `page`, `page_size`, `total`. Billing giữ `stats` trên toàn tập đã lọc. Lịch cá nhân thêm `status` và `date=YYYY-MM-DD`. Thứ tự có ID để giữ ổn định khi thời điểm trùng.
+
+Rà mật khẩu mặc định cũ bằng dry run theo batch (không gửi email, chỉ in ID nội bộ và số lượng):
+
+```powershell
+python -m flask --app wsgi:app retire-default-passwords --batch-size 20 --after-id 0
+```
+
+Lưu `next_after_id` để tiếp tục batch. Chỉ sau khi đã duyệt danh sách đích, thêm `--apply --customer-id <ID>` cho từng ID được chọn; chạy lại không đổi tài khoản đã xử lý. Chế độ apply thay mật khẩu mặc định đã xác minh bằng hash, chuyển hồ sơ về `offline` và thu hồi phiên, giữ ID cùng dữ liệu nghiệp vụ. Chưa chạy công cụ này trên dữ liệu vận hành trong đợt sửa code.
+
+Workflow hoàn tiền H04 được hoãn theo quyết định chủ dự án. Ghi chú cần hoàn/đối soát hiện có vẫn cần xử lý thủ công; không xem đây là workflow hoàn tiền đã hoàn tất.
 
 ### 5. Chạy ứng dụng
 

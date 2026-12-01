@@ -275,7 +275,7 @@ def gift_service_once(record_id, data, staff, request_key=None):
         raise AppointmentValidationError('Liệu trình đã bị hủy')
     if data.get('makh', record.makh) != record.makh:
         raise AppointmentValidationError('Khách hàng không khớp liệu trình')
-    if record.customer.trangthai != 'active':
+    if record.customer.trangthai not in ('active', 'offline'):
         raise AppointmentValidationError('Khách hàng không tồn tại hoặc đã ngừng hoạt động')
     existing = TheLieuTrinhItem.query.filter_by(gift_request_key=request_key).first() if request_key else None
     service = db.session.get(DichVu, positive_int(data.get('madv')))

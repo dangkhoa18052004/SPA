@@ -23,6 +23,9 @@ jobs:
       APP_ENV: testing
       TEST_LOYALTY_POSTGRES_URL: postgresql://binspa_test:isolated-test-password@127.0.0.1:5432/binspa_test
       PYTHONDONTWRITEBYTECODE: '1'
+      PYTHON_DOTENV_DISABLED: '1'
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
       TZ: Asia/Ho_Chi_Minh
     steps:
       - uses: actions/checkout@v4
@@ -36,19 +39,31 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0
+      - name: Install PostgreSQL 17 tools for the real backup/restore gate
+        run: |
+          sudo apt-get install -y postgresql-common ca-certificates
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update
+          sudo apt-get install -y postgresql-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
       - run: pip install -r requirements-dev.txt
       - run: npm --prefix frontend ci --no-fund
+      - run: npm install --global @playwright/cli@0.1.22
       - run: npm --prefix frontend run build
       - run: npm --prefix frontend test
       - run: node --test tests/*.test.cjs
       - run: python -m pytest -q --disable-warnings
       - run: python scripts/check_ui.py --suite ci
+      - run: python scripts/check_ui.py --suite admin
+      - run: python scripts/check_ui.py --suite customer
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ui-browser-screenshots
           path: |
-            .test-tmp/ui-check-*/*.log
+            .test-tmp/ui-check-*/**/*.log
+            .test-tmp/ui-check-*/**/*.png
+            .test-tmp/ui-check-*/**/*.yml
             .test-tmp/operations-browser-*/*.png
             .test-tmp/phase4-browser-*/*.png
             .test-tmp/phase5-browser-*/*.png
@@ -56,3 +71,7 @@ jobs:
             .test-tmp/phase6-browser-*/*.png
             .test-tmp/ai-chat-navigation-*/*.png
             .test-tmp/admin-care-browser-*/*.png
+            .test-tmp/admin-*/*.png
+            .test-tmp/customer-ui/**/*.png
+            .test-tmp/customer-ui-reviews/**/*.png
+            .test-tmp/*restore*/*.json
