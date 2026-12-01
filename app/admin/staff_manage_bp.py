@@ -6,6 +6,9 @@ from werkzeug.security import generate_password_hash
 from ..services.upload_service import InvalidUploadError, save_validated_image
 from ..services import review_service
 from ..services.appointment_service import technician_clause
+from ..services.auth_validation import json_object, text_field, new_password
+from sqlalchemy.exc import IntegrityError
+import secrets
 
 staff_manage_bp = Blueprint("staff_manage", __name__)
 
@@ -24,6 +27,7 @@ def add_staff():
     
     if not all([taikhoan, matkhau, hoten, macv, role]):
         return jsonify({"msg": "Thiếu thông tin bắt buộc"}), 400
+    new_password(matkhau)
         
     if NhanVien.query.filter_by(taikhoan=taikhoan).first(): 
         return jsonify({"msg": "Tài khoản đã tồn tại"}), 409
@@ -70,8 +74,8 @@ def update_staff(manv):
     
     data = request.form
     matkhau = data.get("matkhau")
-    if matkhau and len(matkhau) < 6:
-        return jsonify({"msg": "Mật khẩu phải có ít nhất 6 ký tự"}), 400
+    if matkhau:
+        new_password(matkhau)
     
     new_taikhoan = data.get("taikhoan")
     if new_taikhoan and new_taikhoan != staff.taikhoan:
@@ -237,10 +241,11 @@ def get_all_customers():
 @staff_manage_bp.route("/customers/add-quick", methods=["POST"])
 @roles_required('letan', 'manager', 'admin') 
 def quick_add_customer():
-
-    data = request.get_json()
-    hoten = data.get("hoten")
-    sdt = data.get("sdt") 
+    data = json_object()
+    hoten = text_field(data, 'hoten', 100)
+    sdt = text_field(data, 'sdt', 20)
+    if not sdt.isascii() or not sdt.isdecimal() or not 10 <= len(sdt) <= 15:
+        return jsonify(msg='Số điện thoại không hợp lệ'), 400
     
     if not hoten or not sdt:
         return jsonify({"msg": "Cần họ tên và SĐT"}), 400
@@ -258,19 +263,26 @@ def quick_add_customer():
         new_customer = KhachHang(
             hoten=hoten,
             sdt=sdt,
-            email=data.get("email"), 
+            # A contact supplied at the counter is not proof of online ownership.
+            email=text_field(data, 'email', 100, required=False) or None,
             taikhoan=sdt,
-            matkhau=generate_password_hash(sdt), 
-            trangthai='active'
+            matkhau=generate_password_hash(secrets.token_urlsafe(48)),
+            trangthai='offline'
         )
         db.session.add(new_customer)
         db.session.commit()
         
         return jsonify({
-            "msg": "Tạo nhanh khách hàng thành công", 
+            "msg": "Đã tạo hồ sơ tại quầy. Khách cần xác minh tại spa để kích hoạt tài khoản online.",
             "makh": new_customer.makh
         }), 201
         
+    except IntegrityError:
+        db.session.rollback()
+        existing_customer = KhachHang.query.filter_by(sdt=sdt).first()
+        if existing_customer:
+            return jsonify(msg='Khách hàng đã tồn tại.', makh=existing_customer.makh), 200
+        return jsonify(msg='Email hoặc tên tài khoản đã tồn tại'), 409
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Lỗi tạo nhanh khách hàng: {e}")
@@ -308,6 +320,7 @@ def add_customer():
     sdt = data.get("sdt")
     taikhoan = data.get("taikhoan")
     matkhau = data.get("matkhau")
+    new_password(matkhau)
     
     email = data.get("email")
     if email == '':
@@ -361,6 +374,16 @@ def edit_customer(makh):
         return jsonify({"msg": "Không tìm thấy khách hàng"}), 404
 
     data = request.get_json()
+    if data.get('matkhau'):
+        new_password(data['matkhau'])
+    status = data.get('trangthai', customer.trangthai)
+    if status not in ('active', 'pending', 'blocked', 'offline', 'offline_blocked'):
+        return jsonify(msg='Trạng thái không hợp lệ'), 400
+    if str(customer.trangthai or '').startswith('offline'):
+        if status in ('active', 'pending') and (status != 'active' or data.get('ownership_verified') is not True or not data.get('matkhau')):
+            return jsonify(msg='Cần xác minh chủ hồ sơ tại spa và thiết lập mật khẩu mới trước khi kích hoạt online'), 409
+        if status == 'blocked':
+            status = 'offline_blocked'
     
     # Kiểm tra SĐT, Email, Tài khoản 
     if data.get("sdt") and data.get("sdt") != customer.sdt and KhachHang.query.filter_by(sdt=data.get("sdt")).first():
@@ -374,7 +397,7 @@ def edit_customer(makh):
         customer.email = data.get("email", customer.email)
         customer.diachi = data.get("diachi", customer.diachi)
         customer.taikhoan = data.get("taikhoan", customer.taikhoan)
-        customer.trangthai = data.get("trangthai", customer.trangthai)
+        customer.trangthai = status
         
         # Chỉ cập nhật mật khẩu nếu có nhập
         if data.get("matkhau"):
@@ -399,8 +422,13 @@ def update_customer_status(makh):
     data = request.get_json()
     new_status = data.get("trangthai")
     
-    if new_status not in ['active', 'pending', 'blocked']:
+    if new_status not in ['active', 'pending', 'blocked', 'offline', 'offline_blocked']:
         return jsonify({"msg": "Trạng thái không hợp lệ"}), 400
+    if str(customer.trangthai or '').startswith('offline'):
+        if new_status in ('active', 'pending'):
+            return jsonify(msg='Hồ sơ tại quầy cần được admin xác minh và đặt mật khẩu mới trong form sửa hồ sơ'), 409
+        if new_status == 'blocked':
+            new_status = 'offline_blocked'
 
     try:
         customer.trangthai = new_status

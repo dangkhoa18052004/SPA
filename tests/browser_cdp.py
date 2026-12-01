@@ -1,7 +1,26 @@
 """Shared CDP transport for isolated browser checks; not a standalone suite."""
 import json
+import os
 import socket
+import subprocess
 import time
+
+
+def stop_browser(process):
+    """Stop only the browser process tree started by this harness."""
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
+                creationflags=subprocess.CREATE_NO_WINDOW)
+        else:
+            process.kill()
+        process.wait(timeout=10)
 
 
 def free_port():

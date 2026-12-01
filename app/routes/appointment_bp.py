@@ -6,7 +6,7 @@ from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import jwt_required, get_jwt_identity
 
 from ..extensions import db
-from ..decorators import customer_required
+from ..decorators import customer_required, login_required
 from flask import g
 from ..models import (
     ChucVu,
@@ -19,6 +19,8 @@ from ..models import (
     AppointmentStatus,
 )
 from ..services import appointment_service, prepay_service
+from sqlalchemy.orm import selectinload, joinedload
+from ..models import HoaDon
 from ..services.appointment_service import (
     AppointmentServiceError,
     AppointmentNotFoundError,
@@ -134,7 +136,7 @@ def _customer_notes(ghichu):
 
 
 @appointment_bp.route("/my-appointments", methods=["GET"])
-@jwt_required()
+@customer_required
 def get_my_appointments():
     """Lấy danh sách lịch hẹn của khách hàng hiện tại."""
     identity = get_jwt_identity()
@@ -144,12 +146,40 @@ def get_my_appointments():
         return jsonify({"success": False, "message": "Không tìm thấy mã khách hàng trong token"}), 401
 
     try:
+        from ..services.billing_service import pagination
+        query = LichHen.query.filter_by(makh=makh)
+        status = request.args.get('status', 'all')
+        if status != 'all':
+            if status not in AppointmentStatus.ALL:
+                return jsonify(success=False, message='Trạng thái lịch hẹn không hợp lệ'), 400
+            query = query.filter(LichHen.trangthai.in_(AppointmentStatus.filter_values(status)))
+        day = request.args.get('date')
+        if day:
+            try:
+                start = datetime.strptime(day, '%Y-%m-%d')
+            except ValueError:
+                return jsonify(success=False, message='Ngày không hợp lệ'), 400
+            query = query.filter(LichHen.ngaygio >= start, LichHen.ngaygio < start + timedelta(days=1))
+        try:
+            pagination(request.args)
+        except ValueError as error:
+            return jsonify(success=False, message=str(error)), 400
+        total = query.count()
+        page, page_size = pagination(request.args, total)
         appointments = (
-            LichHen.query.filter_by(makh=makh)
-            .order_by(LichHen.ngaygio.desc())
+            query
+            .options(selectinload(LichHen.chitiet).joinedload(ChiTietLichHen.dichvu), joinedload(LichHen.nhanvien))
+            .order_by(LichHen.ngaygio.desc(), LichHen.malh.desc())
+            .offset((page - 1) * page_size).limit(page_size)
             .all()
         )
 
+        ids = [apt.malh for apt in appointments]
+        coverage = {}
+        for usage in LieuTrinhUsage.query.filter(LieuTrinhUsage.malh.in_(ids),
+                LieuTrinhUsage.state.in_(('reserved', 'consumed'))).all() if ids else []:
+            coverage.setdefault(usage.malh, set()).add(usage.madv)
+        invoices = {row.malh: row for row in HoaDon.query.filter(HoaDon.malh.in_(ids)).all()} if ids else {}
         result = []
         for apt in appointments:
             services = [
@@ -162,15 +192,9 @@ def get_my_appointments():
             if apt.manv:
                 if apt.nhanvien:
                     staff_name = apt.nhanvien.hoten
-                else:
-                    staff = NhanVien.query.get(apt.manv)
-                    if staff:
-                        staff_name = staff.hoten
-
-            covered = {u.madv for u in LieuTrinhUsage.query.filter(
-                LieuTrinhUsage.malh == apt.malh, LieuTrinhUsage.state.in_(('reserved', 'consumed'))).all()}
+            covered = coverage.get(apt.malh, set())
             editable = appointment_service.customer_can_modify(apt)
-            invoice = prepay_service.summary(apt)
+            invoice = prepay_service.summary(apt, invoices[apt.malh]) if apt.malh in invoices else None
             result.append({
                 "malh": apt.malh,
                 "ngaygio": vn_iso(apt.ngaygio),
@@ -187,7 +211,7 @@ def get_my_appointments():
                 **_customer_notes(apt.ghichu),
             })
 
-        return jsonify({"success": True, "appointments": result}), 200
+        return jsonify(success=True, appointments=result, page=page, page_size=page_size, total=total, status=status), 200
 
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy danh sách lịch hẹn: {e}", exc_info=True)
@@ -195,11 +219,12 @@ def get_my_appointments():
 
 
 @appointment_bp.route("/<int:malh>/cancel", methods=["PUT", "POST"])
-@jwt_required()
+@login_required
 def cancel_my_appointment(malh):
     """Khách hàng hoặc nhân viên hủy lịch hẹn."""
-    identity = get_jwt_identity()
-    user_id, role = _parse_jwt_user_id(identity)
+    user = g.current_user
+    user_id = user.makh if g.current_user_type == 'customer' else user.manv
+    role = 'customer' if g.current_user_type == 'customer' else user.role
 
     if not user_id:
         return jsonify({"success": False, "message": "Không tìm thấy danh tính người dùng trong token"}), 401
@@ -234,7 +259,7 @@ def cancel_my_appointment(malh):
 
 
 @appointment_bp.route("/<int:malh>/services", methods=["PUT"])
-@jwt_required()
+@customer_required
 def change_my_appointment_services(malh):
     """Khách đổi dịch vụ của lịch hẹn trước giờ hẹn."""
     user_id, role = _parse_jwt_user_id(get_jwt_identity())

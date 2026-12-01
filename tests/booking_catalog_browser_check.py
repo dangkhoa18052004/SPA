@@ -19,11 +19,12 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import websocket
+from app.services.auth_session_service import bind_session_version
 from flask import session
 from flask_jwt_extended import create_access_token
 from werkzeug.serving import make_server, WSGIRequestHandler
 import conftest
-from browser_cdp import Browser, free_port
+from browser_cdp import Browser, free_port, stop_browser
 from app.extensions import db
 from app.models import DanhMucDichVu, DichVu, CaLam, nhanvien_calam, LichHen, ChiTietLichHen
 from app.services import appointment_service, email_service
@@ -59,7 +60,7 @@ def main():
 
     @app.before_request
     def bootstrap_session():
-        session.update(user_id=app.config['TEST_CUSTOMER_ID'], user_type='customer')
+        session.update(user_id=app.config['TEST_CUSTOMER_ID'], user_type='customer'); bind_session_version()
 
     class QuietHandler(WSGIRequestHandler):
         def log(self, *a, **k): pass
@@ -148,7 +149,7 @@ def main():
         raise
     finally:
         if ws: ws.close()
-        server.shutdown(); process.terminate(); process.wait(timeout=10)
+        server.shutdown(); stop_browser(process)
         fixture.close()
 
 

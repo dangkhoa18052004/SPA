@@ -1,4 +1,5 @@
 import os
+os.environ['PYTHON_DOTENV_DISABLED'] = '1'
 from datetime import date, time
 import pytest
 from flask_jwt_extended import create_access_token
@@ -35,6 +36,11 @@ def isolate_external_providers(monkeypatch):
 @pytest.fixture()
 def app():
     upload_folder = os.path.join(os.getcwd(), "tests", "runtime_uploads")
+    slot = os.environ.get('BINSPA_TEST_SLOT')
+    if slot is not None:
+        if slot not in {'0', '1', '2', '3'}:
+            raise RuntimeError('BINSPA_TEST_SLOT must be 0, 1, 2 or 3')
+        upload_folder = os.path.join(os.getcwd(), '.test-tmp', 'backend-uploads-' + slot)
     os.makedirs(upload_folder, exist_ok=True)
     application = create_app({
         "TESTING": True,

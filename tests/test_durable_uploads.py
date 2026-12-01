@@ -57,9 +57,10 @@ def test_skin_upload_rolls_back_when_analysis_commit_fails(enabled, client, cust
         raise SQLAlchemyError('Synthetic transaction failure')
     with monkeypatch.context() as scoped:
         scoped.setattr(db.session, 'commit', fail)
-        with pytest.raises(SQLAlchemyError):
-            client.post(API, headers=customer_auth_headers,
-                data={'image': (photo(), 'skin.jpg'), 'consent': skin.CONSENT_VERSION}, content_type='multipart/form-data')
+        response = client.post(API, headers=customer_auth_headers,
+            data={'image': (photo(), 'skin.jpg'), 'consent': skin.CONSENT_VERSION}, content_type='multipart/form-data')
+        assert response.status_code == 500 and response.is_json
+        assert 'Synthetic transaction failure' not in response.get_data(as_text=True)
     with enabled.app_context():
         assert StoredUpload.query.count() == 0 and SkinAnalysis.query.count() == 0
 

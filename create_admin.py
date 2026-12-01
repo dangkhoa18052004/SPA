@@ -9,6 +9,7 @@ import sys
 from app import create_app, db
 from app.models import NhanVien, ChucVu
 from werkzeug.security import generate_password_hash
+from app.services.auth_validation import new_password
 
 def create_admin():
     app = create_app()
@@ -36,8 +37,7 @@ def create_admin():
                 "Thiếu ADMIN_INITIAL_PASSWORD. Hãy cấu hình biến môi trường "
                 "khi chạy không tương tác."
             )
-        if len(initial_password) < 12:
-            raise ValueError("ADMIN_INITIAL_PASSWORD phải có ít nhất 12 ký tự")
+        new_password(initial_password)
 
         admin_email = os.getenv("ADMIN_INITIAL_EMAIL") or None
         admin_phone = os.getenv("ADMIN_INITIAL_PHONE") or None
@@ -90,9 +90,6 @@ def create_admin():
 if __name__ == '__main__':
     try:
         create_admin()
-    except Exception as e:
-        print("=" * 60)
-        print(f"❌ LỖI: {str(e)}")
-        print("=" * 60)
-        import traceback
-        traceback.print_exc()
+    except Exception as error:
+        print(f"Không thể khởi tạo admin ({type(error).__name__}). Kiểm tra cấu hình và database đích.", file=sys.stderr)
+        sys.exit(1)

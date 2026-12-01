@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import conftest
+from app.services.auth_session_service import bind_session_version
 from flask import jsonify, session
 from flask_jwt_extended import create_access_token
 from app.extensions import db
@@ -28,7 +29,7 @@ def main():
         kind = 'customer' if role == 'customer' else 'staff'
         uid = app.config['TEST_CUSTOMER_ID' if kind == 'customer' else 'TEST_ADMIN_ID']
         session.clear()
-        session.update(user_id=uid, user_type=kind)
+        session.update(user_id=uid, user_type=kind); bind_session_version()
         if kind == 'staff': session['user_role'] = 'admin'
         return jsonify(access_token=create_access_token(identity=f'{kind}:{uid}'))
 
@@ -43,7 +44,7 @@ def main():
     with app.app_context():
         SkinServiceMap.__table__.drop(db.engine)
 
-    try: app.run(host='127.0.0.1', port=59150, debug=False, use_reloader=False)
+    try: app.run(host='127.0.0.1', port=59150, debug=False, use_reloader=False, threaded=False)
     finally: fixture.close()
 
 

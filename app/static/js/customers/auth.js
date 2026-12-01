@@ -11,11 +11,15 @@ function authReturnTarget() {
     return window.CustomerAuth?.safeRedirectPath(target) || '/';
 }
 function authStepUrl(path) { return `${path}?redirect=${encodeURIComponent(authReturnTarget())}`; }
+// Multi-step pages keep several forms; only the visible one receives busy state and alerts.
+function activeForm() {
+    return [...document.querySelectorAll('form')].find(form => !form.closest('[hidden]')) || document.querySelector('form');
+}
 async function authFetch(url, options) {
     // Retain one request while a form is waiting for a response. Each caller
     // receives its own clone so a repeated submit cannot consume the same body.
     if (!pendingAuthRequests.has(url)) {
-        const form = document.querySelector('form');
+        const form = activeForm();
         const buttons = [...(form?.querySelectorAll('button:not(:disabled)') || [])];
         form?.setAttribute('aria-busy', 'true');
         buttons.forEach(button => button.disabled = true);
@@ -25,7 +29,14 @@ async function authFetch(url, options) {
             buttons.forEach(button => button.disabled = false);
         }));
     }
-    return (await pendingAuthRequests.get(url)).clone();
+    const response = (await pendingAuthRequests.get(url)).clone();
+    if (response.status === 429) {
+        const body = await response.json();
+        const wait = Number(response.headers.get('Retry-After')) || 60;
+        body.message = `${body.message || 'Bạn đã thử quá nhiều lần.'} Thử lại sau ${wait} giây.`;
+        return new Response(JSON.stringify(body), {status: 429, headers: response.headers});
+    }
+    return response;
 }
 
 function togglePassword() {
@@ -40,6 +51,17 @@ function togglePassword() {
     button?.setAttribute('aria-label', visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
 }
 
+function togglePasswordFor(inputId, button) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const visible = input.type === 'password';
+    input.type = visible ? 'text' : 'password';
+    const icon = button?.querySelector('i');
+    icon?.classList.toggle('fa-eye', !visible);
+    icon?.classList.toggle('fa-eye-slash', visible);
+    button?.setAttribute('aria-pressed', String(visible));
+}
+
 // Auto-hide alerts after 5 seconds
 document.addEventListener('DOMContentLoaded', function() {
     const authNotice = sessionStorage.getItem('auth_notice');
@@ -48,7 +70,7 @@ document.addEventListener('DOMContentLoaded', function() {
         showAlert('error', authNotice);
     }
 
-    const alerts = document.querySelectorAll('.alert');
+    const alerts = document.querySelectorAll('.alert:not([data-static])');
     alerts.forEach(alert => {
         setTimeout(() => {
             alert.style.opacity = '0';
@@ -105,7 +127,125 @@ if (loginForm) {
     });
 }
 
-// ==================== REGISTRATION ====================
+// ==================== REGISTRATION STEPS ====================
+// Step 1 checks the phone; the server decides: register, activate a counter profile, or log in.
+const phoneCheckForm = document.getElementById('phoneCheckForm');
+const REGISTER_STEPS = ['phoneCheckForm', 'accountExistsStep', 'activationForm', 'registerForm'];
+const REGISTER_TITLES = {
+    phoneCheckForm: 'Đăng ký tài khoản', accountExistsStep: 'Bạn đã có tài khoản',
+    activationForm: 'Tạo tài khoản', registerForm: 'Đăng ký tài khoản',
+};
+let registerPhone = '';
+
+function showRegisterStep(id) {
+    REGISTER_STEPS.forEach(step => {
+        const el = document.getElementById(step);
+        if (el) el.hidden = step !== id;
+    });
+    document.querySelector('.alert:not([data-static])')?.remove();
+    const title = document.getElementById('registerTitle');
+    if (title) title.textContent = REGISTER_TITLES[id] || title.textContent;
+    document.getElementById(id)?.querySelector('input:not([readonly]):not([type=hidden]), a, button')?.focus();
+}
+
+function restartRegister() {
+    registerPhone = '';
+    try { sessionStorage.removeItem('activation_token'); } catch (_) { /* storage optional */ }
+    ['activationForm', 'registerForm'].forEach(id => document.getElementById(id)?.reset());
+    showRegisterStep('phoneCheckForm');
+}
+
+function routePhoneStatus(result) {
+    document.querySelectorAll('[data-phone-label]').forEach(el => { el.textContent = registerPhone; });
+    if (result.status === 'new') {
+        const sdt = document.getElementById('sdt');
+        if (sdt) sdt.value = registerPhone;
+        showRegisterStep('registerForm');
+    } else if (result.status === 'activation_required') {
+        // Profile exists without an account: prefilled form, name editable, phone locked.
+        sessionStorage.setItem('activation_token', result.activation_token);
+        document.getElementById('act_hoten').value = result.hoten || '';
+        document.getElementById('act_sdt').value = result.sdt || registerPhone;
+        showRegisterStep('activationForm');
+    } else {
+        const box = document.getElementById('accountExistsMessage');
+        if (box) box.textContent = result.message;
+        const forgot = document.getElementById('existsForgotLink');
+        if (forgot) forgot.hidden = result.status !== 'account_exists';
+        showRegisterStep('accountExistsStep');
+        try { sessionStorage.setItem('reset_identifier', registerPhone); } catch (_) { /* storage optional */ }
+    }
+}
+
+async function checkRegisterPhone(sdt) {
+    try {
+        const response = await authFetch('/api/auth/register/check-phone', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sdt}),
+        });
+        const result = await response.json();
+        if (!result.success) {
+            showAlert('error', result.message || 'Không thể kiểm tra số điện thoại.');
+            return;
+        }
+        registerPhone = sdt;
+        routePhoneStatus(result);
+    } catch (error) {
+        console.error('Phone check error:', error);
+        showAlert('error', 'Có lỗi xảy ra. Vui lòng thử lại!');
+    }
+}
+
+if (phoneCheckForm) {
+    localStorage.setItem('booking.auth-return', JSON.stringify({path: authReturnTarget(), at: Date.now()}));
+    document.querySelectorAll('[data-restart-register]').forEach(button => button.addEventListener('click', restartRegister));
+    phoneCheckForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        const sdt = document.getElementById('check_sdt').value.replace(/\s+/g, '');
+        if (!/^[0-9]{10,15}$/.test(sdt)) {
+            showAlert('error', 'Số điện thoại phải gồm 10–15 chữ số!');
+            return;
+        }
+        checkRegisterPhone(sdt);
+    });
+}
+
+const activationForm = document.getElementById('activationForm');
+if (activationForm) {
+    activationForm.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(activationForm));
+        data.hoten = (data.hoten || '').trim();
+        data.email = (data.email || '').trim();
+        if (!data.hoten) return showAlert('error', 'Vui lòng nhập họ và tên!');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return showAlert('error', 'Email không hợp lệ!');
+        if (data.matkhau.length < 12 || data.matkhau.length > 128) return showAlert('error', 'Mật khẩu phải có từ 12 đến 128 ký tự!');
+        if (data.matkhau !== data.confirm_matkhau) return showAlert('error', 'Mật khẩu xác nhận không khớp!');
+        if (!data.agree_terms) return showAlert('error', 'Vui lòng đồng ý với điều khoản dịch vụ.');
+        // The phone is not sent: the server takes it from the verified profile.
+        const body = {activation_token: sessionStorage.getItem('activation_token'), hoten: data.hoten,
+            email: data.email, matkhau: data.matkhau, confirm_matkhau: data.confirm_matkhau};
+        try {
+            const response = await authFetch('/api/auth/activation/details', {
+                method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+            });
+            const result = await response.json();
+            if (result.success || result.code === 'otp_send_failed') {
+                sessionStorage.setItem('activation_email', result.email || data.email);
+                if (!result.success) sessionStorage.setItem('auth_notice', result.message);
+                window.location.href = activationForm.dataset.nextUrl || '/auth/activate/verify-otp';
+            } else if (result.code === 'invalid_session') {
+                showAlert('error', result.message);
+                setTimeout(restartRegister, 2500);
+            } else {
+                showAlert('error', result.message || 'Không thể kích hoạt tài khoản.');
+            }
+        } catch (error) {
+            console.error('Activation error:', error);
+            showAlert('error', 'Có lỗi xảy ra. Vui lòng thử lại!');
+        }
+    });
+}
+
 // ==================== REGISTRATION ====================
 const registerForm = document.getElementById('registerForm');
 if (registerForm) {
@@ -124,8 +264,8 @@ if (registerForm) {
             showAlert('error', 'Mật khẩu xác nhận không khớp!');
             return;
         }
-        if (!/^[0-9]{10}$/.test(data.sdt)) {
-            showAlert('error', 'Số điện thoại phải có 10 chữ số!');
+        if (!/^[0-9]{10,15}$/.test(data.sdt)) {
+            showAlert('error', 'Số điện thoại phải gồm 10–15 chữ số!');
             return;
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
@@ -150,6 +290,9 @@ if (registerForm) {
                 setTimeout(() => {
                     window.location.href = registerForm.dataset.nextUrl || '/auth/verify-otp';
                 }, 2000);
+            } else if (result.code === 'activation_required' && document.getElementById('activationForm')) {
+                // A counter profile appeared for this phone after step 1: switch to the prefilled form.
+                checkRegisterPhone(data.sdt);
             } else {
                 showAlert('error', result.message || 'Đăng ký thất bại!');
             }
@@ -192,13 +335,18 @@ async function verifyOTP() {
         return;
     }
     
+    const otpForm = document.getElementById('otpForm');
+    if (otpForm?.dataset.mode === 'activation') {
+        return verifyActivationOTP(otpForm, otp);
+    }
     try {
         const response = await authFetch('/api/auth/verify-otp', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json'
             },
-            body: JSON.stringify({ otp_code: otp })
+            body: JSON.stringify({ otp_code: otp, email: document.getElementById('otpEmailInput')?.value
+                || sessionStorage.getItem('otp_email') || document.getElementById('otpForm')?.dataset.email })
         });
         
         const result = await response.json();
@@ -216,6 +364,39 @@ async function verifyOTP() {
         }
     } catch (error) {
         console.error('OTP verification error:', error);
+        showAlert('error', 'Có lỗi xảy ra. Vui lòng thử lại!');
+    }
+}
+
+function activationSessionLost(otpForm, message) {
+    sessionStorage.removeItem('activation_token');
+    showAlert('error', message || 'Phiên kích hoạt đã hết hạn. Vui lòng bắt đầu lại.');
+    setTimeout(() => { window.location.href = otpForm.dataset.restartUrl || '/auth/register'; }, 2500);
+}
+
+async function verifyActivationOTP(otpForm, otp) {
+    const token = sessionStorage.getItem('activation_token');
+    if (!token) return activationSessionLost(otpForm);
+    try {
+        const response = await authFetch('/api/auth/activation/verify-otp', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({activation_token: token, otp_code: otp}),
+        });
+        const result = await response.json();
+        if (result.success) {
+            sessionStorage.removeItem('activation_token');
+            sessionStorage.removeItem('activation_email');
+            showAlert('success', result.welcome_voucher?.issued
+                ? 'Kích hoạt tài khoản thành công! Bạn đã nhận quà chào mừng trong Ưu đãi của tôi. Đang chuyển tới trang đăng nhập...'
+                : 'Kích hoạt tài khoản thành công! Đang chuyển tới trang đăng nhập...');
+            setTimeout(() => { window.location.href = otpForm.dataset.nextUrl || '/auth/login'; }, 1500);
+        } else if (result.code === 'invalid_session' || result.code === 'already_completed') {
+            activationSessionLost(otpForm, result.message);
+        } else {
+            showAlert('error', result.message || 'Mã OTP không đúng!');
+        }
+    } catch (error) {
+        console.error('Activation OTP error:', error);
         showAlert('error', 'Có lỗi xảy ra. Vui lòng thử lại!');
     }
 }
@@ -247,8 +428,33 @@ function startResendTimer() {
 }
 
 async function resendOTP() {
+    const otpForm = document.getElementById('otpForm');
+    if (otpForm?.dataset.mode === 'activation') {
+        const token = sessionStorage.getItem('activation_token');
+        if (!token) return activationSessionLost(otpForm);
+        try {
+            const response = await authFetch('/api/auth/activation/resend-otp', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({activation_token: token}),
+            });
+            const result = await response.json();
+            if (result.success) {
+                showAlert('success', 'Đã gửi lại mã OTP. Vui lòng kiểm tra email!');
+                startResendTimer();
+            } else if (result.code === 'invalid_session') {
+                activationSessionLost(otpForm, result.message);
+            } else {
+                showAlert('error', result.message || 'Không thể gửi lại mã OTP!');
+            }
+        } catch (error) {
+            console.error('Activation resend error:', error);
+            showAlert('error', 'Có lỗi xảy ra. Vui lòng thử lại!');
+        }
+        return;
+    }
     // ✅ SỬA LỖI 2: Lấy email từ sessionStorage
-    const email = sessionStorage.getItem('otp_email');
+    const email = document.getElementById('otpEmailInput')?.value || sessionStorage.getItem('otp_email')
+        || document.getElementById('otpForm')?.dataset.email;
     if (!email) {
         showAlert('error', 'Không tìm thấy email. Vui lòng thử đăng ký lại.');
         return;
@@ -307,11 +513,12 @@ if (forgotPasswordForm) {
             const result = await response.json();
             
             if (response.ok) {
+                sessionStorage.setItem('reset_identifier', identifier);
                 if (identifier.includes('@')) {
                     sessionStorage.setItem('reset_email', identifier);
                 }
                 
-                showAlert('success', 'Đã gửi mã khôi phục về email của bạn!');
+                showAlert('success', result.message);
                 setTimeout(() => {
                     window.location.href = authStepUrl('/auth/reset-password');
                 }, 2000);
@@ -332,6 +539,8 @@ if (forgotPasswordForm) {
 // ==================== RESET PASSWORD ====================
 const resetPasswordForm = document.getElementById('resetPasswordForm');
 if (resetPasswordForm) {
+    const identifierInput = resetPasswordForm.querySelector('[name="identifier"]');
+    if (identifierInput) identifierInput.value = sessionStorage.getItem('reset_identifier') || sessionStorage.getItem('reset_email') || '';
     resetPasswordForm.addEventListener('submit', async function(e) {
         e.preventDefault();
         
@@ -343,16 +552,11 @@ if (resetPasswordForm) {
             showAlert('error', 'Mật khẩu xác nhận không khớp!');
             return;
         }
-        if (data.matkhau.length < 6) {
-            showAlert('error', 'Mật khẩu phải có ít nhất 6 ký tự!');
+        if (data.matkhau.length < 12 || data.matkhau.length > 128) {
+            showAlert('error', 'Mật khẩu phải có từ 12 đến 128 ký tự!');
             return;
         }
         
-        const email = sessionStorage.getItem('reset_email');
-        // The server verifies the one-time reset code. An email link opened in
-        // another tab has no sessionStorage from the requesting tab.
-        if (email) data.email = email;
-
         // ✅ SỬA LỖI 1: Đổi tên key từ 'token' thành 'reset_code'
         data.reset_code = data.token; // Copy giá trị
         delete data.token; // Xóa key 'token' cũ
@@ -370,6 +574,8 @@ if (resetPasswordForm) {
             
             if (result.success) {
                 sessionStorage.removeItem('reset_email'); // Dọn dẹp
+                sessionStorage.removeItem('reset_identifier');
+                window.CustomerAuth?.clearLocalSession();
                 showAlert('success', 'Đặt lại mật khẩu thành công!');
                 setTimeout(() => {
                     window.location.href = authStepUrl('/auth/login');
@@ -387,7 +593,7 @@ if (resetPasswordForm) {
 // ==================== UTILITY FUNCTIONS ====================
 function showAlert(type, message) {
     // ... (Code của bạn đã đúng, giữ nguyên)
-    const existingAlert = document.querySelector('.alert');
+    const existingAlert = document.querySelector('.alert:not([data-static])');
     if (existingAlert) {
         existingAlert.remove();
     }
@@ -397,7 +603,7 @@ function showAlert(type, message) {
     alertDiv.className = `alert alert-${type}`;
     alertDiv.textContent = message;
     
-    const form = document.querySelector('form');
+    const form = activeForm();
     if (form) {
         form.insertAdjacentElement('beforebegin', alertDiv);
         if (document.body.classList.contains('customer-ui')) return;

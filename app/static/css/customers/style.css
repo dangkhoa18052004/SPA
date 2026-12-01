@@ -2750,7 +2750,8 @@ body.dark-theme .chat-box .chat-add-btn {
     padding: 20px;
     opacity: 0;
     visibility: hidden;
-    transition: all 0.3s ease;
+    /* Visibility must switch immediately so opening the dialog can move focus. */
+    transition: opacity 0.3s ease;
 }
 
 .quick-view-modal.show {
@@ -2763,7 +2764,8 @@ body.dark-theme .chat-box .chat-add-btn {
     border-radius: 20px;
     max-width: 780px;
     width: 100%;
-    overflow: hidden;
+    max-height: calc(100dvh - 40px);
+    overflow-y: auto;
     position: relative;
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
     border: 1px solid rgba(212, 175, 55, 0.3);
@@ -2784,11 +2786,11 @@ body.dark-theme .quick-view-content {
     position: absolute;
     top: 14px;
     right: 14px;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
-    background: rgba(0, 0, 0, 0.1);
-    border: none;
+    background: #FFFFFF;
+    border: 1px solid #CBD5E1;
     color: #4A5568;
     font-size: 16px;
     cursor: pointer;
@@ -2796,7 +2798,12 @@ body.dark-theme .quick-view-content {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.quick-view-close:focus-visible {
+    outline: 3px solid #3E5B46;
+    outline-offset: 3px;
 }
 
 .quick-view-close:hover {

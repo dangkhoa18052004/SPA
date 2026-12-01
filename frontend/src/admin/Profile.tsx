@@ -5,6 +5,7 @@ import { ResourceState, useResource } from '../components';
 import { useQuery } from '../router';
 import type { Me } from '../types';
 import { roleLabel } from './navigation';
+import { expireSession } from '../session';
 
 type StaffProfile = { manv: number; hoten: string; sdt: string | null; diachi: string | null; email: string | null;
   taikhoan: string; anhnhanvien: string | null; role: string; chucvu: string | null };
@@ -71,13 +72,13 @@ function ChangePassword() {
     setBusy(true); setError('');
     try {
       const result = await put<{ message?: string }>('/api/profile/change-password', { matkhau_cu: values.current, matkhau_moi: values.next });
-      message.success(result.message || 'Đã đổi mật khẩu.'); form.resetFields();
+      message.success(result.message || 'Đã đổi mật khẩu.'); form.resetFields(); expireSession();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
   return <Form form={form} layout="vertical" className="profile-form" disabled={busy} onFinish={save}>
     <Form.Item label="Mật khẩu hiện tại" name="current" rules={[{ required: true, message: 'Nhập mật khẩu hiện tại' }]}><Input.Password autoComplete="current-password" /></Form.Item>
-    <Form.Item label="Mật khẩu mới" name="next" rules={[{ required: true, message: 'Nhập mật khẩu mới' }, { min: 6, message: 'Mật khẩu có ít nhất 6 ký tự' }]}><Input.Password autoComplete="new-password" /></Form.Item>
+    <Form.Item label="Mật khẩu mới" name="next" rules={[{ required: true, message: 'Nhập mật khẩu mới' }, { min: 12, max: 128, message: 'Mật khẩu từ 12 đến 128 ký tự' }]}><Input.Password autoComplete="new-password" /></Form.Item>
     <Form.Item label="Nhập lại mật khẩu mới" name="confirm" dependencies={['next']} rules={[{ required: true, message: 'Nhập lại mật khẩu mới' },
       ({ getFieldValue }) => ({ validator: (_, value) => !value || value === getFieldValue('next') ? Promise.resolve() : Promise.reject(new Error('Mật khẩu nhập lại chưa khớp')) })]}>
       <Input.Password autoComplete="new-password" /></Form.Item>

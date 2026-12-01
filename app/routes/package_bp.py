@@ -9,7 +9,6 @@ from ..services import package_service as service
 from ..services import loyalty_service as loyalty
 from ..services.appointment_service import AppointmentValidationError, AppointmentServiceError
 from ..services.vietqr_service import generate_vietqr_payment_info, vietqr_available
-from ..services import sepay_sync_service
 from ..services.upload_service import read_validated_image, InvalidUploadError
 from sqlalchemy import or_
 from sqlalchemy.orm import joinedload
@@ -246,9 +245,6 @@ def purchase_status(purchase_id):
     purchase = GoiDichVuPurchase.query.filter_by(id=purchase_id, makh=g.current_user.makh).first()
     if not purchase:
         return jsonify(success=False, message='Không tìm thấy giao dịch'), 404
-    if purchase.status == 'pending' and purchase.payment_method == 'vietqr' and sepay_sync_service.maybe_sync():
-        db.session.expire_all()
-        purchase = db.session.get(GoiDichVuPurchase, purchase_id)
     return jsonify(success=True, purchase=serialize_purchase(purchase))
 
 
@@ -452,7 +448,7 @@ def counter_sales():
         if data.get('payment_method') == 'vietqr' and not vietqr_available():
             return jsonify(success=False, message='VietQR tạm thời chưa khả dụng'), 503
         customer = db.session.get(KhachHang, data.get('makh'))
-        if not customer or customer.trangthai != 'active':
+        if not customer or customer.trangthai not in ('active', 'offline'):
             raise AppointmentValidationError('Khách hàng không tồn tại hoặc đã ngừng hoạt động')
         purchase = service.create_purchase(data.get('magoi'), customer.makh,
             data.get('payment_method'), sale_channel='staff')
@@ -500,9 +496,6 @@ def counter_sale_detail(purchase_id):
     purchase = db.session.get(GoiDichVuPurchase, purchase_id)
     if not purchase:
         return jsonify(success=False, message='Không tìm thấy phiếu'), 404
-    if purchase.status == 'pending' and purchase.payment_method == 'vietqr' and sepay_sync_service.maybe_sync():
-        db.session.expire_all()
-        purchase = db.session.get(GoiDichVuPurchase, purchase_id)
     return jsonify(success=True, purchase=serialize_purchase(purchase))
 
 

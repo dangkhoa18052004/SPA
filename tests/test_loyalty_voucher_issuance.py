@@ -123,7 +123,7 @@ def configure(app, template, **overrides):
 def new_pending(app, name='new', marked=True, before=False):
     with app.app_context():
         created=vn_now()-timedelta(days=1) if before else vn_now()
-        user=KhachHang(hoten='Khách mới', taikhoan=name, matkhau='hash', trangthai='pending', ngaytao=created,
+        user=KhachHang(hoten='Khách mới', taikhoan=name, email=f'{name}@example.test', matkhau='hash', trangthai='pending', ngaytao=created,
             otp_code='123456', otp_expire=vn_now()+timedelta(minutes=10))
         db.session.add(user);db.session.flush()
         if marked:db.session.add(CustomerOtpRegistration(makh=user.makh, registered_at=created))
@@ -133,15 +133,15 @@ def new_pending(app, name='new', marked=True, before=False):
 def test_real_registration_marker_and_otp_welcome_once(app, client, admin_auth_headers, gift_template, monkeypatch):
     configure(app, gift_template)
     monkeypatch.setattr('app.routes.auth_bp.send_email', lambda *args, **kwargs: True)
-    response=client.post('/api/auth/register', json=dict(taikhoan='new_register', matkhau='password123', hoten='Mới', email='new@example.test', sdt='0901111222'))
+    response=client.post('/api/auth/register', json=dict(taikhoan='new_register', matkhau='password-123456', hoten='Mới', email='new@example.test', sdt='0901111222'))
     assert response.status_code == 201, response.json
     with app.app_context():
         user=KhachHang.query.filter_by(taikhoan='new_register').one();uid=user.makh;otp=user.otp_code
         assert db.session.get(CustomerOtpRegistration,uid)
-    assert client.post('/api/auth/verify-otp',json={'otp_code':'wrong'}).status_code == 404
-    activated=client.post('/api/auth/verify-otp',json={'otp_code':otp})
+    assert client.post('/api/auth/verify-otp',json={'otp_code':'wrong','email':'new@example.test'}).status_code == 400
+    activated=client.post('/api/auth/verify-otp',json={'otp_code':otp,'email':'new@example.test'})
     assert activated.status_code == 200 and activated.json['welcome_voucher']['issued']
-    assert client.post('/api/auth/verify-otp',json={'otp_code':otp}).status_code == 404
+    assert client.post('/api/auth/verify-otp',json={'otp_code':otp,'email':'new@example.test'}).status_code == 404
     with app.app_context():
         row=LoyaltyRewardRedemption.query.filter_by(makh=uid).one()
         assert row.points_spent == 0 and row.welcome_once_key == f'welcome:{uid}'
@@ -164,7 +164,7 @@ def test_welcome_business_skips_do_not_block_activation(app, client, gift_templa
         if case=='ended':config.ends_at=vn_now()-timedelta(seconds=1)
         if case=='stock':reward.stock=0
         db.session.commit()
-    result=client.post('/api/auth/verify-otp',json={'otp_code':'123456'})
+    result=client.post('/api/auth/verify-otp',json={'otp_code':'123456','email':'new@example.test'})
     assert result.status_code==200, result.json
     assert result.json['welcome_voucher']==dict(issued=False,reason=reason)
     with app.app_context():
@@ -179,14 +179,14 @@ def test_welcome_db_error_rolls_back_activation_and_stock(app, client, gift_temp
         original(*args, **kwargs)
         raise IntegrityError('simulated failure', {}, Exception('DB failure'))
     monkeypatch.setattr(loyalty,'issue_reward',fail)
-    assert client.post('/api/auth/verify-otp',json={'otp_code':'123456'}).status_code==500
+    assert client.post('/api/auth/verify-otp',json={'otp_code':'123456','email':'new@example.test'}).status_code==500
     with app.app_context():
         user=db.session.get(KhachHang,uid)
         assert user.trangthai=='pending' and user.otp_code=='123456'
         assert db.session.get(LoyaltyReward,gift_template).stock==5
         assert LoyaltyRewardRedemption.query.count()==0
     monkeypatch.setattr(loyalty,'issue_reward',original)
-    assert client.post('/api/auth/verify-otp',json={'otp_code':'123456'}).json['welcome_voucher']['issued']
+    assert client.post('/api/auth/verify-otp',json={'otp_code':'123456','email':'new@example.test'}).json['welcome_voucher']['issued']
 
 
 def test_config_validation_and_source_constraints(app, client, admin_auth_headers, gift_template):
@@ -241,7 +241,7 @@ def test_inactive_welcome_is_giftable_and_usable_but_not_redeemable(app, client,
         assert db.session.get(LoyaltyRewardRedemption,rid).status=='used'
         assert db.session.get(LoyaltyReward,gift_template).active is False
     uid=new_pending(app,name='inactive-welcome-new')
-    activated=client.post('/api/auth/verify-otp',json={'otp_code':'123456'})
+    activated=client.post('/api/auth/verify-otp',json={'otp_code':'123456','email':'inactive-welcome-new@example.test'})
     assert activated.status_code==200 and activated.json['welcome_voucher']['issued']
     with app.app_context():
         assert LoyaltyRewardRedemption.query.filter_by(makh=uid,issuance_source='welcome').count()==1
@@ -320,7 +320,7 @@ def test_welcome_invalid_expired_otp_and_no_marker_for_internal_customer(app, cl
     configure(app,gift_template);uid=new_pending(app)
     with app.app_context():
         user=db.session.get(KhachHang,uid);user.otp_expire=vn_now()-timedelta(seconds=1);db.session.commit()
-    assert client.post('/api/auth/verify-otp',json={'otp_code':'123456'}).status_code==400
+    assert client.post('/api/auth/verify-otp',json={'otp_code':'123456','email':'new@example.test'}).status_code==400
     with app.app_context():
         assert db.session.get(KhachHang,uid).trangthai=='pending'
         assert LoyaltyRewardRedemption.query.count()==0

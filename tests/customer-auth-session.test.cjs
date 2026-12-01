@@ -58,6 +58,13 @@ test('wrong current password stays a form error and does not replay the mutation
     assert.equal(s.calls.length,1);
     assert.equal(s.values.get('access_token'),'test-token');
 });
+
+test('a revoked or disabled session uses the explicit expiry code', async () => {
+    const s = setup(new Response(JSON.stringify({success:false,code:'session_expired',message:'Session revoked'}), {status:403}));
+    await s.auth.fetch('/api/test');
+    assert.equal(s.calls.length,3);
+    assert.equal(await s.auth.isAuthFailure(new Response(JSON.stringify({success:false,message:'Forbidden'}), {status:403})),false);
+});
 test('a guest page asks the server for a session once; a forced restore still asks', async () => {
     const calls = [], values = new Map();
     const context = {window: {fetch: async path => { calls.push(path); return new Response(JSON.stringify({success:path !== '/api/auth/restore-session'}), {status:path === '/api/auth/restore-session' ? 401 : 200}); }},

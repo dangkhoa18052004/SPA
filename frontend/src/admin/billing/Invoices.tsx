@@ -34,11 +34,15 @@ function Billing({ me }: { me: Me }) {
   useEffect(() => setDraft(search), [search]);
   useEffect(() => { setDraftFrom(from); setDraftTo(to); }, [from, to]);
   const dates = dateRange(range, spaToday(), from, to);
-  const params = new URLSearchParams({ type, status, search, ...(dates || {}) } as Record<string, string>);
-  const resource = useResource<{ transactions: Transaction[]; stats: Stats }>(dates === null ? '' : `/api/admin/billing/transactions?${params}`);
+  const params = new URLSearchParams({ type, status, search, page: String(page), page_size: String(PAGE), ...(dates || {}) } as Record<string, string>);
+  const resource = useResource<{ transactions: Transaction[]; stats: Stats; total: number; page: number }>(dates === null ? '' : `/api/admin/billing/transactions?${params}`);
   const rows = resource.data?.transactions || [];
   const stats = resource.data?.stats;
-  const pageRows = rows.slice((page - 1) * PAGE, page * PAGE);
+  const pageRows = rows;
+  const total = resource.data?.total || 0;
+  useEffect(() => {
+    if (resource.data && resource.data.page !== page) setQuery({page: resource.data.page > 1 ? resource.data.page : null}, true);
+  }, [resource.data]);
   const [receipt, setReceipt] = useState<ReceiptTarget | null>(null);
   const [payInvoice, setPayInvoice] = useState<number | null>(null);
   const [payPackage, setPayPackage] = useState<number | null>(null);
@@ -79,7 +83,7 @@ function Billing({ me }: { me: Me }) {
         <label>Đến ngày<Input type="date" value={draftTo} min={draftFrom || undefined} onChange={e => setDraftTo(e.target.value)} /></label>
         <Button htmlType="submit" type="primary" disabled={!draftFrom}>Lọc</Button></form>}
       {dates === null && <Alert className="section-title" type="warning" showIcon message="Chọn ngày bắt đầu, và ngày kết thúc không trước ngày bắt đầu, rồi bấm Lọc." />}
-      <p className="muted section-title" aria-live="polite">{rows.length} giao dịch{active ? ' · đang lọc' : ''}</p>
+      <p className="muted section-title" aria-live="polite">{total} giao dịch{active ? ' · đang lọc' : ''}</p>
       {dates !== null && <ResourceState {...resource} />}
       {dates !== null && !resource.loading && !resource.error && (!rows.length ? <Empty description="Không tìm thấy giao dịch" /> : <>
         <div className="desktop-table"><Table rowKey={(t: Transaction) => `${t.transaction_type}-${t.id}`} dataSource={pageRows} pagination={false} columns={[
@@ -93,7 +97,7 @@ function Billing({ me }: { me: Me }) {
         <div className="mobile-cards">{pageRows.map(t => <Card key={`${t.transaction_type}-${t.id}`} className="small-card">
           <div className="card-head"><strong>{t.code}</strong>{statusTag(t.status)}</div>
           <h2>{t.customer_name}</h2><p>{related(t)} · <strong>{vnd(t.payable_amount ?? t.total_amount)}</strong></p><p className="muted">{when(t.created_at)}</p>{actions(t)}</Card>)}</div>
-        {rows.length > PAGE && <Pagination className="pager" current={page} pageSize={PAGE} total={rows.length} showSizeChanger={false} onChange={n => setQuery({ page: n > 1 ? n : null })} />}
+        {total > PAGE && <Pagination className="pager" current={page} pageSize={PAGE} total={total} showSizeChanger={false} onChange={n => setQuery({ page: n > 1 ? n : null })} />}
       </>)}
     </Card>
     <ReceiptModal target={receipt} onClose={() => setReceipt(null)} onPay={canPay ? pay : undefined} />

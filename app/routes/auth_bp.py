@@ -10,6 +10,11 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, timedelta
 from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
+from werkzeug.exceptions import BadRequest
+from ..decorators import login_required
+from flask import g
+from ..services.auth_validation import json_object, text_field, new_password, email_field, code_field
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
@@ -20,7 +25,8 @@ def _create_customer_access_token_from_session():
         return None, "Phiên đăng nhập không tồn tại"
 
     customer = KhachHang.query.get(session['user_id'])
-    if not customer or customer.trangthai != 'active':
+    from ..services.auth_session_service import version_matches
+    if not customer or customer.trangthai != 'active' or not version_matches(customer, session.get('auth_version')):
         session.clear()
         return None, "Tài khoản không tồn tại hoặc đã bị khóa"
 
@@ -47,7 +53,7 @@ def restore_customer_session():
 
 
 @auth_bp.route("/profile", methods=["GET"])
-@jwt_required()
+@login_required
 def get_profile():
     """Lấy thông tin user hiện tại (ĐÃ SỬA LỖI 500)"""
     try:
@@ -96,12 +102,14 @@ def get_profile():
 
 @auth_bp.route("/register", methods=["POST"])
 def register():
-    data = request.get_json() or {}
-    taikhoan = data.get("taikhoan")
-    matkhau = data.get("matkhau")
-    hoten = data.get("hoten")
-    email = data.get("email")
-    sdt = data.get("sdt")
+    data = json_object()
+    taikhoan = text_field(data, 'taikhoan', 50)
+    matkhau = new_password(data.get('matkhau'))
+    hoten = text_field(data, 'hoten', 100)
+    email = email_field(data)
+    sdt = text_field(data, 'sdt', 20)
+    if not sdt.isascii() or not sdt.isdecimal() or not 10 <= len(sdt) <= 15:
+        return jsonify(success=False, message='Số điện thoại không hợp lệ'), 400
     
     if not all([taikhoan, matkhau, hoten, email, sdt]): 
         return jsonify({"success": False, "message": "Thiếu trường bắt buộc"}), 400
@@ -117,27 +125,10 @@ def register():
                 "message": "SĐT này đã được đăng ký. Vui lòng Đăng nhập hoặc dùng chức năng 'Quên mật khẩu'."
             }), 409 
             
-        elif existing_customer_sdt.trangthai == 'pending':
-            try:
-                otp_code, otp_expire = generate_code(6), vn_now() + timedelta(minutes=10)
-                existing_customer_sdt.otp_code = otp_code
-                existing_customer_sdt.otp_expire = otp_expire
-                existing_customer_sdt.hoten = hoten
-                existing_customer_sdt.email = email
-                existing_customer_sdt.taikhoan = taikhoan
-                existing_customer_sdt.matkhau = generate_password_hash(matkhau)
-                db.session.commit()
-                
-                send_email(email, "Xác nhận tài khoản", f"Mã OTP kích hoạt tài khoản: {otp_code}. Hiệu lực 10 phút.")
-                session['registration_email'] = email  # trang nhập OTP hiển thị đúng email vừa đăng ký
-                return jsonify({"success": True, "message": "SĐT này đang chờ xác thực. Mã OTP mới đã được gửi đến email của bạn.", "email": email}), 200
-            except Exception as e:
-                db.session.rollback()
-                current_app.logger.error(f"Lỗi gửi lại OTP khi register: {e}")
-                return jsonify({"success": False, "message": "Lỗi khi gửi lại OTP."}), 500
-        
-        elif existing_customer_sdt.trangthai == 'blocked':
-            return jsonify({"success": False, "message": "Tài khoản này đã bị khóa. Vui lòng liên hệ spa."}), 403
+        if existing_customer_sdt.trangthai == 'offline':
+            return jsonify(success=False, code='activation_required',
+                message='Số điện thoại đã có hồ sơ tại Bin Spa. Vui lòng tạo tài khoản từ hồ sơ này.'), 409
+        return jsonify(success=False, message='Hồ sơ đã tồn tại. Vui lòng đăng nhập, gửi lại mã tới email đã đăng ký hoặc liên hệ spa để xác minh.'), 409
 
     if KhachHang.query.filter(
         (KhachHang.taikhoan == taikhoan) | (KhachHang.email == email)
@@ -185,22 +176,118 @@ def register():
 
         return jsonify({"success": True, "message": "Đăng ký thành công, vui lòng kiểm tra email để xác nhận OTP", "email": email}), 201
         
-    except Exception as e:
+    except IntegrityError:
         db.session.rollback()
-        current_app.logger.error(f"Gửi OTP thất bại: {e}")
+        return jsonify(success=False, message='Tên tài khoản, email hoặc số điện thoại đã tồn tại'), 409
+    except Exception:
+        db.session.rollback()
+        current_app.logger.error('Không thể hoàn tất gửi mã đăng ký; request_id=%s', g.get('request_id'))
 
         return jsonify({"success": False, "message": "Đăng ký thành công nhưng gửi OTP thất bại"}), 500
 
+PHONE_STATUS_MESSAGES = {
+    'new': 'Số điện thoại chưa có hồ sơ. Vui lòng điền thông tin đăng ký.',
+    'activation_required': 'Số điện thoại đã có hồ sơ tại Bin Spa. Vui lòng hoàn tất thông tin để tạo tài khoản.',
+    'account_exists': 'Số điện thoại đã có tài khoản. Vui lòng đăng nhập hoặc dùng chức năng Quên mật khẩu.',
+    'contact_spa': 'Hồ sơ của số điện thoại này đang tạm khóa. Vui lòng liên hệ spa để được hỗ trợ.',
+}
+
+
+def _activation_error(error):
+    from ..services.account_activation_service import ActivationError
+    db.session.rollback()
+    if not isinstance(error, ActivationError):
+        raise error
+    response = jsonify(success=False, message=error.message, code=error.code,
+                       **{k: v for k, v in error.extra.items() if k != 'retry_after'})
+    response.status_code = error.status
+    if error.extra.get('retry_after'):
+        response.headers['Retry-After'] = str(error.extra['retry_after'])
+    return response
+
+
+def _phone(data):
+    from ..services.account_activation_service import valid_phone
+    sdt = text_field(data, 'sdt', 20)
+    if not valid_phone(sdt):
+        raise BadRequest('Số điện thoại không hợp lệ')
+    return sdt
+
+
+@auth_bp.route("/register/check-phone", methods=["POST"])
+def register_check_phone():
+    """Step 1 of sign-up: route the phone to register, activate or login.
+
+    For a counter profile without an account this also opens the activation
+    session and returns the stored name for the prefilled form.
+    """
+    from ..services import account_activation_service as activation
+    sdt = _phone(json_object())
+    status = activation.phone_status(sdt)
+    extra = {}
+    if status == 'activation_required':
+        try:
+            extra = activation.start_session(sdt)
+        except Exception as error:
+            return _activation_error(error)
+    return jsonify(success=True, status=status, message=PHONE_STATUS_MESSAGES[status], **extra), 200
+
+
+@auth_bp.route("/activation/details", methods=["POST"])
+def activation_details():
+    from ..services import account_activation_service as activation
+    data = json_object()
+    token = text_field(data, 'activation_token', 100)
+    hoten = text_field(data, 'hoten', 100)
+    email = email_field(data)
+    password = new_password(data.get('matkhau'))
+    if data.get('confirm_matkhau') != password:
+        return jsonify(success=False, code='password_mismatch', message='Mật khẩu xác nhận không khớp'), 400
+    # The phone is fixed by the verified profile; a different value is refused, never applied.
+    sdt = text_field(data, 'sdt', 20) if 'sdt' in data else None
+    try:
+        result = activation.submit_details(token, hoten, email, generate_password_hash(password), sdt)
+        return jsonify(success=True, message='Đã gửi mã OTP tới email của bạn', **result), 200
+    except Exception as error:
+        return _activation_error(error)
+
+
+@auth_bp.route("/activation/resend-otp", methods=["POST"])
+def activation_resend_otp():
+    from ..services import account_activation_service as activation
+    token = text_field(json_object(), 'activation_token', 100)
+    try:
+        return jsonify(success=True, message='Đã gửi lại mã OTP', **activation.resend_otp(token)), 200
+    except Exception as error:
+        return _activation_error(error)
+
+
+@auth_bp.route("/activation/verify-otp", methods=["POST"])
+def activation_verify_otp():
+    from ..services import account_activation_service as activation
+    data = json_object()
+    token = text_field(data, 'activation_token', 100)
+    otp = code_field(data, 'otp_code')
+    try:
+        result = activation.complete(token, otp)
+    except Exception as error:
+        return _activation_error(error)
+    current_app.logger.info('Counter profile activated online; request_id=%s', g.get('request_id'))
+    return jsonify(success=True, message='Kích hoạt tài khoản thành công. Vui lòng đăng nhập.', sdt=result['sdt'],
+                   welcome_voucher=result['welcome_voucher']), 200
+
+
 @auth_bp.route("/verify-otp", methods=["POST"])
 def verify_otp():
-    data = request.get_json() or {}
-    otp_code = data.get("otp_code")
+    data = json_object()
+    otp_code = code_field(data, 'otp_code')
+    email = email_field(data)
     
     if not otp_code: 
         return jsonify({"success": False, "message": "Thiếu mã OTP"}), 400
     
     # Tìm user có OTP code này
-    user = KhachHang.query.filter_by(otp_code=otp_code).first()
+    user = KhachHang.query.filter_by(email=email, otp_code=otp_code).first()
     
     if not user: 
         return jsonify({"success": False, "message": "Mã OTP không hợp lệ"}), 404
@@ -208,14 +295,14 @@ def verify_otp():
     if user.trangthai != 'pending': 
         return jsonify({"success": False, "message": "Tài khoản không ở trạng thái chờ kích hoạt"}), 400
     
-    if not user.otp_expire or user.otp_expire < vn_now():
+    if not user.otp_expire or user.otp_expire <= vn_now():
         return jsonify({"success": False, "message": "Mã OTP đã hết hạn"}), 400
 
     try:
         # Compare-and-set obtains the customer write lock, including on SQLite.
         # A retry/racing request cannot activate or issue a second time.
         changed = KhachHang.query.filter_by(makh=user.makh, trangthai='pending', otp_code=otp_code).filter(
-            KhachHang.otp_expire >= vn_now()).update(
+            KhachHang.otp_expire > vn_now()).update(
                 {KhachHang.trangthai: 'active', KhachHang.otp_code: None, KhachHang.otp_expire: None},
                 synchronize_session=False)
         if not changed:
@@ -235,13 +322,13 @@ def verify_otp():
 
 @auth_bp.route("/login/customer", methods=["POST"])
 def customer_login():
-    data = request.get_json() or {}
+    data = json_object()
     
     identifier_raw = data.get("taikhoan") or data.get("email") or data.get("sdt")
     matkhau_raw = data.get("matkhau")
     
-    identifier = identifier_raw.strip() if identifier_raw else None
-    matkhau = matkhau_raw.strip() if matkhau_raw else None
+    identifier = text_field({'identifier': identifier_raw}, 'identifier', 100)
+    matkhau = text_field({'password': matkhau_raw}, 'password', 128, strip=False)
     
     if not identifier or not matkhau: 
         return jsonify({"success": False, "message": "Thiếu thông tin đăng nhập"}), 400
@@ -254,11 +341,12 @@ def customer_login():
         )
     ).first()
     
-    if not user: 
-        return jsonify({"success": False, "message": "Tài khoản không tồn tại"}), 404
-    
-    if not check_password_hash(user.matkhau, matkhau): 
-        return jsonify({"success": False, "message": "Mật khẩu không đúng"}), 401
+    if not user or not check_password_hash(user.matkhau, matkhau):
+        return jsonify({"success": False, "message": "Tài khoản hoặc mật khẩu không chính xác"}), 401
+    if user.sdt and matkhau == user.sdt:
+        # Protect legacy counter profiles immediately, even before the approved
+        # operator backfill has retired their known default password hashes.
+        return jsonify(success=False, message='Mật khẩu mặc định không còn được hỗ trợ. Vui lòng liên hệ spa để xác minh tài khoản.'), 403
     
     if user.trangthai != 'active': 
         return jsonify({"success": False, "message": "Tài khoản chưa được kích hoạt hoặc đã bị khóa"}), 403
@@ -266,13 +354,14 @@ def customer_login():
     session.clear()  
     session['user_id'] = user.makh
     session['user_type'] = 'customer'
+    session['auth_version'] = user.auth_version
     session['user_name'] = user.hoten
     session['avatar'] = user.avatar if hasattr(user, 'avatar') else None
     session.permanent = True  
     
     access_token = create_access_token(identity=f"customer:{user.makh}")
     
-    current_app.logger.info(f"Login successful for user {user.makh}, session set: {session}")
+    current_app.logger.info('Customer login successful; request_id=%s', g.get('request_id'))
     
     return jsonify({
         "success": True,
@@ -288,9 +377,9 @@ def customer_login():
 
 @auth_bp.route("/forgot-password", methods=["POST"])
 def forgot_password():
-    data = request.get_json() or {}
+    data = json_object()
     
-    identifier = data.get("identifier") 
+    identifier = text_field(data, 'identifier', 100)
     
     if not identifier: 
         return jsonify({"success": False, "message": "Vui lòng nhập Email hoặc Số điện thoại"}), 400
@@ -303,14 +392,12 @@ def forgot_password():
         )
     ).first()
     
-    if not user: 
-        # Không tìm thấy bằng cả email lẫn sđt
-        return jsonify({"success": False, "message": "Email hoặc Số điện thoại không tồn tại"}), 404
-    if not user.email:
-        return jsonify({
-            "success": False, 
-            "message": "Tài khoản này được tạo bằng SĐT và không có email. Vui lòng đăng nhập bằng SĐT của bạn (mật khẩu mặc định là SĐT)."
-        }), 400 
+    generic_message = 'Nếu tài khoản online đủ điều kiện, mã khôi phục sẽ được gửi tới email đã đăng ký. Hồ sơ tại quầy cần liên hệ spa để xác minh.'
+    if not user or not user.email or user.trangthai != 'active':
+        return jsonify(success=True, message=generic_message), 200
+    if user.sdt and check_password_hash(user.matkhau, user.sdt):
+        # Old counter contact email was never proof of account ownership.
+        return jsonify(success=True, message=generic_message), 200
 
     # Nếu họ có email, tiếp tục như cũ
     code = generate_code(6)
@@ -321,16 +408,16 @@ def forgot_password():
     try:
         # Gửi email đến user.email (chứ không phải identifier)
         send_email(user.email, "Đặt lại mật khẩu", f"Mã đặt lại mật khẩu: {code}. Hiệu lực 15 phút.")
-        return jsonify({"success": True, "message": "Mã đặt lại mật khẩu đã được gửi đến email của bạn"}), 200
-    except Exception as e:
-        current_app.logger.error(str(e))
-        return jsonify({"success": False, "message": "Gửi email thất bại"}), 500
+        return jsonify(success=True, message=generic_message), 200
+    except Exception:
+        current_app.logger.error('Không thể gửi mã khôi phục; request_id=%s', g.get('request_id'))
+        return jsonify(success=True, message=generic_message), 200
     
 @auth_bp.route("/resend-otp", methods=["POST"])
 def resend_otp():
     # Lấy user từ session hoặc từ email trong request
-    data = request.get_json() or {}
-    email = data.get("email")
+    data = json_object()
+    email = email_field(data)
     
     if not email:
         return jsonify({"success": False, "message": "Thiếu email"}), 400
@@ -349,16 +436,16 @@ def resend_otp():
     try:
         send_email(email, "Mã OTP mới", f"Mã OTP kích hoạt tài khoản: {otp_code}. Hiệu lực 10 phút.")
         return jsonify({"success": True, "message": "Đã gửi lại mã OTP"}), 200
-    except Exception as e:
-        current_app.logger.error(str(e))
+    except Exception:
+        current_app.logger.error('Không thể gửi lại OTP; request_id=%s', g.get('request_id'))
         return jsonify({"success": False, "message": "Gửi OTP thất bại"}), 500
 
 # API CHO NHÂN VIÊN              
 @auth_bp.route("/login/staff", methods=["POST"])
 def staff_login():
-    data = request.get_json() or {}
-    taikhoan = data.get("taikhoan")
-    matkhau = data.get("matkhau")
+    data = json_object()
+    taikhoan = text_field(data, 'taikhoan', 50)
+    matkhau = text_field(data, 'matkhau', 128, strip=False)
     
     if not taikhoan or not matkhau: 
         return jsonify({"success": False, "message": "Thiếu tài khoản hoặc mật khẩu"}), 400
@@ -374,6 +461,7 @@ def staff_login():
     session.clear()
     session['user_id'] = staff.manv
     session['user_type'] = 'staff'
+    session['auth_version'] = staff.auth_version
     session['user_name'] = staff.hoten
     session['user_role'] = staff.role
     session.permanent = True
@@ -403,31 +491,40 @@ def logout():
 @auth_bp.route("/reset-password", methods=["POST"])
 def reset_password():
     """Đặt lại mật khẩu bằng mã khôi phục."""
-    data = request.get_json() or {}
+    data = json_object()
     
-    reset_code = data.get("reset_code")  
-    new_password = data.get("matkhau")  
+    reset_code = code_field(data, 'reset_code')
+    password = new_password(data.get('matkhau'))
+    identifier = text_field({'identifier': data.get('identifier') or data.get('email')}, 'identifier', 100)
     
-    if not reset_code or not new_password: 
+    if not reset_code or not password:
         return jsonify({"success": False, "message": "Thiếu mã khôi phục hoặc mật khẩu mới"}), 400
     
-    user = KhachHang.query.filter_by(resettoken=reset_code).first()
+    user = KhachHang.query.filter(or_(KhachHang.email == identifier, KhachHang.sdt == identifier)).filter_by(
+        trangthai='active', resettoken=reset_code).first()
     
     if not user: 
-        return jsonify({"success": False, "message": "Mã khôi phục không hợp lệ hoặc đã được sử dụng"}), 404
+        return jsonify({"success": False, "message": "Mã khôi phục không hợp lệ hoặc đã được sử dụng"}), 400
+    if user.sdt and check_password_hash(user.matkhau, user.sdt):
+        return jsonify(success=False, message='Hồ sơ cần được xác minh tại spa trước khi kích hoạt online'), 400
         
-    if user.resettokenexpire < vn_now():
+    if not user.resettokenexpire or user.resettokenexpire <= vn_now():
         return jsonify({"success": False, "message": "Mã khôi phục đã hết hạn"}), 400
 
     try:
-        user.matkhau = generate_password_hash(new_password)
-        user.resettoken = None
-        user.resettokenexpire = None
+        changed = KhachHang.query.filter_by(makh=user.makh, resettoken=reset_code, trangthai='active', auth_version=user.auth_version).filter(
+            KhachHang.resettokenexpire > vn_now()).update({
+                KhachHang.matkhau: generate_password_hash(password),
+                KhachHang.auth_version: KhachHang.auth_version + 1,
+                KhachHang.resettoken: None, KhachHang.resettokenexpire: None}, synchronize_session=False)
+        if changed != 1:
+            db.session.rollback()
+            return jsonify(success=False, message='Mã khôi phục đã được dùng hoặc hết hạn'), 400
         db.session.commit()
         
         return jsonify({"success": True, "message": "Đặt lại mật khẩu thành công"}), 200
         
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        current_app.logger.error(f"Lỗi khi đặt lại mật khẩu: {e}")
+        current_app.logger.error('Không thể đặt lại mật khẩu; request_id=%s', g.get('request_id'))
         return jsonify({"success": False, "message": "Lỗi hệ thống khi cập nhật mật khẩu"}), 500

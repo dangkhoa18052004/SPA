@@ -12,6 +12,17 @@ class AuthRateBucket(db.Model):
     expires_at = db.Column(db.DateTime, nullable=False, index=True)
 
 
+class PaymentSyncState(db.Model):
+    __tablename__ = 'payment_sync_state'
+    name = db.Column(db.String(80), primary_key=True)
+    window_start = db.Column(db.DateTime, nullable=False)
+    overlap_start = db.Column(db.DateTime, nullable=False)
+    lease_token = db.Column(db.String(64))
+    lease_until = db.Column(db.DateTime)
+    last_success_at = db.Column(db.DateTime)
+    error_code = db.Column(db.String(80))
+
+
 class ReportExportAudit(db.Model):
     __tablename__ = 'report_export_audit'
     id = db.Column(db.Integer, primary_key=True)

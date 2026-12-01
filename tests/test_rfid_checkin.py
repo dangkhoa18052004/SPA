@@ -124,7 +124,8 @@ def test_lowercase_uid_is_normalized(rfid_app, client):
 def test_unregistered_card(rfid_app, client):
     res = scan(client)
     assert res.status_code == 404
-    assert res.get_json() == {'success': False, 'status': 'card_not_registered', 'message': 'Thẻ chưa được đăng ký'}
+    assert {key:res.json[key] for key in ('success','status','message')} == {'success': False, 'status': 'card_not_registered', 'message': 'Thẻ chưa được đăng ký'}
+    assert res.json['request_id'] == res.headers['X-Request-ID']
 
 
 def test_invalid_uid(rfid_app, client):

@@ -7,6 +7,15 @@ import type { Booking, Service, Slots, Staff, Treatment, Usage } from './booking
 type Catalogue = { services: Service[]; treatments: Treatment[]; vietqr: boolean };
 type Pending = { before: number[]; start: string; services: number[]; customer: string };
 type OwnBooking = Booking & { services: { madv: number }[] };
+async function ownBookingsForDay(day: string): Promise<{appointments: OwnBooking[]}> {
+  const appointments: OwnBooking[] = [];
+  for (let page = 1; page <= 100; page++) {
+    const result = await customerApi<{appointments: OwnBooking[];total?:number}>(`/api/appointments/my-appointments?date=${encodeURIComponent(day)}&page_size=100&page=${page}`);
+    appointments.push(...result.appointments);
+    if (result.total === undefined || appointments.length >= result.total) return {appointments};
+  }
+  throw new Error('Có quá nhiều lịch hẹn trong ngày để xác minh. Vui lòng liên hệ spa trước khi đặt lại.');
+}
 const pendingKey = 'binspa.pending-booking';
 const servicesPerPage = 6;
 const servicePlaceholder = '/static/images/default-service.jpg';
@@ -208,7 +217,7 @@ export default function BookingPage() {
     if (!pending) return;
     setBusy(true); setError('');
     try {
-      const own = await customerApi<{ appointments: OwnBooking[] }>('/api/appointments/my-appointments');
+      const own = await ownBookingsForDay(pending.start.slice(0,10));
       const found = own.appointments.find(a => !pending.before.includes(a.malh) && a.ngaygio.slice(0, 16) === pending.start
         && a.services.map(s => s.madv).sort().join(',') === [...pending.services].sort().join(','));
       if (found) { setResult({ ...found, invoice_id: (found as OwnBooking & { invoice?: { mahd: number } }).invoice?.mahd || null }); sessionStorage.removeItem(pendingKey); setPending(null); }
@@ -221,7 +230,7 @@ export default function BookingPage() {
     let sent = false;
     try {
       // Snapshot before POST allows safe reconciliation if the response is lost.
-      const own = await customerApi<{ appointments: OwnBooking[] }>('/api/appointments/my-appointments');
+      const own = await ownBookingsForDay(date);
       const marker: Pending = { before: own.appointments.map(a => a.malh), start: `${date}T${time}`, services: selected, customer: customerKey() };
       sessionStorage.setItem(pendingKey, JSON.stringify(marker));
       sent = true;

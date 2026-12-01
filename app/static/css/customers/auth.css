@@ -350,6 +350,75 @@ img {
     color: #8B9D7C;
 }
 
+/* Register steps / counter profile activation */
+.auth-step[hidden],
+.auth-step [hidden] {
+    display: none !important;
+}
+
+.auth-step-intro {
+    color: #666;
+    font-size: 14px;
+    margin-bottom: 20px;
+}
+
+.auth-step a.btn {
+    text-decoration: none;
+}
+
+.auth-step-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.auth-step-links a,
+.auth-step-links .btn-text {
+    color: #8B9D7C;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-decoration: underline;
+}
+
+.btn-text {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: #8B9D7C;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.btn-text:hover {
+    color: #C9A961;
+}
+
+.form-hint {
+    display: block;
+    margin-top: 6px;
+    color: #777;
+    font-size: 13px;
+}
+
+.otp-hint {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.form-group input.input-locked,
+.auth-form-container .form-group input.input-locked[readonly] {
+    background: #f4f4f4;
+    color: #555;
+    cursor: not-allowed;
+}
+
 /* OTP Input */
 .otp-inputs {
     display: flex;

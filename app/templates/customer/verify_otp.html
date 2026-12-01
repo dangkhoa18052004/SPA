@@ -42,7 +42,15 @@
                     {% endif %}
                 {% endwith %}
                 
-                <form id="otpForm" data-next-url="{{ url_for('customer.login_page', redirect=auth_return) }}">
+                <form id="otpForm" data-email="{{ email or '' }}" data-mode="{{ 'activation' if activation else 'register' }}" data-next-url="{{ url_for('customer.login_page', redirect=auth_return) }}"{% if activation %} data-restart-url="{{ url_for('customer.register_page', redirect=auth_return) }}"{% endif %}>
+                    {% if activation %}
+                    <p class="form-hint otp-hint">Nhập mã để hoàn tất kích hoạt tài khoản từ hồ sơ khách hàng tại spa. Mã có hiệu lực 10 phút, tối đa 5 lần nhập sai.</p>
+                    {% else %}
+                    <div class="form-group">
+                        <label for="otpEmailInput">Email đã đăng ký</label>
+                        <input id="otpEmailInput" type="email" value="{{ email or '' }}" required autocomplete="email" maxlength="100">
+                    </div>
+                    {% endif %}
                     <div class="otp-inputs">
                         <input type="text" class="otp-input" maxlength="1" pattern="[0-9]" required>
                         <input type="text" class="otp-input" maxlength="1" pattern="[0-9]" required>
@@ -71,13 +79,15 @@
         </div>
     </div>
     
-    <script src="{{ url_for('static', filename='js/customers/auth.js', v='1.3') }}"></script>
+    <script src="{{ url_for('static', filename='js/customers/auth.js', v='20261201.4') }}"></script>
     <script>
         // Phiên server không có email (vd. mở lại trang): dùng email đã lưu khi đăng ký trong tab này.
         (function () {
             var el = document.getElementById('otpEmail');
             var saved = null;
-            try { saved = sessionStorage.getItem('otp_email'); } catch (e) {}
+            try { saved = sessionStorage.getItem('{% if activation %}activation_email{% else %}otp_email{% endif %}'); } catch (e) {}
+            const input = document.getElementById('otpEmailInput');
+            if (input && !input.value && saved) input.value = saved;
             if (el && saved && {{ 'false' if email else 'true' }}) el.textContent = saved;
         })();
     </script>

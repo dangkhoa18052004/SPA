@@ -16,6 +16,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import websocket
+from app.services.auth_session_service import bind_session_version
 from flask import session
 from flask_jwt_extended import create_access_token
 from werkzeug.serving import make_server, WSGIRequestHandler
@@ -64,7 +65,7 @@ def main():
 
     @app.before_request
     def bootstrap_session():
-        session.update(user_id=data['a'], user_type='customer')
+        session.update(user_id=data['a'], user_type='customer'); bind_session_version()
 
     @app.after_request
     def bootstrap_tokens(response):

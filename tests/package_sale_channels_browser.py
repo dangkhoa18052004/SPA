@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 import pytest
 import websocket
+from app.services.auth_session_service import bind_session_version
 from flask import session
 from flask_jwt_extended import create_access_token
 from werkzeug.serving import make_server
@@ -38,7 +39,7 @@ def main():
 
     @app.before_request
     def customer_session():
-        session.update(user_id=data['customer'], user_type='customer', hoten='Khách kiểm thử')
+        session.update(user_id=data['customer'], user_type='customer', hoten='Khách kiểm thử'); bind_session_version()
 
     server = make_server('127.0.0.1', 0, app, threaded=False)
     threading.Thread(target=server.serve_forever, daemon=True).start()

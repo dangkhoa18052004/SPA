@@ -20,7 +20,7 @@ def test_anonymous_page_has_login_modal(app, client):
 
 def test_logged_in_customer_flag(app, client):
     with client.session_transaction() as s:
-        s.update(user_id=app.config['TEST_CUSTOMER_ID'], user_type='customer')
+        s.update(user_id=app.config['TEST_CUSTOMER_ID'], user_type='customer', auth_version=1)
     assert 'data-logged-in="1"' in client.get('/packages').get_data(as_text=True)
 
 

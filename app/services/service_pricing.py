@@ -47,14 +47,14 @@ def validate_rules(raw):
     return result
 
 
-def context(customer_id=None):
+def context(customer_id=None, *, allow_offline=False):
     if customer_id is None:
         return {'customer_id': None, 'tier': None, 'at': vn_now()}
     from ..extensions import db
     from ..models import KhachHang
     from .loyalty_tier_service import tier_status
     customer = db.session.get(KhachHang, customer_id)
-    if not customer or customer.trangthai != 'active':
+    if not customer or customer.trangthai not in (('active', 'offline') if allow_offline else ('active',)):
         return {'customer_id': None, 'tier': None, 'at': vn_now()}
     return {'customer_id': customer_id, 'tier': tier_status(customer_id)['tier'], 'at': vn_now()}
 

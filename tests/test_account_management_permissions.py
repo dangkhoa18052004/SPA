@@ -58,7 +58,7 @@ def test_manager_can_still_view_and_add_customers(app, client):
     assert client.get('/api/admin/customers/list', headers=headers).status_code == 200
     assert client.get(f'/api/admin/customers/detail/{app.config["TEST_CUSTOMER_ID"]}', headers=headers).status_code == 200
     result = client.post('/api/admin/customers/add', headers=headers,
-                         json={'hoten': 'New customer', 'sdt': '0901234567', 'taikhoan': 'new-customer', 'matkhau': 'password'})
+                         json={'hoten': 'New customer', 'sdt': '0901234567', 'taikhoan': 'new-customer', 'matkhau': 'new-password-123'})
     assert result.status_code == 201, result.json
 
 

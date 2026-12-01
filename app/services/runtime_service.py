@@ -15,7 +15,7 @@ from flask import g, request, jsonify, current_app
 from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
 from ..extensions import db
-from ..models import AuthRateBucket, WorkerHeartbeat, NotificationJob, PaymentWebhookEvent, AttendanceEvent
+from ..models import AuthRateBucket, WorkerHeartbeat, PaymentSyncState, NotificationJob, PaymentWebhookEvent, AttendanceEvent
 
 
 class RequestMeasurements:
@@ -47,9 +47,13 @@ class RequestMeasurements:
 
 
 LIMITS = {
+    'auth.restore_customer_session': (60, 900),
     'auth.customer_login': (30, 900), 'auth.staff_login': (30, 900),
     'auth.verify_otp': (10, 600), 'auth.reset_password': (10, 600),
     'auth.register': (3, 600), 'auth.forgot_password': (3, 600), 'auth.resend_otp': (3, 600),
+    'auth.register_check_phone': (10, 600),
+    'auth.activation_details': (5, 600), 'auth.activation_resend_otp': (3, 600),
+    'auth.activation_verify_otp': (10, 600),
     'ai.ai_chat': (20, 60),
     'ai.submit_chat_job': (20, 60),
 }
@@ -79,6 +83,15 @@ def consume_limit(endpoint, address, limit, seconds, now=None):
     return attempts <= limit, max(1, seconds - tick % seconds)
 
 
+def prune_auth_buckets(batch_size=500, now=None):
+    """Bound storage cleanup to one short transaction per worker cycle."""
+    from sqlalchemy import delete, select, tuple_
+    table = AuthRateBucket.__table__
+    expired = select(table.c.key, table.c.bucket).where(table.c.expires_at < (now or vn_now())).limit(batch_size)
+    with db.engine.begin() as conn:
+        return conn.execute(delete(table).where(tuple_(table.c.key, table.c.bucket).in_(expired))).rowcount
+
+
 def register_runtime(app):
     app.extensions['request_measurements'] = RequestMeasurements()
     if app.config.get('OBSERVABILITY_ENABLED'):
@@ -93,7 +106,15 @@ def register_runtime(app):
                 return jsonify(success=False, message='Nguồn yêu cầu không hợp lệ.'), 403
         if app.config.get('AUTH_RATE_LIMIT_ENABLED') and request.method == 'POST' and request.endpoint in LIMITS:
             try:
-                allowed, retry = consume_limit(request.endpoint, request.remote_addr or 'unknown', *LIMITS[request.endpoint])
+                policy = LIMITS[request.endpoint]
+                allowed, retry = consume_limit(request.endpoint, 'ip:' + (request.remote_addr or 'unknown'), *policy)
+                # Resends rotate the code, never the account's verification budget.
+                data = request.get_json(silent=True)
+                if allowed and isinstance(data, dict):
+                    identifier = next((data[key] for key in ('identifier', 'email', 'taikhoan', 'sdt')
+                        if isinstance(data.get(key), str) and data[key].strip()), None)
+                    if identifier and request.endpoint.startswith('auth.'):
+                        allowed, retry = consume_limit(request.endpoint, 'account:' + identifier.strip().casefold()[:100], *policy)
             except SQLAlchemyError:
                 app.logger.error('Authentication rate-limit storage unavailable; request_id=%s', g.get('request_id'))
                 return jsonify(success=False, message='Chưa thể kiểm tra đăng nhập. Vui lòng thử lại sau.'), 503
@@ -142,11 +163,16 @@ def runtime_snapshot(start, end, branch_ids):
     worker_data = dict(state='unknown', last_seen_at=None)
     if worker:
         worker_data = dict(state=worker.status if now - worker.last_seen_at < timedelta(seconds=120) else 'stale', last_seen_at=vn_iso(worker.last_seen_at))
+    capabilities = [dict(name=row.name.split('.', 1)[1], state=row.status if now - row.last_seen_at < timedelta(seconds=120) else 'stale',
+        last_seen_at=vn_iso(row.last_seen_at)) for row in WorkerHeartbeat.query.filter(WorkerHeartbeat.name.like('notification.%')).all()]
+    sync_states = [dict(window_start=vn_iso(row.window_start), overlap_start=vn_iso(row.overlap_start),
+        last_success_at=vn_iso(row.last_success_at), error_code=row.error_code,
+        backlog_seconds=max(0, int((now-row.window_start).total_seconds()))) for row in PaymentSyncState.query.limit(20).all()]
     jobs = dict(db.session.query(NotificationJob.status, func.count()).group_by(NotificationJob.status).all())
     overdue = NotificationJob.query.filter(NotificationJob.status == 'pending', NotificationJob.scheduled_at < now - timedelta(minutes=5)).count()
     stuck = NotificationJob.query.filter(NotificationJob.status == 'processing', NotificationJob.processing_at < now - timedelta(minutes=10)).count()
     webhooks = dict(db.session.query(PaymentWebhookEvent.status, func.count()).filter(PaymentWebhookEvent.created_at >= lo, PaymentWebhookEvent.created_at < hi).group_by(PaymentWebhookEvent.status).all())
     gps = [dict(verdict=v, reason=r, count=n) for v, r, n in db.session.query(AttendanceEvent.verdict, AttendanceEvent.reason, func.count()).filter(
         AttendanceEvent.branch_id.in_(branch_ids), AttendanceEvent.server_at >= lo.replace(tzinfo=VIETNAM_TZ).astimezone(timezone.utc), AttendanceEvent.server_at < hi.replace(tzinfo=VIETNAM_TZ).astimezone(timezone.utc)).group_by(AttendanceEvent.verdict, AttendanceEvent.reason)]
-    return dict(http=current_app.extensions['request_measurements'].snapshot(), worker=worker_data,
+    return dict(http=current_app.extensions['request_measurements'].snapshot(), worker=worker_data, capabilities=capabilities, payment_sync=sync_states,
         jobs=dict(states=jobs, overdue_pending=overdue, stuck_processing=stuck), webhooks=webhooks, gps=gps)
