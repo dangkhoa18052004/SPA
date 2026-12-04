@@ -289,3 +289,6 @@ html:has(body.customer-redesign) { scroll-padding-top:104px; }
 .customer-auth .auth-logo .spa-brand-logo{width:52px;height:52px}
 .spa-hero-footnote .spa-brand-logo{width:30px;height:30px;border-radius:5px}
 .spa-account-footer .spa-brand-logo{width:40px;height:40px}
+/* The mobile dropdown is anchored to a sticky header. A body scroll lock
+   creates another scroll container and pulls that header out of the viewport. */
+.customer-redesign.menu-open{overflow-x:clip;overflow-y:visible}

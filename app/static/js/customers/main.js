@@ -218,7 +218,7 @@ function initDropdowns() {
             icon.classList.add('fa-bars');
         }
         document.body.classList.remove('menu-open');
-        if (restoreFocus) mobileMenuBtn.focus();
+        if (restoreFocus) mobileMenuBtn.focus({preventScroll:true});
     };
     
     if (mobileMenuBtn && navMenu) {

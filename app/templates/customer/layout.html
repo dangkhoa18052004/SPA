@@ -20,7 +20,7 @@
     {% for stylesheet in customer_ui_assets.styles %}<link rel="stylesheet" href="{{ url_for('static', filename='portal/' + stylesheet) }}">{% endfor %}
     <link rel="icon" href="{{ url_for('static', filename='images/logo.jpg') }}">
     {% endif %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/customers/redesign.css', v='20261204.5') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/customers/redesign.css', v='20261204.6') }}">
 </head>
 <body class="customer-redesign {% if customer_ui_assets %}customer-ui {% endif %}{% block body_class %}{% endblock %}">
     {% if customer_ui_assets %}<a class="skip-link" href="#customer-content">Đến nội dung chính</a>{% endif %}
@@ -192,7 +192,7 @@
     {% if config.get('RECOMMENDATION_METRICS_ENABLED') %}<script src="{{ url_for('static', filename='js/customers/recommendation-metrics.js') }}"></script>{% endif %}
     <script src="{{ url_for('static', filename='js/customers/recommendations.js', v='20261203.4') }}"></script>
     <script src="{{ url_for('static', filename='js/loyalty-payment.js', v='20261203.4') }}"></script>
-    <script src="{{ url_for('static', filename='js/customers/main.js', v='20261203.4') }}"></script>
+    <script src="{{ url_for('static', filename='js/customers/main.js', v='20261204.6') }}"></script>
     <script src="{{ url_for('static', filename='js/ai_chat.js', v='20261203.4') }}"></script>
     <script src="{{ url_for('static', filename='js/customers/support-menu.js', v='20261204.1') }}"></script>
     {% block extra_js %}{% endblock %}
