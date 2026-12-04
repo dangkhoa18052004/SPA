@@ -127,6 +127,8 @@ try:
     b.type('#chat-message-input', 'Bản nháp giữ khi chuyển trang')
     b.navigate('/admin/dashboard')
     b.wait("document.body.textContent.includes('Hiệu quả kinh doanh')")
+    b.js("[...document.querySelectorAll('.ant-collapse-header')].find(e=>e.textContent.includes('Tóm tắt kinh doanh bằng AI')).click()")
+    b.wait("[...document.querySelectorAll('#ai-summary-panel button')].some(e=>e.textContent.includes('Tạo tóm tắt')&&!e.disabled)", 'AI summary ready')
     app.config['BROWSER_AI_FAIL'] = True
     b.button('Tạo tóm tắt cho khoảng đang xem')
     # Business-summary errors intentionally show the stable, sanitized message,

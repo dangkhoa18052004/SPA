@@ -97,7 +97,14 @@ def main():
             assert state['scroll'] <= state['width'] + 1 and not state['errors'], (name, state)
             (artifacts / (name + '.png')).write_bytes(base64.b64decode(browser.call('Page.captureScreenshot', dict(format='png'))['data']))
         def range_values():
-            browser.evaluate('for(const [label,value] of [["Báo cáo từ ngày","2026-10-01"],["Báo cáo đến ngày","2026-10-15"]]){const e=document.querySelector(`[aria-label="${label}"]`);Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,value);e.dispatchEvent(new Event("input",{bubbles:true}))}')
+            for label, value in [('Báo cáo từ ngày', '01/10/2026'), ('Báo cáo đến ngày', '15/10/2026')]:
+                browser.evaluate('document.querySelector(' + json.dumps(f'[aria-label="{label}"]') + ').focus()')
+                for kind in ('keyDown', 'keyUp'):
+                    browser.call('Input.dispatchKeyEvent', dict(type=kind, key='a', code='KeyA', modifiers=2, windowsVirtualKeyCode=65))
+                browser.call('Input.insertText', dict(text=value))
+                for kind in ('keyDown', 'keyUp'):
+                    browser.call('Input.dispatchKeyEvent', dict(type=kind, key='Enter', code='Enter', windowsVirtualKeyCode=13))
+                browser.evaluate('document.activeElement?.blur?.()')
             browser.evaluate('document.querySelector(".report-filters form").requestSubmit()')
         for width in (360, 390, 768, 1440):
             browser.call('Emulation.setDeviceMetricsOverride', dict(width=width, height=900, deviceScaleFactor=1, mobile=width < 768))
@@ -109,7 +116,7 @@ def main():
                     screenshot(f'{width}-{role}-forbidden'); continue
                 browser.wait('document.querySelector(".report-filters form")'); range_values()
                 browser.wait('!document.querySelector(".ant-skeleton") && document.querySelector("[data-testid=bi-report]")')
-                browser.wait('document.body.textContent.includes("550.000")' if role == 'admin' else 'document.body.textContent.includes("chưa có thông tin cơ sở đáng tin cậy")')
+                browser.wait('document.body.textContent.includes("550.000")' if role == 'admin' else 'document.body.textContent.includes("Dữ liệu cũ chưa gắn cơ sở được tách riêng") && document.body.textContent.includes("880.000")')
                 assert not browser.evaluate('document.body.textContent.includes("550.000")') if role == 'manager' else True
                 screenshot(f'{width}-{role}-report')
                 browser.evaluate('document.querySelector("[data-testid=bi-report]").scrollIntoView({block:"start"})'); screenshot(f'{width}-{role}-numbers')

@@ -198,6 +198,18 @@ class Browser:
         self.js(f"document.querySelector({json.dumps(selector)}).select?.()")
         self.call('Input.insertText', dict(text=value))
 
+    def appointment_action(self, booking_id, text):
+        """Open the row's compact menu and choose its visible secondary action."""
+        self.menu_action(f'tr[data-row-key="{booking_id}"] button[aria-haspopup="menu"]', text)
+
+    def menu_action(self, trigger, text):
+        self.click(trigger)
+        menu = ".ant-dropdown:not(.ant-dropdown-hidden) [role=menuitem]"
+        self.wait(f"[...document.querySelectorAll({json.dumps(menu)})].some(e=>e.textContent.trim()==={json.dumps(text)})", text)
+        self.js(f"[...document.querySelectorAll({json.dumps(menu)})].find(e=>e.textContent.trim()==={json.dumps(text)}).setAttribute('data-menu-target','1')")
+        self.click('[data-menu-target="1"]')
+        self.js("document.querySelector('[data-menu-target]')?.removeAttribute('data-menu-target')")
+
     def key(self, name, code):
         for kind in ['keyDown', 'keyUp']:
             self.call('Input.dispatchKeyEvent', dict(type=kind, key=name, code=name, windowsVirtualKeyCode=code))
@@ -217,9 +229,14 @@ class Browser:
         time.sleep(.2)
 
     def date(self, aria, value):
-        self.js(f"""(()=>{{const i=document.querySelector('input[aria-label="{aria}"]');
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,{json.dumps(value)});
-            i.dispatchEvent(new Event('input',{{bubbles:true}}));i.dispatchEvent(new Event('change',{{bubbles:true}}));}})()""")
+        selector = f'input[aria-label="{aria}"]'
+        self.click(selector)
+        self.call('Input.dispatchKeyEvent', dict(type='keyDown', key='a', code='KeyA', modifiers=2, windowsVirtualKeyCode=65))
+        self.call('Input.dispatchKeyEvent', dict(type='keyUp', key='a', code='KeyA', modifiers=2, windowsVirtualKeyCode=65))
+        self.call('Input.insertText', dict(text=datetime.fromisoformat(value).strftime('%d/%m/%Y')))
+        self.call('Input.dispatchKeyEvent', dict(type='keyDown', key='Enter', code='Enter', windowsVirtualKeyCode=13))
+        self.call('Input.dispatchKeyEvent', dict(type='keyUp', key='Enter', code='Enter', windowsVirtualKeyCode=13))
+        self.js('document.activeElement?.blur?.()')
 
     def confirm_modal(self, text):
         self.wait("document.querySelector('.ant-modal-confirm')", 'confirm dialog')
@@ -342,15 +359,14 @@ try:
     browser.wait("!document.querySelector('.ant-modal-wrap:not([style*=\"display: none\"]) [data-testid=invoice-payable]')", 'payment closed')
     invoice = query(lambda: (lambda h: (h.trangthai, ThanhToan.query.filter_by(mahd=h.mahd).count()))(HoaDon.query.filter_by(malh=pay).one()))
     assert invoice == ('Đã thanh toán', 1), invoice
-    browser.wait(f"[...document.querySelectorAll(\"{row} button\")].some(b=>b.textContent.includes('Xem hóa đơn'))", 'view invoice')
-    browser.button('Xem hóa đơn', f'document.querySelector("{row}")')
+    browser.appointment_action(pay, 'Xem hóa đơn')
     browser.wait("document.querySelector('.ant-modal .receipt')?.textContent.includes('Tiền thối')", 'receipt')
     browser.screenshot('receipt-1440')
     browser.button('Đóng', "document.querySelector('.ant-modal')")
 
     # 6. Change services keeps time/staff and saves once.
     change = journey['change']
-    browser.button('Đổi dịch vụ', f"document.querySelector(\"tr[data-row-key='{change}']\")")
+    browser.appointment_action(change, 'Đổi dịch vụ')
     browser.wait(f"document.querySelector('[data-toggle=\"{ids['massage']}\"]')", 'change dialog')
     browser.click(f"[data-toggle=\"{ids['massage']}\"]")
     browser.wait("document.querySelector('.cs-compare-react').textContent.includes('550.000')", 'after total')
@@ -361,7 +377,7 @@ try:
 
     # 7. Cancel with a reason.
     cancel = journey['cancel']
-    browser.button('Hủy', f"document.querySelector(\"tr[data-row-key='{cancel}']\")")
+    browser.appointment_action(cancel, 'Hủy')
     browser.wait("document.querySelector('.ant-modal-confirm textarea')")
     browser.type('.ant-modal-confirm textarea', 'Khách báo bận')
     browser.confirm_modal('Hủy lịch')
@@ -371,6 +387,10 @@ try:
     browser.navigate('/admin/customers')
     browser.wait("document.body.textContent.includes('Khách Vãng Lai Test')")
     assert not browser.js("[...document.querySelectorAll('.desktop-table button')].some(b=>/Sửa|Khóa/.test(b.textContent))"), 'letan must not see edit/lock'
+    browser.click(f'tr[data-row-key="{walkin}"] button[aria-label^="Thao tác khác"]')
+    browser.wait("document.querySelector('.ant-dropdown:not(.ant-dropdown-hidden) [role=menuitem]')")
+    assert not browser.js("[...document.querySelectorAll('.ant-dropdown:not(.ant-dropdown-hidden) [role=menuitem]')].some(e=>/Sửa|Khóa/.test(e.textContent))"), 'letan menu must not expose edit/lock'
+    browser.key('Escape', 27)
     assert browser.js("[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Khách vãng lai'))")
     browser.button('Hồ sơ', f"document.querySelector(\"tr[data-row-key='{ids['customer']}']\")")
     browser.wait("location.search.includes('view=') && document.querySelector('.ant-drawer-open .profile-head')", 'profile')
@@ -380,14 +400,14 @@ try:
     app.config['BROWSER_ROLE'] = 'admin'
     browser.navigate('/admin/customers?q=0909888777')
     browser.wait(f"document.querySelector(\"tr[data-row-key='{walkin}']\")")
-    browser.button('Khóa', f"document.querySelector(\"tr[data-row-key='{walkin}']\")")
+    browser.menu_action(f'tr[data-row-key="{walkin}"] button[aria-label^="Thao tác khác"]', 'Khóa khách')
     browser.confirm_modal('Khóa')
     browser.wait(f"document.querySelector(\"tr[data-row-key='{walkin}']\").textContent.includes('Đã khóa')")
     assert query(lambda: db.session.get(KhachHang, walkin).trangthai) == 'offline_blocked'
-    browser.button('Sửa', f"document.querySelector(\"tr[data-row-key='{walkin}']\")")
+    browser.menu_action(f'tr[data-row-key="{walkin}"] button[aria-label^="Thao tác khác"]', 'Sửa thông tin')
     browser.wait("document.querySelector('.ant-drawer-open input#hoten')")
     browser.type('.ant-drawer-open input#hoten', 'Khách Đã Đổi Tên')
-    browser.js("document.querySelector('.ant-drawer-open button[type=submit]').click()")
+    browser.button('Lưu khách hàng', "document.querySelector('.ant-drawer-open')")
     browser.wait("!document.querySelector('.ant-drawer-open input#hoten')")
     assert query(lambda: db.session.get(KhachHang, walkin).hoten) == 'Khách Đã Đổi Tên'
 

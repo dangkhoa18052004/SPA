@@ -28,7 +28,7 @@ async page => {
   await page.screenshot({path:'.test-tmp/customer-ui/final-390-home.png'});
   await page.route(servicesApi,route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({success:true,total:1,page:1,total_pages:1,per_page:9,services:[{madv:1,tendv:'<img src=x onerror="window.__attack=true"> Tên dịch vụ rất dài cần xuống dòng',mota:'<script>window.__attack=true</script>',gia:null,thoiluong:45,anhdichvu:'broken-image'}]})}));
   await page.goto(base+'/services');await page.locator('#servicesGrid article').first().waitFor();
-  await page.locator('#servicesGrid img').evaluate(img=>new Promise(resolve=>{if(img.complete&&img.src.endsWith('default-service.jpg'))return resolve(true);img.addEventListener('load',()=>resolve(true),{once:true});}));
+  await page.waitForFunction(()=>{const img=document.querySelector('#servicesGrid img');return img?.complete&&img.naturalWidth>0&&img.src.endsWith('/static/images/service-placeholder.svg');});
   if(await page.evaluate(()=>!!window.__attack))throw new Error('API text executed as HTML');
   if(!await page.locator('.service-price').filter({hasText:'Liên hệ'}).count())throw new Error('Missing price became zero');
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw new Error('Long title overflow');

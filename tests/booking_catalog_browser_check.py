@@ -116,7 +116,7 @@ def main():
             # Loading an invalid image must fall back without breaking its card.
             value('[aria-label="Tìm dịch vụ"]', 'Massage body thư giãn')
             browser.wait('document.querySelectorAll("[data-service-id]").length===1')
-            browser.wait('document.querySelector(".booking-service-image").src.endsWith("/static/images/default-service.jpg") && document.querySelector(".booking-service-image").naturalWidth>0')
+            browser.wait('document.querySelector(".booking-service-image").src.endsWith("/static/images/service-placeholder.svg") && document.querySelector(".booking-service-image").naturalWidth>0')
             value('[aria-label="Tìm dịch vụ"]', '')
             browser.wait('document.querySelectorAll("[data-service-id]").length===6')
             browser.evaluate('document.querySelectorAll(".booking-service-image").forEach(e=>{e.loading="eager"})')
