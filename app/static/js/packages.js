@@ -34,14 +34,14 @@
     const cover = p => `<img class="package-cover" src="${esc(p.image_url || '/static/images/default-package.svg')}" alt="${esc(p.tengoi)}" loading="lazy" onerror="this.onerror=null;this.src='/static/images/default-package.svg'">`;
     const isGift = item => item.is_gift === true || (item.package_unit_value != null && Number(item.package_unit_value) === 0);
     const benefitLabel = p => p.items?.some(isGift) ? 'Tổng giá trị ưu đãi' : 'Tiết kiệm';
-    const packageHtml = (p, saleBadge = '') => {
+    const packageHtml = (p, saleBadge = '', actions = '') => {
         const gifts = p.items.filter(isGift), giftValue = gifts.reduce((sum, item) => sum + Number(item.regular_unit_price_snapshot) * item.total_sessions, 0);
         return `<article class="package-panel package-card">${cover(p)}<div class="package-card-body">${saleBadge}<span class="package-badge">${Number(p.savings)>0?benefitLabel(p)+' '+price(p.savings):validity(p.validity_months)}</span><h3>${esc(p.tengoi)}</h3><p class="package-description">${esc(p.mota)}</p>
         <ul class="package-service-list">${p.items.map(item => `<li><span>${esc(item.tendv)}</span><strong>${item.total_sessions} buổi${isGift(item) ? ' · Quà tặng 0đ' : ''}</strong><small>Giá lẻ: ${price(item.regular_unit_price_snapshot)}/buổi${isGift(item) ? ' · Miễn phí trong gói' : item.package_unit_value != null ? ` · Giá trong gói: ${price(item.package_unit_value)}/buổi` : ''}</small></li>`).join('')}</ul>
         <p class="package-retail">Giá lẻ ${gifts.length ? 'dịch vụ và quà tặng' : 'tổng'}: ${price(p.regular_total)}</p><p class="package-price">${price(p.giagoi)}</p>
         ${Number(p.savings)>0?`<p class="package-saving">${benefitLabel(p)}: ${price(p.savings)}</p>`:''}
         ${gifts.length ? `<p class="package-benefit-breakdown">Giảm giá dịch vụ: ${price(Math.max(0, Number(p.regular_total) - giftValue - Number(p.giagoi)))} · Giá trị quà tặng: ${price(giftValue)}. Quà tặng không được phân bổ vào số tiền phải trả.</p>` : ''}
-        <p class="package-validity">${validity(p.validity_months)}</p></div></article>`;
+        <p class="package-validity">${validity(p.validity_months)}</p>${actions}</div></article>`;
     };
     let pollTimer, pollCount=0;
     async function showPayment(purchase) {
@@ -173,8 +173,10 @@
             const packages=(result.packages || [result.package]).filter(p=>p.active && p.customer_sale_enabled);
             if (id && packages.length) window.CustomerRecommendations?.track('view_package', {magoi: Number(id)});
             const root=document.getElementById('packageList');
-            const card=p=>(id?packageHtml(p):packageSummaryHtml(p))+
-                `<div class="package-card-actions">${!id?`<a class="btn btn-secondary" href="/packages/${p.magoi}">Xem chi tiết</a>`:''}<p class="package-pay-method"><i class="fas fa-qrcode" aria-hidden="true"></i> Thanh toán chuyển khoản VietQR</p>${options.vietqr_available?`<button type="button" class="btn btn-primary" data-buy="${p.magoi}">Mua gói</button>`:'<button type="button" class="btn btn-primary" disabled title="VietQR đang tạm ngưng">Tạm ngưng bán online</button>'}</div></article>`;
+            const card=p=>{
+                const actions=`<div class="package-card-actions">${!id?`<a class="btn btn-secondary" href="/packages/${p.magoi}">Xem chi tiết</a>`:''}<p class="package-pay-method"><i class="fas fa-qrcode" aria-hidden="true"></i> Thanh toán chuyển khoản VietQR</p>${options.vietqr_available?`<button type="button" class="btn btn-primary" data-buy="${p.magoi}">Mua gói</button>`:'<button type="button" class="btn btn-primary" disabled title="VietQR đang tạm ngưng">Tạm ngưng bán online</button>'}</div>`;
+                return id ? packageHtml(p, '', actions) : packageSummaryHtml(p)+actions+'</article>';
+            };
             const bindBuy=()=>root.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{b.disabled=true;buy(Number(b.dataset.buy)).finally(()=>b.disabled=false);});
             if(id){
                 root.innerHTML=packages.length?packages.map(card).join(''):'Chưa có gói dịch vụ đang bán.';bindBuy();

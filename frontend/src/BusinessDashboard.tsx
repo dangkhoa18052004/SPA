@@ -40,7 +40,7 @@ function DailySchedule({ role, employeePortal, me }: { role: string; employeePor
         <Button onClick={() => { setSearch(''); setStatus(''); }}>Xóa bộ lọc</Button></div>}
         {visible.length ? <><div className="desktop-table"><Table rowKey="malh" dataSource={visible} pagination={{ pageSize: 10, showSizeChanger: false }} columns={[
           { title: 'Giờ', dataIndex: 'ngaygio', render: time, width: 80 }, { title: 'Khách hàng', dataIndex: 'khachhang_hoten' }, { title: 'Dịch vụ', dataIndex: 'dichvu_ten' },
-          { title: 'Cơ sở', render: (_: unknown, row: Appointment) => <BranchLabel name={row.branch_name} /> },
+          { title: 'Cơ sở', className: 'branch-column', width: 160, render: (_: unknown, row: Appointment) => <BranchLabel name={row.branch_name} /> },
           ...(!staff ? [{ title: 'Nhân viên', dataIndex: 'nhanvien_hoten' }] : []), { title: 'Trạng thái', render: (_: unknown, row: Appointment) => badge(row) },
           { title: 'Thao tác', render: (_: unknown, row: Appointment) => <Button href={detailHref(row)}>Mở lịch hẹn</Button> }]} /></div>
           <div className="mobile-cards">{visible.map(row => <article className="business-appointment" key={row.malh}><div className="card-head"><strong>{time(row.ngaygio)} · #{row.malh}</strong>{badge(row)}</div><h3>{row.khachhang_hoten}</h3><p>{row.dichvu_ten}</p>{!staff && <p className="muted">{row.nhanvien_hoten || 'Chưa phân công'}</p>}<Button href={detailHref(row)}>Mở lịch hẹn</Button></article>)}</div>

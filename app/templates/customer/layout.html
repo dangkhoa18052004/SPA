@@ -20,7 +20,7 @@
     {% for stylesheet in customer_ui_assets.styles %}<link rel="stylesheet" href="{{ url_for('static', filename='portal/' + stylesheet) }}">{% endfor %}
     <link rel="icon" href="{{ url_for('static', filename='images/logo.jpg') }}">
     {% endif %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/customers/redesign.css', v='20261204.2') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/customers/redesign.css', v='20261204.4') }}">
 </head>
 <body class="customer-redesign {% if customer_ui_assets %}customer-ui {% endif %}{% block body_class %}{% endblock %}">
     {% if customer_ui_assets %}<a class="skip-link" href="#customer-content">Đến nội dung chính</a>{% endif %}

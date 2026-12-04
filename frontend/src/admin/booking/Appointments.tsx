@@ -228,12 +228,12 @@ export default function Appointments({ me }: { me: Me }) {
       {listPath && <ResourceState {...list} />}
       {listPath && !list.loading && !list.error && (!visible.length ? <Empty description={rows.length ? 'Không có lịch khớp bộ lọc' : 'Chưa có lịch hẹn trong khoảng này'} /> : <>
         <div className="desktop-table"><Table rowKey="malh" dataSource={pageRows} pagination={false} columns={[
-          { title: 'Ngày giờ', dataIndex: 'ngaygio', render: (v: string, r: AppointmentRow) => <><strong>{dateTime(v)}</strong><div className="muted">#{r.malh}</div></>, width: 150 },
-          { title: 'Cơ sở', render: (_: unknown, r: AppointmentRow) => <BranchLabel name={r.branch_name} /> },
+          { title: 'Ngày giờ', dataIndex: 'ngaygio', render: (v: string, r: AppointmentRow) => <><strong>{dateTime(v)}</strong><div className="muted">#{r.malh}</div></>, width: 165 },
+          { title: 'Cơ sở', className: 'branch-column', width: 160, render: (_: unknown, r: AppointmentRow) => <BranchLabel name={r.branch_name} /> },
           { title: 'Khách hàng', render: (_: unknown, r: AppointmentRow) => <>{r.khachhang_hoten}<div className="muted">{r.khachhang_sdt || ''}</div></> },
           { title: 'Dịch vụ', dataIndex: 'dichvu_ten' }, { title: 'Nhân viên', dataIndex: 'nhanvien_hoten' },
           { title: 'Trạng thái', render: (_: unknown, r: AppointmentRow) => <Space direction="vertical" size={4}>{status(r)}{r.prepaid && <Tag color="green">Đã trả trước</Tag>}{paymentTag(r)}</Space> },
-          { title: 'Thao tác', render: (_: unknown, r: AppointmentRow) => <Space wrap size={6}>{actions(r)}</Space>, width: 300 }]} /></div>
+          { title: 'Thao tác', render: (_: unknown, r: AppointmentRow) => <Space wrap size={6}>{actions(r)}</Space>, width: 220 }]} /></div>
         <div className="mobile-cards">{pageRows.map(r => <Card key={r.malh} className="small-card appointment-card" data-appointment-id={r.malh}>
           <div className="card-head"><strong>{dateTime(r.ngaygio)} · #{r.malh}</strong><Space size={4} wrap>{status(r)}{r.prepaid && <Tag color="green">Đã trả trước</Tag>}{paymentTag(r)}</Space></div>
           <h2>{r.khachhang_hoten}</h2><p><BranchLabel name={r.branch_name} /></p><p>{r.dichvu_ten}</p><p className="muted">{r.nhanvien_hoten}{r.khachhang_sdt ? ` · ${r.khachhang_sdt}` : ''}</p>

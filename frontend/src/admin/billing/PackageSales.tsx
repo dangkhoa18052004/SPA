@@ -175,12 +175,11 @@ function Sales({ me }: { me: Me }) {
         <div className="desktop-table section-title"><Table rowKey="id" dataSource={pageRows} pagination={false} columns={[
           { title: 'Mã phiếu', dataIndex: 'receipt_code', render: (v: string) => <strong>{v}</strong> },
           { title: 'Khách hàng', render: (_: unknown, p: Purchase) => <>{p.customer_name}<div className="muted">{p.phone || ''}</div></> },
-          { title: 'Cơ sở', render: (_: unknown, p: Purchase) => <BranchLabel name={p.branch_name} /> },
+          { title: 'Cơ sở', className: 'branch-column', width: 160, render: (_: unknown, p: Purchase) => <BranchLabel name={p.branch_name} /> },
           { title: 'Gói', dataIndex: 'tengoi' }, { title: 'Số tiền', align: 'right' as const, render: (_: unknown, p: Purchase) => vnd(p.payable_amount ?? p.amount) },
-          { title: 'Phương thức', dataIndex: 'payment_method', render: (v: string) => purchaseMethod[v] || v },
+          { title: 'Thanh toán', render: (_: unknown, p: Purchase) => <>{purchaseMethod[p.payment_method] || p.payment_method}<div className="muted">{p.staff_name || 'Online'}</div></> },
           { title: 'Trạng thái', dataIndex: 'status', render: statusTag },
           { title: 'Tạo / thanh toán', render: (_: unknown, p: Purchase) => <>{when(p.created_at)}<div className="muted">{p.paid_at ? when(p.paid_at) : ''}</div></> },
-          { title: 'Nhân viên', dataIndex: 'staff_name', render: (v: string | null) => v || 'Online' },
           { title: 'Thao tác', render: (_: unknown, p: Purchase) => actions(p) }]} /></div>
         <div className="mobile-cards section-title">{pageRows.map(p => <Card key={p.id} className="small-card">
           <div className="card-head"><strong>{p.receipt_code}</strong>{statusTag(p.status)}</div>

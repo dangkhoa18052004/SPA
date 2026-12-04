@@ -48,3 +48,6 @@
   .booking-actions { bottom:68px; }
 }
 body:has(.booking-summary-dialog:modal) { overflow:hidden; }
+.booking-location-compact{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;margin:0 0 16px;font-size:14px;line-height:1.5;color:var(--customer-muted)}
+.booking-location-compact a{font-weight:650;color:var(--customer-primary);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.booking-location-compact>span:last-child{flex-basis:100%;font-size:13px;word-break:normal;overflow-wrap:normal}
