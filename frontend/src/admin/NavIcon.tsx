@@ -1,5 +1,4 @@
 const paths: Record<string, string> = {
-  brand: 'M12 20C6 19 3 15 3 10c4 0 7 3 9 10z M12 20c6-1 9-5 9-10-4 0-7 3-9 10z M12 17C8 12 8 7 12 3c4 4 4 9 0 14z',
   overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   attendance: 'M12 8v4l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   operations: 'M4 5h16v16H4z M8 3v4 M16 3v4 M4 11h16 M8 15h2 M14 15h2',
@@ -11,5 +10,6 @@ const paths: Record<string, string> = {
   system: 'M12 3l8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6z M9 12l2 2 4-5',
 };
 export default function NavIcon({ name }: { name: string }) {
+  if (name === 'brand') return <img src="/static/images/logo.jpg" alt="Logo Bin Spa" width="38" height="38" />;
   return <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name] || paths.people} /></svg>;
 }
