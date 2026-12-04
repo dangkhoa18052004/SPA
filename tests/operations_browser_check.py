@@ -71,11 +71,11 @@ with app.app_context():
     db.session.add_all([customer, foreign_customer, service]); db.session.flush()
     for when, status in [(local + timedelta(minutes=30), 'confirmed'), (local - timedelta(days=1), 'completed'),
             (local - timedelta(days=2), 'cancelled')]:
-        booking = LichHen(makh=customer.makh, manv=staff_ids['staff'], ngaygio=when.replace(tzinfo=None),
+        booking = LichHen(branch_id=branch.id, makh=customer.makh, manv=staff_ids['staff'], ngaygio=when.replace(tzinfo=None),
             trangthai=status, ghichu='Khách yêu cầu phòng yên tĩnh; <script>không chạy mã</script>')
         db.session.add(booking); db.session.flush()
         db.session.add(ChiTietLichHen(malh=booking.malh, madv=service.madv))
-    db.session.add(LichHen(makh=foreign_customer.makh, manv=staff_ids['manager'],
+    db.session.add(LichHen(branch_id=branch.id, makh=foreign_customer.makh, manv=staff_ids['manager'],
         ngaygio=(local + timedelta(minutes=45)).replace(tzinfo=None), trangthai='confirmed'))
     db.session.commit()
     app.config['PAYROLL_V2_CUTOVER_DATE'] = work_date.replace(day=1).isoformat()
@@ -135,7 +135,19 @@ class Browser:
         return result.get('result', {}).get('value')
 
     def wait(self, expression):
-        self.js("(async()=>{for(let n=0;n<200;n++){if(" + expression + ")return true;await new Promise(r=>setTimeout(r,50));}throw new Error('UI wait: ' + " + json.dumps(expression) + ");})()")
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            try:
+                if self.js('Boolean(' + expression + ')'):
+                    return
+            except RuntimeError as error:
+                # A pending document replacement invalidates Runtime.evaluate's context.
+                if not any(message in str(error) for message in (
+                        'Inspected target navigated or closed', 'Execution context was destroyed',
+                        'Cannot find context with specified id')):
+                    raise
+            time.sleep(.05)
+        raise AssertionError('UI wait: ' + expression)
 
     def navigate(self, path):
         self.call('Page.navigate', dict(url=base + path))
@@ -206,7 +218,7 @@ try:
             another = CaLam(ngay=work_date, giobatdau=original_shift.giobatdau, gioketthuc=original_shift.gioketthuc, sogio=2, hesoluong=1)
             db.session.add(another); db.session.commit()
         browser.navigate('/employee/attendance')
-        assert browser.js("document.querySelector('.profile-return').getAttribute('href')") == '/admin/profile'
+        browser.wait("document.querySelector('.employee-profile-link[href=\"/admin/profile\"]')")
         browser.wait("document.querySelector('.punch-request')")
         browser.click('.punch-request')
         browser.wait("document.querySelector('.ant-modal textarea')")
@@ -244,8 +256,8 @@ try:
         for screen in ['dashboard', 'attendance', 'adjustments', 'payroll', 'branches', 'audit']:
             browser.navigate('/admin/operations/' + screen); browser.screenshot(f'manager-{screen}-{width}')
     browser.viewport(390); browser.navigate('/admin/operations/payroll')
-    browser.wait("document.querySelector('input[type=month]') && document.querySelector('.section-title .ant-btn-primary:not([disabled])')")
-    assert browser.js("document.querySelector('input[type=month]').value") == work_date.strftime('%Y-%m')
+    browser.wait("document.querySelector('input[aria-label=\"Tháng lương\"]') && document.querySelector('.section-title .ant-btn-primary:not([disabled])')")
+    assert browser.js("document.querySelector('input[aria-label=\"Tháng lương\"]').value").endswith(work_date.strftime('%m/%Y'))
     browser.click('.section-title .ant-btn-primary')
     browser.wait("document.querySelector('.ant-drawer-content .ant-table') && document.body.textContent.includes('Bản nháp')")
     with app.app_context():

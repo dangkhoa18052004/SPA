@@ -5,7 +5,7 @@ import { ResourceState, useResource } from '../../components';
 import { useQuery } from '../../router';
 import type { Me } from '../../types';
 import './staff.css';
-import { BranchFilter } from '../../BranchSelect';
+import { BranchFilter, BranchLabel } from '../../BranchSelect';
 import { fold, vnd } from '../booking/model';
 import { imageError } from '../catalog/model';
 import { FilePick } from '../catalog/ui';
@@ -116,7 +116,7 @@ function StaffList({ me }: { me: Me }) {
     <Dropdown trigger={['click']} menu={{ items: [{ key: 'edit', label: 'Sửa thông tin', onClick: () => setEditing(s) }, { type: 'divider' },
       { key: 'status', label: s.trangthai ? 'Vô hiệu hóa' : 'Kích hoạt', danger: s.trangthai, onClick: () => toggle(s) }] }}><Button size="small" aria-label={`Thao tác khác cho ${s.hoten}`}>Thêm ▾</Button></Dropdown></Space>;
   const rating = (s: StaffMember) => s.rating_count ? <span aria-label={`Điểm ${s.rating_average} trên 5 từ ${s.rating_count} đánh giá`}>★ {s.rating_average} <small className="muted">({s.rating_count})</small></span> : <span className="muted">Chưa có</span>;
-  const branchLabels = (s: StaffMember) => s.branches?.length ? <Space wrap size={4}>{s.branches.map(b => <Tag key={b.id} color={b.can_manage ? 'blue' : 'cyan'}>{b.name}{b.can_manage ? ' · Quản lý' : ''}</Tag>)}</Space> : <Tag>Chưa gắn cơ sở</Tag>;
+  const branchLabels = (s: StaffMember) => s.branches?.length ? <Space wrap size={4}>{s.branches.map(b => <Tag className="branch-label" title={b.name} key={b.id} color={b.can_manage ? 'blue' : 'cyan'}>{b.name}{b.can_manage ? ' · Quản lý' : ''}</Tag>)}</Space> : <BranchLabel />;
   return <>
     <div className="page-heading section-toolbar">
       <div><span className="eyebrow">NHÂN SỰ</span><h1>Nhân viên</h1><p>Tài khoản, chức vụ, vai trò và trạng thái của nhân viên.</p></div>
@@ -140,9 +140,9 @@ function StaffList({ me }: { me: Me }) {
       {!resource.loading && !resource.error && (!rows.length ? <Empty className="section-title" description="Không tìm thấy nhân viên" /> : <>
         <div className="desktop-table section-title staff-table"><Table rowKey="manv" tableLayout="fixed" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} columns={[
           { title: 'Nhân viên', width: '24%', render: (_: unknown, s: StaffMember) => <div className="staff-person"><img className="table-avatar" src={avatarUrl(s.anhnhanvien)} alt="" onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = avatarUrl(null); }} />
-            <div><strong>{s.hoten}</strong><div className="muted">#{s.manv} · {s.taikhoan}</div><div className="muted">{rating(s)}</div></div></div> },
-          { title: 'Liên hệ', width: '18%', render: (_: unknown, s: StaffMember) => <>{s.sdt || '—'}<div className="muted">{s.email || ''}</div></> },
-          { title: 'Cơ sở', width: '16%', render: (_: unknown, s: StaffMember) => branchLabels(s) },
+            <div><strong>{s.hoten}</strong><div className="muted" title={`#${s.manv} · ${s.taikhoan}`}>#{s.manv} · {s.taikhoan}</div><div className="muted">{rating(s)}</div></div></div> },
+          { title: 'Liên hệ', width: '18%', render: (_: unknown, s: StaffMember) => <>{s.sdt || '—'}<div className="muted staff-contact-email" title={s.email || undefined}>{s.email || ''}</div></> },
+          { title: 'Cơ sở', className: 'branch-column', width: 160, render: (_: unknown, s: StaffMember) => branchLabels(s) },
           { title: 'Chức vụ / Vai trò', width: '16%', render: (_: unknown, s: StaffMember) => <>{s.chucvu}<div>{roleTag(s.role)}</div></> },
           { title: 'Trạng thái', width: '12%', dataIndex: 'trangthai', render: statusTag }, { title: 'Thao tác', width: '14%', render: (_: unknown, s: StaffMember) => actions(s) }]} /></div>
         <div className="mobile-cards section-title">{rows.map(s => <Card key={s.manv} className="small-card"><div className="card-head"><Space><img className="table-avatar" src={avatarUrl(s.anhnhanvien)} alt="" /><h2>{s.hoten}</h2></Space>{statusTag(s.trangthai)}</div>

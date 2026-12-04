@@ -12,5 +12,6 @@ export function BranchFilter({ me, value, onChange, unassigned = true }: { me: M
 }
 
 export function BranchLabel({ name }: { name?: string | null }) {
-  return <Tag className="branch-label" color={name && name !== 'Chưa gắn cơ sở' ? 'cyan' : 'default'}>{name || 'Chưa gắn cơ sở'}</Tag>;
+  const label = name || 'Chưa gắn cơ sở';
+  return <Tag className="branch-label" title={label} color={name && name !== 'Chưa gắn cơ sở' ? 'cyan' : 'default'}>{label}</Tag>;
 }

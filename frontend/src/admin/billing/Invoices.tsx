@@ -93,7 +93,7 @@ function Billing({ me }: { me: Me }) {
         <div className="desktop-table"><Table rowKey={(t: Transaction) => `${t.transaction_type}-${t.id}`} dataSource={pageRows} pagination={false} columns={[
           { title: 'Mã', dataIndex: 'code', render: (v: string) => <strong>{v}</strong> },
           { title: 'Loại', render: (_: unknown, t: Transaction) => <Tag color={t.transaction_type === 'package' ? 'purple' : 'blue'}>{t.transaction_type === 'package' ? 'Gói dịch vụ' : 'Dịch vụ'}</Tag> },
-          { title: 'Cơ sở', render: (_: unknown, t: Transaction) => <BranchLabel name={t.branch_name} /> },
+          { title: 'Cơ sở', className: 'branch-column', width: 160, render: (_: unknown, t: Transaction) => <BranchLabel name={t.branch_name} /> },
           { title: 'Khách hàng', render: (_: unknown, t: Transaction) => <>{t.customer_name}<div className="muted">{t.customer_phone || ''}</div></> },
           { title: 'Liên quan', render: (_: unknown, t: Transaction) => related(t) },
           { title: 'Giá trị phiếu', align: 'right' as const, render: (_: unknown, t: Transaction) => <strong>{vnd(t.payable_amount ?? t.total_amount)}</strong> },

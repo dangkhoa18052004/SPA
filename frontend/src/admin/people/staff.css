@@ -6,8 +6,9 @@
 .staff-filter-search>.ant-btn{flex:none;white-space:nowrap}
 .staff-table .ant-table-container,.staff-table .ant-table-content{max-width:100%;overflow:visible!important}
 .staff-table .ant-table table{table-layout:fixed;width:100%}
-.staff-table .ant-table-cell{white-space:normal;overflow-wrap:anywhere;vertical-align:top;padding:12px 10px}
-.staff-table .ant-tag{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.staff-table .ant-table-cell{white-space:normal;word-break:normal;overflow-wrap:normal;vertical-align:top;padding:12px 10px}
+.staff-table .ant-tag:not(.branch-label){max-width:100%;white-space:normal;word-break:normal;overflow-wrap:normal}
+.staff-person .muted,.staff-contact-email{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .staff-person{display:flex;gap:10px;align-items:flex-start;min-width:0}
 .staff-person>div{min-width:0}
 .staff-person .table-avatar{flex:none}
