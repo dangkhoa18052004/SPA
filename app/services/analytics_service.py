@@ -12,6 +12,7 @@ from decimal import Decimal
 from sqlalchemy import func, and_, or_, extract
 
 from ..extensions import db
+from . import branch_scope
 from .package_service import local_now
 from ..models import (
     ThanhToan,
@@ -60,7 +61,7 @@ def _parse_date_range(from_date, to_date, default_days=30):
 def _service_payments(start_dt, end_dt):
     # New service and package payments use the same Vietnam wall-time contract.
     rows = (
-        db.session.query(ThanhToan.ngaythanhtoan, ThanhToan.sotien)
+        db.session.query(ThanhToan.ngaythanhtoan, ThanhToan.sotien).join(HoaDon, HoaDon.mahd == ThanhToan.mahd).filter(branch_scope.clause(HoaDon.branch_id))
         .filter(
             ThanhToan.ngaythanhtoan >= start_dt,
             ThanhToan.ngaythanhtoan <= end_dt,
@@ -74,7 +75,7 @@ def _service_payments(start_dt, end_dt):
 def _package_payments(start_dt, end_dt):
     """Gói đã thanh toán: số thực thu sau ưu đãi/điểm; gói trả bằng điểm (0đ) bị loại."""
     return (
-        db.session.query(GoiDichVuPurchase.paid_at, GoiDichVuPurchase.payable_amount)
+        db.session.query(GoiDichVuPurchase.paid_at, GoiDichVuPurchase.payable_amount).filter(branch_scope.clause(GoiDichVuPurchase.branch_id))
         .filter(
             GoiDichVuPurchase.status == 'paid',
             GoiDichVuPurchase.paid_at >= start_dt,
@@ -214,7 +215,7 @@ def appointment_stats(from_date=None, to_date=None):
             LichHen.ngaygio >= start_dt,
             LichHen.ngaygio <= end_dt,
         )
-        .group_by(LichHen.trangthai)
+        .filter(branch_scope.clause(LichHen.branch_id)).group_by(LichHen.trangthai)
         .all()
     )
 
@@ -319,7 +320,7 @@ def top_services(from_date=None, to_date=None, limit=5):
                 AppointmentStatus.COMPLETED,
             ]),
         )
-        .group_by(DichVu.madv, DichVu.tendv, DichVu.gia)
+        .filter(branch_scope.clause(LichHen.branch_id)).group_by(DichVu.madv, DichVu.tendv, DichVu.gia)
         .order_by(func.count(ChiTietLichHen.malh).desc())
         .limit(limit)
     )
@@ -370,7 +371,7 @@ def new_customers(from_date=None, to_date=None):
     from_d, to_d, start_dt, end_dt = _parse_date_range(from_date, to_date)
 
     customers = (
-        db.session.query(KhachHang.ngaytao)
+        db.session.query(KhachHang.ngaytao).filter(branch_scope.customer_clause(KhachHang.makh))
         .filter(
             KhachHang.ngaytao >= start_dt,
             KhachHang.ngaytao <= end_dt,
@@ -442,7 +443,7 @@ def get_kpi_cards(target_date=None):
 
     # 3. Lịch hẹn hôm nay
     today_appointments = (
-        db.session.query(LichHen)
+        db.session.query(LichHen).filter(branch_scope.clause(LichHen.branch_id))
         .filter(
             LichHen.ngaygio >= today_start,
             LichHen.ngaygio <= today_end,
@@ -466,14 +467,14 @@ def get_kpi_cards(target_date=None):
     working_staff_today = (
         db.session.query(func.count(func.distinct(nhanvien_calam.c.manv)))
         .join(CaLam, nhanvien_calam.c.maca == CaLam.maca)
-        .filter(CaLam.ngay == today)
+        .filter(CaLam.ngay == today, branch_scope.clause(CaLam.branch_id))
         .scalar()
         or 0
     )
 
     # 5. Khách hàng mới tháng này (FIX BUG: lọc theo ngaytao)
     new_customers_month = (
-        db.session.query(func.count(KhachHang.makh))
+        db.session.query(func.count(KhachHang.makh)).filter(branch_scope.customer_clause(KhachHang.makh))
         .filter(
             KhachHang.ngaytao >= month_start_dt,
             KhachHang.ngaytao <= month_end,
@@ -482,10 +483,10 @@ def get_kpi_cards(target_date=None):
         or 0
     )
 
-    total_customers = db.session.query(func.count(KhachHang.makh)).scalar() or 0
+    total_customers = db.session.query(func.count(KhachHang.makh)).filter(branch_scope.customer_clause(KhachHang.makh)).scalar() or 0
     active_staff = (
         db.session.query(func.count(NhanVien.manv))
-        .filter(NhanVien.trangthai == True)
+        .filter(NhanVien.trangthai == True, _staff_scope())
         .scalar()
         or 0
     )
@@ -531,7 +532,7 @@ def dashboard_summary(from_date=None, to_date=None):
     total_appointments = stats["total_appointments"]
     cancelled = stats["counts"][AppointmentStatus.CANCELLED]
     new_count = (
-        db.session.query(func.count(KhachHang.makh))
+        db.session.query(func.count(KhachHang.makh)).filter(branch_scope.customer_clause(KhachHang.makh))
         .filter(KhachHang.ngaytao >= start_dt, KhachHang.ngaytao <= end_dt)
         .scalar()
         or 0
@@ -555,3 +556,12 @@ def dashboard_summary(from_date=None, to_date=None):
         },
         "new_customers": new_count,
     }
+
+
+def _staff_scope():
+    from ..operations_models import BranchMembership
+    from sqlalchemy import true
+    user = branch_scope.actor()
+    if branch_scope.selected() is None and (user is None or user.role == 'admin'):
+        return true()
+    return NhanVien.manv.in_(db.session.query(BranchMembership.staff_id).filter(branch_scope.clause(BranchMembership.branch_id)))

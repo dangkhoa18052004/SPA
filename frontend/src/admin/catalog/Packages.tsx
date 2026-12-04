@@ -1,3 +1,4 @@
+import DateInput from '../../DateInput';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Progress, Radio, Result, Select, Skeleton, Space, Statistic, Table, Tabs, Tag } from 'antd';
 import { api, ApiError } from '../../api';
@@ -54,7 +55,7 @@ function GiftForm({ treatment, services, onClose, onDone }: { treatment: Custome
       <Form.Item label="Số buổi" name="quantity" rules={[{ required: true, message: 'Nhập số buổi' }]}><InputNumber min={1} max={10000} precision={0} style={{ width: '100%' }} /></Form.Item>
       <Form.Item label="Thời hạn" name="mode"><Radio.Group optionType="button" options={[{ value: 'unlimited', label: 'Vô thời hạn' }, { value: 'days', label: 'Số ngày' }, { value: 'date', label: 'Đến ngày' }]} /></Form.Item>
       {mode === 'days' && <Form.Item label="Số ngày" name="validity_days" rules={[{ required: true, message: 'Nhập số ngày' }]}><InputNumber min={1} max={10000} precision={0} style={{ width: '100%' }} /></Form.Item>}
-      {mode === 'date' && <Form.Item label="Ngày hết hạn" name="expires_at" rules={[{ required: true, message: 'Chọn ngày' }]}><Input type="date" min={spaToday()} aria-label="Ngày hết hạn" /></Form.Item>}
+      {mode === 'date' && <Form.Item label="Ngày hết hạn" name="expires_at" rules={[{ required: true, message: 'Chọn ngày' }]}><DateInput type="date" min={spaToday()} aria-label="Ngày hết hạn" /></Form.Item>}
       <Form.Item label="Ghi chú" name="gift_note" rules={[{ max: 2000 }]}><Input.TextArea rows={3} maxLength={2000} /></Form.Item>
       {error && <Alert role="alert" type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
       <Space wrap><Button onClick={onClose} disabled={busy}>Hủy</Button>
@@ -123,10 +124,10 @@ function PackageList({ canManage }: { canManage: boolean }) {
   const items = (p: ServicePackage) => p.items.map(i => <div key={i.madv}>{i.tendv} <strong>× {i.total_sessions}</strong></div>);
   return <>
     <div className="appointment-summary admin-stats">
-      <Card><Statistic title="Gói đang hoạt động" value={resource.data ? all.filter(p => p.active).length : '…'} /></Card>
-      <Card><Statistic title="Đã bán" value={resource.data ? all.reduce((n, p) => n + (p.sold_count || 0), 0) : '…'} /></Card>
-      <Card><Statistic title="Liệu trình đang dùng" value={resource.data ? all.reduce((n, p) => n + (p.active_treatments || 0), 0) : '…'} /></Card>
-      <Card><Statistic title="Doanh thu bán gói" value={resource.data ? vnd(resource.data.package_revenue) : '…'} /></Card>
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Gói đang hoạt động" value={resource.data ? all.filter(p => p.active).length : '…'} /></Card>
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Đã bán" value={resource.data ? all.reduce((n, p) => n + (p.sold_count || 0), 0) : '…'} /></Card>
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Liệu trình đang dùng" value={resource.data ? all.reduce((n, p) => n + (p.active_treatments || 0), 0) : '…'} /></Card>
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Doanh thu bán gói" value={resource.data ? vnd(resource.data.package_revenue) : '…'} /></Card>
     </div>
     <Card className="section-title">
       <div className="booking-filters customers">

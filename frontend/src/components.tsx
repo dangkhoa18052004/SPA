@@ -36,11 +36,11 @@ export function useResource<T>(path: string) {
   return { data, error, loading, reload, refresh };
 }
 
-export function ResourceState({ loading, error, reload, empty }: {
-  loading: boolean; error: string; reload: () => void; empty?: boolean }) {
+export function ResourceState({ loading, error, reload, empty, emptyText = 'Không có kết quả trong phạm vi đang xem' }: {
+  loading: boolean; error: string; reload: () => void; empty?: boolean; emptyText?: string }) {
   if (loading) return <Skeleton active paragraph={{ rows: 3 }} />;
   if (error) return <Alert type="error" showIcon message={error} action={<Button onClick={reload}>Thử lại</Button>} />;
-  if (empty) return <Empty description="Chưa có dữ liệu" />;
+  if (empty) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />;
   return null;
 }
 

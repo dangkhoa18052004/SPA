@@ -86,17 +86,17 @@ function ServiceForm({ editing, categories, onClose, onSaved, reloadCategories }
         <Select allowClear aria-label="Danh mục dịch vụ" placeholder="Chưa phân loại" options={categories.filter(c => c.active !== false || c.id === current?.category_id).map(c => ({ value: c.id, label: c.name + (c.active === false ? ' (ẩn)' : '') }))} /></Form.Item>
       <Button onClick={() => setAddingCategory(true)}>Thêm danh mục</Button>
       <CategoryEditor category={addingCategory ? 'new' : null} onClose={() => setAddingCategory(false)} onSaved={c => { reloadCategories(); form.setFieldValue('category_id', c.id); }} />
-      <ServiceDiscounts />
+      <details className="compact-help"><summary>Giảm giá và hoa hồng</summary><ServiceDiscounts />
       <fieldset className="catalog-fieldset"><legend>Hoa hồng kỹ thuật viên</legend>
         <div className="form-grid">
           <Form.Item label="Theo % giá dịch vụ" name="commission_percent"><InputNumber min={0} max={100} step={0.5} style={{ width: '100%' }} /></Form.Item>
           <Form.Item label="Hoặc số tiền cố định / lượt" name="commission_fixed"><InputNumber min={0} step={1000} precision={0} style={{ width: '100%' }} /></Form.Item>
         </div>
         <p className="muted">Số tiền cố định được ưu tiên nếu nhập cả hai; để trống cả hai là không có hoa hồng. Thay đổi chỉ áp dụng cho lịch hoàn thành sau khi lưu.</p>
-      </fieldset>
+      </fieldset></details>
       <Form.Item label="Mô tả" name="mota"><Input.TextArea rows={3} /></Form.Item>
-      <Form.Item label="Dặn dò sau dịch vụ" name="post_care_instructions" extra="Dùng cho tin nhắn chăm sóc tự động sau khi khách hoàn thành dịch vụ." rules={[{ max: 10000 }]}>
-        <Input.TextArea rows={5} maxLength={10000} /></Form.Item>
+      <details className="compact-help"><summary>Dặn dò sau dịch vụ</summary><Form.Item label="Dặn dò sau dịch vụ" name="post_care_instructions" extra="Dùng cho tin nhắn chăm sóc tự động sau khi khách hoàn thành dịch vụ." rules={[{ max: 10000 }]}>
+        <Input.TextArea rows={3} maxLength={10000} /></Form.Item></details>
       <Form.Item label="Đang mở dịch vụ" name="active" valuePropName="checked"><Switch /></Form.Item>
     </Form>
   </Drawer>;
@@ -135,17 +135,17 @@ function ServiceList() {
   const categoryName = (id: number | null) => categories.find(c => c.id === id)?.name || 'Chưa phân loại';
   const deleteService = (s: CatalogService) => <DeleteCatalogButton url={`/api/admin/services/${s.madv}?permanent=1`} name={s.tendv}
     description="Xóa vĩnh viễn dịch vụ này. Chỉ xóa được khi dịch vụ chưa được sử dụng trong lịch hẹn, hóa đơn, gói hoặc dữ liệu liên quan." onDeleted={() => { setViewing(null); resource.reload(); }} />;
-  const actions = (s: CatalogService) => <Space wrap size={6}><Button size="small" onClick={() => setViewing(s)}>Xem</Button><Button size="small" onClick={() => setEditing(s)}>Sửa</Button>{deleteService(s)}</Space>;
+  const actions = (s: CatalogService) => <Space wrap size={6}><Button size="small" onClick={() => setViewing(s)}>Chi tiết dịch vụ</Button><Button size="small" onClick={() => setEditing(s)}>Sửa</Button>{deleteService(s)}</Space>;
   const active = !!(status || category || search || minPrice || maxPrice || minDuration || maxDuration || sort !== 'name');
   return <>
     <div className="page-heading section-toolbar">
       <div><span className="eyebrow">DANH MỤC</span><h1>Dịch vụ</h1><p>Giá, thời lượng, ảnh, hoa hồng và nội dung chăm sóc sau dịch vụ.</p></div>
       <Space wrap><Button onClick={() => setManagingCategories(true)}>Quản lý danh mục</Button><Button type="primary" onClick={() => setEditing('new')} data-testid="service-new">+ Thêm dịch vụ</Button></Space>
     </div>
-    <div className="appointment-summary admin-stats">
-      <Card><Statistic title="Tổng dịch vụ" value={resource.data ? all.length : '…'} /></Card>
-      <Card><Statistic title="Đang hoạt động" value={resource.data ? all.filter(s => s.active).length : '…'} /></Card>
-      <Card><Statistic title="Chưa có dặn dò sau dịch vụ" value={resource.data ? all.filter(s => s.active && !s.post_care_instructions).length : '…'} /></Card>
+    <p className="stats-scope">Tổng toàn bộ · không thay đổi theo bộ lọc</p><div className="appointment-summary admin-stats">
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Tổng dịch vụ" value={resource.data ? all.length : '…'} /></Card>
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Đang hoạt động" value={resource.data ? all.filter(s => s.active).length : '…'} /></Card>
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Chưa có dặn dò sau dịch vụ" value={resource.data ? all.filter(s => s.active && !s.post_care_instructions).length : '…'} /></Card>
     </div>
     <Card className="section-title service-results" id="service-results" tabIndex={-1}>
       <div className="service-filter-main">

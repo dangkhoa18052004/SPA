@@ -95,7 +95,8 @@ def get_services():
         except (ValueError, InvalidOperation, OverflowError):
             return jsonify(success=False, message='Khoảng lọc hoặc phân trang không hợp lệ'), 400
         search = request.args.get('search', '').strip()
-        if search:
+        english = request.args.get('lang') == 'en'
+        if search and not english:
             # Treat wildcard characters as literal search text.
             escaped = search.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
             query = query.filter(db.or_(DichVu.tendv.ilike('%' + escaped + '%', escape='\\'),
@@ -104,6 +105,14 @@ def get_services():
         if paginated or image_urls:
             query = query.options(defer(DichVu.anhdichvu))
         candidates = query.all()
+        if english:
+            from ..services.customer_language import english_messages, display_text
+            messages = english_messages()
+            if search:
+                term = search.casefold()
+                candidates = [service for service in candidates if term in ' '.join((
+                    service.tendv or '', service.mota or '', display_text(service.tendv, messages),
+                    display_text(service.mota, messages))).casefold()]
         from ..services.service_pricing import public_price
         quotes = {s.madv: public_price(s) for s in candidates}
         prices = {service_id: Decimal(quote['gia']) for service_id, quote in quotes.items()}
@@ -118,7 +127,7 @@ def get_services():
         elif sort in ('price-asc', 'price-desc'):
             candidates.sort(key=lambda s: (prices[s.madv], s.madv), reverse=sort == 'price-desc')
         elif sort in ('name-asc', 'name-desc'):
-            candidates.sort(key=lambda s: (s.tendv.casefold(), s.madv), reverse=sort == 'name-desc')
+            candidates.sort(key=lambda s: ((display_text(s.tendv, messages) if english else s.tendv).casefold(), s.madv), reverse=sort == 'name-desc')
         else:
             candidates = rank_services_for_customer(customer_id, candidates)
         total = len(candidates)

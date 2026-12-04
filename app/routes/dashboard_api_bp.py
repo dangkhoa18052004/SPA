@@ -1,3 +1,4 @@
+from ..services import branch_scope
 from ..time_utils import vn_iso
 from flask import Blueprint, jsonify, current_app, g
 from ..extensions import db
@@ -21,13 +22,13 @@ def get_dashboard_stats():
 
         # 4. Thống kê tuần này
         week_start = today - timedelta(days=today.weekday())
-        week_appointments = LichHen.query.filter(
+        week_appointments = branch_scope.scope(LichHen.query, LichHen.branch_id).filter(
             func.date(LichHen.ngaygio) >= week_start,
             func.date(LichHen.ngaygio) <= today,
         ).count()
 
         # 7. Lịch hẹn sắp tới (24h tiếp theo)
-        upcoming_appointments = LichHen.query.filter(
+        upcoming_appointments = branch_scope.scope(LichHen.query, LichHen.branch_id).filter(
             and_(
                 LichHen.ngaygio >= local_now(),
                 LichHen.ngaygio <= local_now() + timedelta(hours=24),
@@ -37,7 +38,7 @@ def get_dashboard_stats():
 
         # 8. Thống kê theo tháng
         month_start = today.replace(day=1)
-        month_appointments = LichHen.query.filter(
+        month_appointments = branch_scope.scope(LichHen.query, LichHen.branch_id).filter(
             func.date(LichHen.ngaygio) >= month_start,
             func.date(LichHen.ngaygio) <= today,
         ).count()
@@ -72,6 +73,8 @@ def get_dashboard_stats():
             },
         }), 200
 
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy thống kê dashboard: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi hệ thống"}), 500
@@ -85,7 +88,7 @@ def get_today_appointments():
         today = local_now().date()
 
         appointments = (
-            LichHen.query.filter(func.date(LichHen.ngaygio) == today)
+            branch_scope.scope(LichHen.query, LichHen.branch_id).filter(func.date(LichHen.ngaygio) == today)
             .order_by(LichHen.ngaygio)
             .all()
         )
@@ -100,7 +103,7 @@ def get_today_appointments():
                     dichvu_ten += f" (+{dichvu_count - 1})"
 
             result.append({
-                "malh": apt.malh,
+                "malh": apt.malh, **branch_scope.info(apt.branch_id),
                 "ngaygio": vn_iso(apt.ngaygio),
                 "khachhang_hoten": apt.khachhang.hoten if apt.khachhang else "Khách vãng lai",
                 "dichvu_ten": dichvu_ten,
@@ -111,6 +114,8 @@ def get_today_appointments():
 
         return jsonify({"success": True, "appointments": result}), 200
 
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy lịch hẹn hôm nay: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi hệ thống"}), 500
@@ -125,7 +130,7 @@ def get_my_schedule_today():
         today = local_now().date()
 
         appointments = (
-            LichHen.query.filter(
+            branch_scope.scope(LichHen.query, LichHen.branch_id).filter(
                 LichHen.manv == staff.manv,
                 func.date(LichHen.ngaygio) == today,
             )
@@ -143,7 +148,7 @@ def get_my_schedule_today():
                     dichvu_ten += f" (+{dichvu_count - 1})"
 
             result.append({
-                "malh": apt.malh,
+                "malh": apt.malh, **branch_scope.info(apt.branch_id),
                 "ngaygio": vn_iso(apt.ngaygio),
                 "khachhang_hoten": apt.khachhang.hoten if apt.khachhang else "Khách vãng lai",
                 "dichvu_ten": dichvu_ten,
@@ -153,6 +158,8 @@ def get_my_schedule_today():
 
         return jsonify({"success": True, "appointments": result}), 200
 
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy lịch cá nhân hôm nay: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi hệ thống"}), 500
@@ -165,7 +172,7 @@ def get_letan_stats():
     try:
         today = local_now().date()
 
-        today_appointments = LichHen.query.filter(
+        today_appointments = branch_scope.scope(LichHen.query, LichHen.branch_id).filter(
             func.date(LichHen.ngaygio) == today
         ).count()
 
@@ -185,6 +192,8 @@ def get_letan_stats():
             },
         }), 200
 
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy thống kê lễ tân: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi hệ thống"}), 500
@@ -198,13 +207,13 @@ def get_staff_stats():
         staff = g.current_user
         today = local_now().date()
 
-        today_schedule = LichHen.query.filter(
+        today_schedule = branch_scope.scope(LichHen.query, LichHen.branch_id).filter(
             LichHen.manv == staff.manv,
             func.date(LichHen.ngaygio) == today,
         ).count()
 
         week_start = today - timedelta(days=today.weekday())
-        week_schedule = LichHen.query.filter(
+        week_schedule = branch_scope.scope(LichHen.query, LichHen.branch_id).filter(
             LichHen.manv == staff.manv,
             func.date(LichHen.ngaygio) >= week_start,
             func.date(LichHen.ngaygio) <= today,
@@ -231,6 +240,8 @@ def get_staff_stats():
             },
         }), 200
 
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy thống kê nhân viên: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi hệ thống"}), 500

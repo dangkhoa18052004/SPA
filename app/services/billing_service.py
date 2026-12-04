@@ -65,6 +65,7 @@ def package_query():
 
 
 def serialize_service(invoice, context=None):
+    from . import branch_scope
     payments = sorted(invoice.thanhtoan, key=lambda payment: payment.matt)
     payment = payments[-1] if payments else None
     cash_received = None
@@ -77,7 +78,7 @@ def serialize_service(invoice, context=None):
                 cash_received = str(received) if received.is_finite() and received >= loyalty.payable(invoice) else None
         except (ValueError, TypeError, InvalidOperation):
             cash_received = None  # Historical notes may be free text or unrelated JSON.
-    return dict(transaction_type='service', display_type_label='Dịch vụ riêng lẻ', **loyalty.payment_summary(invoice, context),
+    return dict(**branch_scope.info(invoice.branch_id), transaction_type='service', display_type_label='Dịch vụ riêng lẻ', **loyalty.payment_summary(invoice, context),
                 id=invoice.mahd, code=f'HD{invoice.mahd:06d}',
                 customer_name=invoice.khachhang.hoten if invoice.khachhang else 'N/A',
                 customer_phone=invoice.khachhang.sdt if invoice.khachhang else None,
@@ -100,9 +101,10 @@ def serialize_service(invoice, context=None):
 
 
 def serialize_package(purchase, context=None):
+    from . import branch_scope
     snapshot = purchase.snapshot_json or {}
     staff = purchase.confirmer or purchase.creator
-    return dict(transaction_type='package', display_type_label='Gói dịch vụ', id=purchase.id, **loyalty.payment_summary(purchase, context),
+    return dict(**branch_scope.info(purchase.branch_id), transaction_type='package', display_type_label='Gói dịch vụ', id=purchase.id, **loyalty.payment_summary(purchase, context),
                 code=f'PG{purchase.id:06d}', customer_name=purchase.customer.hoten if purchase.customer else 'N/A',
                 customer_phone=purchase.customer.sdt if purchase.customer else None,
                 appointment_id=None, package_name=snapshot.get('tengoi', 'Gói dịch vụ'),
@@ -134,6 +136,7 @@ def pagination(filters, total=None):
 
 
 def transactions(filters):
+    from . import branch_scope
     kind = filters.get('type', 'all')
     status = filters.get('status', 'all')
     status = {'paid': 'Đã thanh toán', 'unpaid': 'Chưa thanh toán'}.get(status, status)
@@ -162,6 +165,7 @@ def transactions(filters):
         stmt = select(record_id.label('id'), literal(source).label('kind'), created.label('created'),
             source_status.label('status'), func.coalesce(model.payable_amount, total).label('amount')
         ).select_from(model).outerjoin(KhachHang, model.makh == KhachHang.makh)
+        stmt = branch_scope.scope(stmt, model.branch_id, filters.get('branch_id'))
         if start:
             stmt = stmt.where(created >= datetime.combine(start, datetime.min.time()))
         if end:

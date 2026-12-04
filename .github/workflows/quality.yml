@@ -59,6 +59,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: postgres-restore-diagnostics
+          include-hidden-files: true
+          path: |
+            .test-tmp/restore-drill-*/*.log
+            .test-tmp/restore-drill-*/*.json
+            .test-tmp/synthetic-archive-*/*.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
           name: ui-browser-screenshots
           path: |
             .test-tmp/ui-check-*/**/*.log

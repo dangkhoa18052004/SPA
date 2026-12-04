@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, text
-from test_fresh_migration import make_app, _cli  # noqa: F401
+from test_fresh_migration import make_app, _cli, _head  # noqa: F401
 
 
 def test_synthetic_backup_restore_and_auth_sync_migrations(make_app):
@@ -64,10 +64,11 @@ def test_synthetic_backup_restore_and_auth_sync_migrations(make_app):
         restored = subprocess.run([sys.executable, 'scripts/verify_backup_restore.py', str(archive),
             '--postgres-bin', str(Path(binary).parent)], cwd=root, env=env, capture_output=True, text=True, encoding='utf-8', timeout=180)
         (directory / 'restore.log').write_text(restored.stdout + restored.stderr, encoding='utf-8')
-        assert restored.returncode == 0, f'Restore drill failed; see {directory / "restore.log"}'
+        assert restored.returncode == 0, (f'Restore drill failed; see {directory / "restore.log"}\n'
+                                        f'{restored.stdout}\n{restored.stderr}')
         result = json.loads(restored.stdout.strip().splitlines()[-1])
         assert result['restored'] and result['business_data_preserved']
-        assert result['migration_revision'] == '20261201_0036'
+        assert result['migration_revision'] == _head()
     finally:
         if engine:
             engine.dispose()

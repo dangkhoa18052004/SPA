@@ -2,7 +2,7 @@ export type CatalogService = { madv: number; tendv: string; gia: string; thoiluo
   discount_rules?: import('./ServiceDiscounts').DiscountRule[];
   category_id: number | null; post_care_instructions: string; anhdichvu: string | null; image_url?: string | null; commission_percent?: string | null; commission_fixed?: string | null };
 export type Category = { id: number; name: string; slug: string; active?: boolean };
-export type PackageItem = { madv: number; tendv: string; total_sessions: number; regular_unit_price_snapshot: string; package_unit_value: string };
+export type PackageItem = { madv: number; tendv: string; total_sessions: number; regular_unit_price_snapshot: string; package_unit_value: string; is_gift?: boolean };
 export type ServicePackage = { magoi: number; tengoi: string; mota: string | null; giagoi: string; validity_months: number | null; active: boolean;
   customer_sale_enabled: boolean; staff_sale_enabled: boolean; post_care_instructions: string; regular_total: string; savings: string;
   image_url: string | null; items: PackageItem[]; sold_count?: number; active_treatments?: number };

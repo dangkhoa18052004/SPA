@@ -12,6 +12,8 @@ from flask import current_app
 from sqlalchemy import func, and_, or_, text
 
 from ..extensions import db
+from . import branch_scope
+from ..operations_models import BranchMembership
 from ..time_utils import vn_now, vn_naive
 from ..models import (
     LichHen,
@@ -171,7 +173,7 @@ def is_technician(staff):
     return bool(staff) and (staff.role == 'staff' or bool(staff.chucvu and staff.chucvu.tencv == TECHNICIAN_POSITION))
 
 
-def get_staff_working_at(start_dt, duration_minutes):
+def get_staff_working_at(start_dt, duration_minutes, branch_id=None):
     """
     Lấy danh sách kỹ thuật viên đang hoạt động (role 'staff' hoặc chức vụ Kỹ thuật viên)
     có ca làm việc bao phủ trọn vẹn khung giờ [start_dt, start_dt + duration].
@@ -186,7 +188,8 @@ def get_staff_working_at(start_dt, duration_minutes):
     start_time = start_dt.time()
     end_time = end_dt.time()
 
-    staff_list = db.session.query(NhanVien).join(
+    branch_id = branch_scope.selected(branch_id)
+    staff_query = db.session.query(NhanVien).join(
         nhanvien_calam, NhanVien.manv == nhanvien_calam.c.manv
     ).join(
         CaLam, CaLam.maca == nhanvien_calam.c.maca
@@ -196,7 +199,12 @@ def get_staff_working_at(start_dt, duration_minutes):
         CaLam.ngay == target_date,
         CaLam.giobatdau <= start_time,
         CaLam.gioketthuc >= end_time
-    ).distinct().order_by(NhanVien.manv.asc()).all()
+    )
+    if branch_id:
+        from .attendance_service import shifts_in_branches
+        staff_query = shifts_in_branches(staff_query, [branch_id]).filter(NhanVien.manv.in_(
+            db.session.query(BranchMembership.staff_id).filter_by(branch_id=branch_id)))
+    staff_list = staff_query.distinct().order_by(NhanVien.manv.asc()).all()
 
     return staff_list
 
@@ -219,7 +227,7 @@ AVAILABILITY_MESSAGES = {
 }
 
 
-def check_staff_availability(manv, start_dt, duration_minutes, exclude_malh=None):
+def check_staff_availability(manv, start_dt, duration_minutes, exclude_malh=None, branch_id=None):
     """
     Kiểm tra nhân viên `manv` có khả dụng trong khoảng [start_dt, start_dt + duration] hay không.
     Điều kiện:
@@ -230,6 +238,7 @@ def check_staff_availability(manv, start_dt, duration_minutes, exclude_malh=None
     Returns:
         (is_available: bool, conflicts: list[dict], reason: str)
     """
+    branch_id = branch_scope.selected(branch_id)
     if not manv:
         return False, [], AVAILABILITY_REASON_INVALID
 
@@ -253,6 +262,8 @@ def check_staff_availability(manv, start_dt, duration_minutes, exclude_malh=None
 
     if not is_technician(staff):
         return False, [], AVAILABILITY_REASON_INVALID
+    if branch_id and staff.manv not in {s.manv for s in get_staff_working_at(start_dt, duration_minutes, branch_id)}:
+        return False, [], AVAILABILITY_REASON_NOT_WORKING
 
     end_dt = start_dt + timedelta(minutes=duration_minutes)
     target_date = start_dt.date()
@@ -328,7 +339,7 @@ def booking_conflicts(manv, start_dt, duration_minutes, exclude_malh=None):
     return True, [], AVAILABILITY_REASON_AVAILABLE
 
 
-def get_available_staff_for_booking(start_dt, madv_list):
+def get_available_staff_for_booking(start_dt, madv_list, branch_id=None):
     """
     Lấy kỹ thuật viên active có ca bao phủ toàn bộ khung giờ và dịch vụ yêu cầu,
     kèm trạng thái rảnh hoặc trùng lịch.
@@ -345,7 +356,7 @@ def get_available_staff_for_booking(start_dt, madv_list):
 
     duration = calculate_total_duration(madv_list)
 
-    technicians = get_staff_working_at(start_dt, duration)
+    technicians = get_staff_working_at(start_dt, duration, branch_id)
 
     staff_results = []
     for tech in technicians:
@@ -366,7 +377,7 @@ def get_available_staff_for_booking(start_dt, madv_list):
     return staff_results
 
 
-def find_available_staff(start_dt, madv_list):
+def find_available_staff(start_dt, madv_list, branch_id=None, exclude_malh=None):
     """
     Tìm nhân viên khả dụng cho khung giờ và dịch vụ yêu cầu.
     Quy tắc auto-assign:
@@ -382,7 +393,7 @@ def find_available_staff(start_dt, madv_list):
         start_dt = datetime.fromisoformat(start_dt)
 
     duration = calculate_total_duration(madv_list)
-    working_staff_list = get_staff_working_at(start_dt, duration)
+    working_staff_list = get_staff_working_at(start_dt, duration, branch_id)
 
     if not working_staff_list:
         return None, []
@@ -405,7 +416,7 @@ def find_available_staff(start_dt, madv_list):
 
     available_candidates = []
     for staff in working_staff_list:
-        is_avail, _, _ = check_staff_availability(staff.manv, start_dt, duration)
+        is_avail, _, _ = check_staff_availability(staff.manv, start_dt, duration, exclude_malh=exclude_malh, branch_id=branch_id)
         if is_avail:
             count = count_map.get(staff.manv, 0)
             available_candidates.append({
@@ -441,7 +452,7 @@ def lock_booking_schedule():
 
 
 def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, source='web', package_usages=None,
-                       created_by_staff=None, prepay=False, expected_prices=None):
+                       created_by_staff=None, prepay=False, expected_prices=None, branch_id=None):
     """
     Tạo lịch hẹn mới (Atomic transaction).
     Dùng chung cho Customer Booking API, Admin Booking API, và AI Assistant.
@@ -452,6 +463,10 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
         raise AppointmentValidationError('Nguồn đặt lịch không hợp lệ')
     if booking_source != 'admin':
         created_by_staff = None
+    try:
+        branch_id = branch_scope.for_new(branch_id)
+    except branch_scope.BranchError as error:
+        raise AppointmentServiceError(error.description, status_code=error.code) from None
 
     # 1. Parse & validate start_dt
     if isinstance(start_dt, str):
@@ -512,7 +527,7 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
         except (ValueError, TypeError):
             raise AppointmentValidationError("Mã nhân viên không hợp lệ")
 
-        is_avail, conflicts, reason = check_staff_availability(manv, start_dt, total_duration)
+        is_avail, conflicts, reason = check_staff_availability(manv, start_dt, total_duration, branch_id=branch_id)
         if not is_avail:
             staff = db.session.get(NhanVien, manv) if hasattr(db.session, "get") else NhanVien.query.get(manv)
             staff_name = staff.hoten if staff else "Nhân viên"
@@ -523,7 +538,7 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
             )
         assigned_manv = manv
     else:
-        best_staff, _ = find_available_staff(start_dt, madv_ids)
+        best_staff, _ = find_available_staff(start_dt, madv_ids, branch_id)
         if not best_staff:
             raise NoStaffAvailableError("Không có nhân viên rảnh vào khung giờ này. Vui lòng chọn giờ khác!")
         assigned_manv = best_staff.manv
@@ -531,6 +546,7 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
     # 5. Lưu vào database (Atomic Transaction)
     try:
         new_appointment = LichHen(
+            branch_id=branch_id,
             makh=customer_id,
             ngaygio=start_dt,
             manv=assigned_manv,
@@ -607,6 +623,7 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
         "message": "Đặt lịch thành công!",
         "appointment": {
             "malh": new_appointment.malh,
+            **branch_scope.info(new_appointment.branch_id),
             "ngaygio": vn_iso(new_appointment.ngaygio),
             "trangthai": new_appointment.trangthai,
             "trangthai_vi": AppointmentStatus.to_vietnamese(new_appointment.trangthai),
@@ -643,8 +660,8 @@ def _lock_appointment(appointment_id):
     return apt
 
 
-SYSTEM_NOTE_KINDS = ('Đổi dịch vụ', 'Check-in', 'Tự động hủy', 'Cần hoàn tiền', 'Đổi nhân viên')
-_SYSTEM_NOTE_RE = re.compile(r'\[(Đổi dịch vụ|Check-in|Tự động hủy|Cần hoàn tiền|Đổi nhân viên)\s+(\d{2}:\d{2} \d{2}/\d{2}/\d{4})([^\]]*)\]')
+SYSTEM_NOTE_KINDS = ('Đổi dịch vụ', 'Check-in', 'Tự động hủy', 'Cần hoàn tiền', 'Đổi nhân viên', 'Đổi cơ sở')
+_SYSTEM_NOTE_RE = re.compile(r'\[(Đổi dịch vụ|Check-in|Tự động hủy|Cần hoàn tiền|Đổi nhân viên|Đổi cơ sở)\s+(\d{2}:\d{2} \d{2}/\d{2}/\d{4})([^\]]*)\]')
 
 
 def set_system_note(apt, kind, text):
@@ -716,7 +733,7 @@ def change_appointment_services(appointment_id, madv_list, user_id=None, role='c
     prepay_service.ensure_changeable(apt)
     duration = sum(s.thoiluong for s in services if s.thoiluong and s.thoiluong > 0) or 60
     if apt.manv:
-        is_avail, conflicts, reason = check_staff_availability(apt.manv, apt.ngaygio, duration, exclude_malh=apt.malh)
+        is_avail, conflicts, reason = check_staff_availability(apt.manv, apt.ngaygio, duration, exclude_malh=apt.malh, branch_id=apt.branch_id)
         if not is_avail:
             staff = db.session.get(NhanVien, apt.manv)
             raise AppointmentConflictError(
@@ -1071,7 +1088,7 @@ def assign_staff_to_appointment(appointment_id, manv, actor_name=None):
         duration = 60
 
     is_avail, conflicts, reason = check_staff_availability(
-        manv, apt.ngaygio, duration, exclude_malh=apt.malh
+        manv, apt.ngaygio, duration, exclude_malh=apt.malh, branch_id=apt.branch_id
     )
     if not is_avail:
         db.session.rollback()
@@ -1112,6 +1129,10 @@ def technician_shifts(target_date, manv=None):
         CaLam.ngay == target_date, technician_clause(), NhanVien.trangthai.is_(True))
     if manv:
         query = query.filter(NhanVien.manv == manv)
+    branch_id = branch_scope.selected()
+    if branch_id:
+        from .attendance_service import shifts_in_branches
+        query = shifts_in_branches(query, [branch_id])
     return query.all()
 
 

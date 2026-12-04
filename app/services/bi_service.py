@@ -3,6 +3,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 import re
 from sqlalchemy import func, select
+from . import branch_scope
 from ..extensions import db
 from ..models import (LichHen, AppointmentStatus, NhanVien, CommissionEntry,
     AttendanceSession, PayrollPeriod, PayrollLine, Branch, AppointmentOutcome)
@@ -34,15 +35,14 @@ def date_range(args):
 def scope_for(actor, raw_branch=None):
     allowed = attendance.allowed_branches(actor, manage=True)
     if raw_branch:
-        if not re.fullmatch(r'[1-9]\d*', raw_branch): raise ReportError('Cơ sở không hợp lệ.')
-        branch = int(raw_branch)
-        if branch not in allowed: raise ReportError('Bạn không có quyền tại cơ sở này.', 403)
-        allowed = [branch]
-    # Old bookings/invoices/package sales do not have a reliable branch snapshot.
-    # A fixed single-site installation is unambiguous. Multi-site managers see only
-    # their branch attendance/payroll, never the spa-wide legacy financial records.
-    single_site = attendance.simple_mode() and allowed == [attendance.fixed_branch_id()]
-    business = 'single_site' if single_site else 'legacy_global' if actor.role == 'admin' and not raw_branch else 'unavailable'
+        if raw_branch == 'unassigned' and actor.role == 'admin':
+            allowed = []
+        else:
+            if not re.fullmatch(r'[1-9]\d*', raw_branch): raise ReportError('Cơ sở không hợp lệ.')
+            branch = int(raw_branch)
+            if branch not in allowed: raise ReportError('Bạn không có quyền tại cơ sở này.', 403)
+            allowed = [branch]
+    business = 'branch' if raw_branch or actor.role != 'admin' else 'all_branches'
     return allowed, business
 
 
@@ -62,15 +62,15 @@ def report(actor, args):
         branch_ids=branches, business_scope=business_scope, business=None,
         branches=[dict(id=b.id, name=b.name) for b in Branch.query.filter(Branch.id.in_(branches)).order_by(Branch.id)])
     if business_scope != 'unavailable':
-        base = LichHen.query.filter(LichHen.ngaygio >= lo, LichHen.ngaygio < hi)
+        base = branch_scope.scope(LichHen.query, LichHen.branch_id).filter(LichHen.ngaygio >= lo, LichHen.ngaygio < hi)
         counts = {key: 0 for key in AppointmentStatus.ALL}
-        for state, count in db.session.query(LichHen.trangthai, func.count()).filter(
+        for state, count in branch_scope.scope(db.session.query(LichHen.trangthai, func.count()), LichHen.branch_id).filter(
                 LichHen.ngaygio >= lo, LichHen.ngaygio < hi).group_by(LichHen.trangthai):
             normalized = AppointmentStatus.normalize(state)
             counts[normalized] = counts.get(normalized, 0) + count
         no_show = base.join(AppointmentOutcome, AppointmentOutcome.malh == LichHen.malh).filter(
             AppointmentOutcome.outcome == 'no_show', LichHen.trangthai == AppointmentStatus.CANCELLED).count()
-        completed = LichHen.trangthai == AppointmentStatus.COMPLETED
+        completed = (LichHen.trangthai == AppointmentStatus.COMPLETED) & branch_scope.clause(LichHen.branch_id)
         current_customers = select(LichHen.makh).where(completed, LichHen.ngaygio >= lo, LichHen.ngaygio < hi).distinct()
         before = select(LichHen.makh).where(completed, LichHen.ngaygio < lo).distinct()
         previous_lo = lo - timedelta(days=(end - start).days + 1)
@@ -80,7 +80,7 @@ def report(actor, args):
         cohort_count = db.session.query(func.count()).select_from(cohort.subquery()).scalar()
         retained = base.filter(completed, LichHen.makh.in_(cohort)).with_entities(LichHen.makh).distinct().count()
         commissions = db.session.query(func.sum(CommissionEntry.amount)).filter(
-            CommissionEntry.earned_at >= lo, CommissionEntry.earned_at < hi, CommissionEntry.status == 'active').scalar()
+            CommissionEntry.earned_at >= lo, CommissionEntry.earned_at < hi, CommissionEntry.status == 'active', CommissionEntry.malh.in_(select(LichHen.malh).where(branch_scope.clause(LichHen.branch_id)))).scalar()
         revenue = analytics.revenue_breakdown(lo, hi - timedelta(microseconds=1))
         result['business'] = dict(revenue={key: money(revenue[key]) for key in ('service', 'package', 'total')},
             appointments=dict(total=sum(counts.values()), counts=counts, no_show_recorded=no_show,

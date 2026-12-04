@@ -23,7 +23,7 @@
         if (window.CustomerCatalog) return window.CustomerCatalog.serviceCard({...service, mota: service.reason});
         return `<article class="service-card" data-service-id="${service.madv}">
             <a class="service-image-container" style="display:block" href="/services/${service.madv}"><img class="service-image" loading="lazy"
-                src="${service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg'}" alt="${escape(service.tendv)}"></a>
+                src="${escape(window.CustomerCatalog?.serviceImage(service) || service.image_url || (service.anhdichvu ? (service.anhdichvu.startsWith('data:image/') ? service.anhdichvu : 'data:image/jpeg;base64,' + service.anhdichvu) : '/static/images/service-placeholder.svg'))}" alt="${escape(service.tendv)}"></a>
             <div class="service-content"><span class="recommendation-type">Dịch vụ</span><h3 class="service-name">${escape(service.tendv)}</h3>
                 <p class="service-description">${escape(service.reason)}</p><div class="service-meta"><span class="service-price">${price(service.gia)}</span>
                 ${service.thoiluong ? `<span class="service-duration">${Number(service.thoiluong)} phút</span>` : ''}</div>

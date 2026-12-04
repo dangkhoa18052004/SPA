@@ -593,7 +593,7 @@
     }
 
     async function deleteHistoryItem(id) {
-        if (!confirm('Bạn có chắc muốn xóa lần soi da này? Ảnh và dữ liệu sẽ bị xóa hoàn toàn.')) return;
+        if (!confirm(window.CustomerLanguage?.t('Bạn có chắc muốn xóa lần soi da này? Ảnh và dữ liệu sẽ bị xóa hoàn toàn.') || 'Bạn có chắc muốn xóa lần soi da này? Ảnh và dữ liệu sẽ bị xóa hoàn toàn.')) return;
         try {
             const res = await authFetch(`${API}/${id}`, { method: 'DELETE' });
             if (res.ok) {
@@ -612,8 +612,18 @@
     // 7. SỰ KIỆN & ĐIỀU HƯỚNG
     // ==========================================
     function setupEvents() {
+        const nativeCamera = document.getElementById('nativeCameraInput');
+        const liveCamera = window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
+        if (!liveCamera) {
+            els.btnStartCameraMode.querySelector('strong').textContent = 'Chụp bằng ứng dụng camera';
+            els.btnStartCameraMode.querySelector('span').textContent = 'Mở camera của điện thoại để chụp rồi chọn ảnh';
+            const notice = document.getElementById('cameraAvailability');
+            notice.hidden = false;
+            notice.textContent = 'Địa chỉ hiện tại chưa hỗ trợ camera trực tiếp. Bạn vẫn có thể chụp bằng ứng dụng camera hoặc tải ảnh có sẵn.';
+        }
         // Nút chọn Chụp Camera từ Choice Screen
         els.btnStartCameraMode?.addEventListener('click', () => {
+            if (!liveCamera) { nativeCamera.click(); return; }
             if (els.modeChoiceScreen) els.modeChoiceScreen.hidden = true;
             if (els.cameraPanel) els.cameraPanel.hidden = false;
             if (els.btnChangeMode) els.btnChangeMode.hidden = false;
@@ -649,7 +659,7 @@
         });
 
         // Uploaded files retain their own identity; order never implies a face angle.
-        els.skinFileInput?.addEventListener('change', (e) => {
+        const receivePhotos = (e) => {
             if (submitting) return;
             const files = Array.from(e.target.files || []);
             stopCamera();
@@ -662,8 +672,10 @@
             }
             if (overflow) setStatus('Đã đủ 3 ảnh. Hãy xóa hoặc thay ảnh nếu bạn muốn chọn ảnh khác.', true);
             else setStatus('');
-            els.skinFileInput.value = ''; els.skinFileInput.multiple = true;
-        });
+            e.target.value = ''; els.skinFileInput.multiple = true;
+        };
+        els.skinFileInput?.addEventListener('change', receivePhotos);
+        nativeCamera?.addEventListener('change', receivePhotos);
         els.skinFileInput?.addEventListener('cancel', () => {
             replaceUploadId = null; els.skinFileInput.multiple = true;
         });

@@ -6,7 +6,7 @@ export type Treatment = Omit<BaseTreatment, 'items'> & { expires_at?: string | n
 
 export type Permissions = { canView?: boolean; canConfirm?: boolean; canComplete?: boolean; canCancel?: boolean; canChangeServices?: boolean; canChangeStaff?: boolean;
   canCheckIn?: boolean; canCreateInvoice?: boolean; canPayInvoice?: boolean; canViewInvoice?: boolean };
-export type AppointmentRow = { malh: number; ngaygio: string; makh?: number | null; khachhang_hoten: string; khachhang_sdt?: string | null;
+export type AppointmentRow = { malh: number; branch_id?: number | null; branch_name?: string; ngaygio: string; makh?: number | null; khachhang_hoten: string; khachhang_sdt?: string | null;
   dichvu_ten: string; nhanvien_hoten: string; manv: number | null; trangthai: string; trangthai_vi: string; ghichu: string;
   invoice: { mahd: number; trangthai: string; tongtien: string } | null; payment_status: string | null; prepaid: boolean; permissions: Permissions };
 export type Coverage = { mathe: number; the_item_id: number; source_type: string; state: string; tengoi: string };

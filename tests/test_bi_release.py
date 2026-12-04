@@ -65,7 +65,8 @@ def bi_records(app):
         db.session.add(PayrollPeriod(attendance_period_id=partial.id, branch_id=b1.id, from_date=partial.from_date, to_date=partial.to_date, status='LOCKED', created_by=admin, policy_snapshot={}))
         db.session.commit()
         package = ps.save_package(dict(tengoi='Gói kiểm thử BI', giagoi=250000, items=[dict(madv=svc.madv, total_sessions=3)]))
-        purchase = ps.create_purchase(package.magoi, customer, 'cash')
+        purchase = ps.create_purchase(package.magoi, customer, 'cash', branch_id=b1.id)
+        purchase.branch_id = None  # This fixture deliberately represents historical, unassigned sales.
         ps.confirm_purchase(purchase.id, 250000, method='cash')
         purchase.paid_at = datetime(2026, 10, 9)
         db.session.commit()
@@ -90,7 +91,7 @@ def test_bi_receipts_cohorts_and_no_show_are_not_inferred_from_cancelled(app, cl
 
 def test_manager_branch_filter_never_leaks_global_legacy_finances(client, bi_records):
     data = client.get('/api/admin/bi/report?' + RANGE, headers=bi_records['manager_headers']).json
-    assert data['business'] is None and data['business_scope'] == 'unavailable'
+    assert data['business']['revenue']['total'] == '0.00' and data['business_scope'] == 'branch'
     assert data['branch_ids'] == [bi_records['branch']]
     assert data['workforce']['approved_minutes'] == 480
     assert data['workforce']['locked_payroll'] == '880000.00'
@@ -101,10 +102,10 @@ def test_single_site_manager_can_view_site_business_and_export_is_audited(app, c
     app.config.update(ATTENDANCE_SIMPLE_MODE=True, ATTENDANCE_BRANCH_ID=bi_records['branch'])
     headers = bi_records['manager_headers']
     data = client.get('/api/admin/bi/report?' + RANGE, headers=headers).json
-    assert data['business_scope'] == 'single_site' and data['business']['revenue']['total'] == '550000.00'
+    assert data['business_scope'] == 'branch' and data['business']['revenue']['total'] == '0.00'
     response = client.get('/api/admin/bi/export.csv?' + RANGE, headers=headers)
     assert response.status_code == 200 and response.data.startswith(b'\xef\xbb\xbf')
-    assert '550000.00' in response.get_data(as_text=True)
+    assert '550000.00' not in response.get_data(as_text=True)
     with app.app_context():
         audit = ReportExportAudit.query.one()
         assert audit.branch_ids == [bi_records['branch']] and audit.request_id == response.headers['X-Request-ID']

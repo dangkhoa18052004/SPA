@@ -42,7 +42,7 @@ describe('shared admin menu', () => {
     expect(off).not.toContain('/admin/my-salary');
     // Without the employee portal a technician's bookings live on the appointments page (own schedule only).
     expect(hrefs(me('staff', { employee_portal: false }))).toContain('/admin/appointments');
-    expect(findPage(me('staff', { employee_portal: false }), '/admin/my-schedule').item?.label).toBe('Lịch làm của tôi');
+    expect(findPage(me('staff', { employee_portal: false }), '/admin/my-schedule').item?.label).toBe('Cá nhân · Lịch làm của tôi');
     expect(off.some(h => h.startsWith('/admin/operations') || h === '/admin/crm' || h === '/admin/reports')).toBe(false);
   });
 });

@@ -1,0 +1,8 @@
+.branch-filter.ant-select{min-width:0;max-width:100%;width:100%}
+.branch-filter.ant-select-single{height:auto;min-height:44px}
+.branch-filter .ant-select-selector{height:auto!important;min-height:44px;align-items:center}
+.branch-filter .ant-select-selection-item{white-space:normal;overflow-wrap:anywhere;line-height:1.4!important;padding-top:9px;padding-bottom:9px}
+.branch-filter-dropdown{max-width:calc(100vw - 32px)}
+.branch-filter-dropdown .ant-select-item-option-content{white-space:normal;overflow-wrap:anywhere}
+.business-range .branch-filter{min-width:220px}
+.branch-label.ant-tag{max-width:100%;white-space:normal;overflow-wrap:anywhere}

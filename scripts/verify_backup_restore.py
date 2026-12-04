@@ -56,14 +56,23 @@ def main():
     data = directory / 'data'
     options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
     def run(values):
-        with (directory / 'commands.log').open('a', encoding='utf-8') as log:
+        command_log = directory / 'commands.log'
+        with command_log.open('a', encoding='utf-8') as log:
             result = subprocess.run([str(v) for v in values], stdout=log, stderr=log, timeout=180, **options)
-        if result.returncode: raise RuntimeError('Restore drill command failed; see ' + str(directory / 'commands.log'))
+        if result.returncode:
+            details = []
+            for path in (command_log, directory / 'server.log'):
+                if path.is_file():
+                    details.append(f'{path.name}:\n{path.read_text(encoding="utf-8", errors="replace")[-8000:]}')
+            raise RuntimeError(f'Restore drill command {Path(values[0]).name} failed (exit {result.returncode}); '
+                               f'see {command_log}\n' + '\n'.join(details))
     started = False
     engine = app = None
     try:
         run([binary('initdb'), '-D', data, '-A', 'trust', '-U', 'binspa_restore', '--no-locale', '--encoding=UTF8'])
-        run([binary('pg_ctl'), '-D', data, '-l', directory / 'server.log', '-o', f'-h 127.0.0.1 -p {port}', '-w', 'start']); started = True
+        # All clients use loopback TCP; avoid distro socket directories owned by postgres.
+        run([binary('pg_ctl'), '-D', data, '-l', directory / 'server.log', '-o',
+             f'-h 127.0.0.1 -p {port} -c unix_socket_directories=', '-w', 'start']); started = True
         url = f'postgresql://binspa_restore@127.0.0.1:{port}/postgres'
         run([binary('pg_restore'), '--no-owner', '--no-privileges', '--exit-on-error', '-d', url, archive])
         engine = create_engine(url)

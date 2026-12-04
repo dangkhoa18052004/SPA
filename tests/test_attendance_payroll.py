@@ -163,7 +163,7 @@ def test_branch_scope_and_stale_review(app, client, staff_auth_headers, admin_au
     assert approve(client, admin_auth_headers, session).status_code == 409
     with app.app_context():
         membership = db.session.get(BranchMembership, (operations['branch'], operations['manager']))
-        membership.can_manage = False
+        db.session.delete(membership)
         db.session.commit()
     assert approve(client, operations['manager_headers'], response.json).status_code == 403
     assert client.get('/api/admin/attendance', headers=operations['manager_headers']).json['total'] == 0
@@ -176,6 +176,43 @@ def test_manager_cannot_approve_own_timesheet(app, client, operations):
         staff.calam.append(db.session.get(CaLam, ops['shift'])); db.session.commit()
     session = finish(client, ops['manager_headers'], ops)
     assert approve(client, ops['manager_headers'], session).status_code == 403
+
+
+def test_attendance_filters_match_before_pagination(client, staff_auth_headers, operations):
+    session = finish(client, staff_auth_headers, operations)
+    headers = operations['manager_headers']
+    base = '/api/admin/attendance'
+    response = client.get(f"{base}?staff_id={operations['staff']}&status=SUBMITTED", headers=headers)
+    assert response.status_code == 200
+    assert [row['id'] for row in response.json['items']] == [session['id']]
+    assert response.json['items'][0]['planned_start']
+    assert client.get(f"{base}?staff_id={operations['manager']}", headers=headers).json['total'] == 0
+    assert client.get(f'{base}?status=APPROVED', headers=headers).json['total'] == 0
+    assert client.get(f'{base}?status=invalid', headers=headers).status_code == 400
+
+
+def test_audit_filters_names_dates_and_branch_scope(app, client, operations):
+    with app.app_context():
+        for branch_id, stamp, action in [
+            (operations['branch'], datetime(2026, 10, 13, 17, 0, tzinfo=att.UTC), 'attendance_approve'),
+            (operations['branch'], datetime(2026, 10, 14, 16, 59, tzinfo=att.UTC), 'payroll_recalculated'),
+            (operations['branch'], datetime(2026, 10, 14, 17, 0, tzinfo=att.UTC), 'attendance_approve'),
+            (operations['other'], datetime(2026, 10, 14, 3, 0, tzinfo=att.UTC), 'attendance_approve'),
+        ]:
+            db.session.add(OperationsAudit(branch_id=branch_id, actor_id=operations['manager'], action=action,
+                entity_type='attendance_session', entity_id=1, reason='Đối chiếu thử nghiệm', created_at=stamp))
+        name = db.session.get(NhanVien, operations['manager']).hoten
+        db.session.commit()
+    base = '/api/admin/operations/audit?from_date=2026-10-14&to_date=2026-10-14'
+    headers = operations['manager_headers']
+    response = client.get(base + '&per_page=1', headers=headers)
+    assert response.status_code == 200
+    assert response.json['total'] == 2
+    assert len(response.json['items']) == 1
+    assert response.json['items'][0]['actor_name'] == name
+    assert response.json['items'][0]['branch_id'] == operations['branch']
+    assert client.get(base + '&action=attendance_approve', headers=headers).json['total'] == 1
+    assert client.get(base + f"&actor_id={operations['staff']}", headers=headers).json['total'] == 0
 
 
 def test_correction_preserves_events_and_requires_separate_review(app, client, staff_auth_headers, admin_auth_headers, operations):

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Checkbox, Descriptions, Drawer, Empty, Form, Image, Input, Pagination, Result, Select, Skeleton, Space, Statistic, Table, Tabs, Tag } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Descriptions, Drawer, Dropdown, Empty, Form, Image, Input, Pagination, Result, Select, Skeleton, Space, Statistic, Table, Tabs, Tag } from 'antd';
 import { api, patch, post, put } from '../../api';
 import { ResourceState, useResource } from '../../components';
 import { navigate, useQuery } from '../../router';
@@ -40,8 +40,8 @@ function CustomerForm({ editing, onClose, onSaved }: { editing: CustomerDetail |
   }
   const initial = editing && editing !== 'new' ? { hoten: editing.hoten, sdt: editing.sdt || '', email: editing.email || '', taikhoan: editing.taikhoan,
     diachi: editing.diachi || '', trangthai: editing.trangthai } : { trangthai: 'active' };
-  return <Drawer open={editing !== null} onClose={close} width={520} destroyOnHidden maskClosable={!busy} title={isNew ? 'Thêm khách hàng' : 'Sửa thông tin khách hàng'}>
-    <Form form={form} layout="vertical" initialValues={initial} onFinish={save} disabled={busy}>
+  return <Drawer open={editing !== null} onClose={close} width={520} destroyOnHidden maskClosable={!busy} footer={<Space><Button onClick={close} disabled={busy}>Hủy</Button><Button type="primary" loading={busy} onClick={() => form.submit()}>Lưu khách hàng</Button></Space>} title={isNew ? 'Thêm khách hàng' : 'Sửa thông tin khách hàng'}>
+    <p className="muted">{isNew ? 'Tạo tài khoản để khách đăng nhập và đặt lịch trực tuyến. Khách chỉ giao dịch tại quầy có thể dùng “Khách vãng lai”.' : 'Cập nhật hồ sơ và quyền truy cập của khách.'}</p><Form form={form} layout="vertical" initialValues={initial} onFinish={save} disabled={busy}>
       <Form.Item label="Họ tên" name="hoten" rules={[{ required: true, whitespace: true, message: 'Nhập họ tên' }, { max: 100 }]}><Input /></Form.Item>
       <div className="form-grid">
         <Form.Item label="Số điện thoại" name="sdt" rules={[{ required: true, message: 'Nhập số điện thoại' }, { pattern: /^[0-9+ ]{8,15}$/, message: '8–15 chữ số' }]}><Input inputMode="tel" /></Form.Item>
@@ -57,7 +57,6 @@ function CustomerForm({ editing, onClose, onSaved }: { editing: CustomerDetail |
           <Select options={Object.entries(customerStatus).map(([value, s]) => ({ value, label: s.label }))} /></Form.Item>
       </div>
       {editing&&editing!=='new'&&editing.trangthai.startsWith('offline')&&<Form.Item name="ownership_verified" valuePropName="checked" extra="Bắt buộc kèm mật khẩu mới khi chuyển sang Hoạt động. Không xác minh chỉ bằng số điện thoại hoặc email tự khai."><Checkbox>Đã xác minh chủ hồ sơ trực tiếp tại spa để kích hoạt online</Checkbox></Form.Item>}
-      <Space><Button onClick={close} disabled={busy}>Hủy</Button><Button type="primary" htmlType="submit" loading={busy}>Lưu</Button></Space>
     </Form>
   </Drawer>;
 }
@@ -272,26 +271,29 @@ function CustomerList({ me }: { me: Me }) {
       onOk: async () => { try { const r = await patch<{ msg: string }>(`/api/admin/customers/update-status/${c.makh}`, { trangthai: lock ? 'blocked' : c.trangthai==='offline_blocked'?'offline':'active' });
         message.success(r.msg); resource.reload(); } catch (e) { message.error((e as Error).message); } } });
   }
-  const actions = (c: Customer) => <Space wrap size={6}>
-    <Button size="small" onClick={() => setQuery({ view: c.makh })}>Hồ sơ</Button>
-    <Button size="small" type="primary" disabled={c.trangthai !== 'active'} title={c.trangthai !== 'active' ? 'Chỉ tặng voucher cho khách đang hoạt động' : `Tặng voucher cho ${c.hoten}`} onClick={() => setGifting(c)}>Tặng voucher</Button>
-    <Button size="small" onClick={() => navigate(`/admin/appointments?makh=${c.makh}`)}>Lịch hẹn</Button>
-    {canEdit && <Button size="small" onClick={() => openEdit(c.makh)}>Sửa</Button>}
-    {canEdit && <Button size="small" danger={!['blocked','offline_blocked'].includes(c.trangthai)} onClick={() => toggleLock(c)}>{['blocked','offline_blocked'].includes(c.trangthai) ? 'Mở khóa' : 'Khóa'}</Button>}
+  const actions = (c: Customer) => <Space size={8}>
+    <Button size="small" onClick={() => setQuery({ view: c.makh })}>Hồ sơ khách</Button>
+    <Dropdown trigger={['click']} menu={{ items: [
+      { key: 'appointments', label: 'Lịch hẹn của khách', onClick: () => navigate(`/admin/appointments?makh=${c.makh}`) },
+      { key: 'gift', label: 'Tặng voucher', disabled: c.trangthai !== 'active', onClick: () => setGifting(c) },
+      ...(canEdit ? [{ key: 'edit', label: 'Sửa thông tin', onClick: () => openEdit(c.makh) },
+        { type: 'divider' as const }, { key: 'lock', danger: !['blocked', 'offline_blocked'].includes(c.trangthai),
+          label: ['blocked', 'offline_blocked'].includes(c.trangthai) ? 'Mở khóa khách' : 'Khóa khách', onClick: () => toggleLock(c) }] : [])
+    ] }}><Button size="small" aria-label={`Thao tác khác cho ${c.hoten}`}>Thêm ▾</Button></Dropdown>
   </Space>;
   return <>
     <div className="page-heading section-toolbar">
       <div><span className="eyebrow">VẬN HÀNH</span><h1>Khách hàng</h1><p>Tìm khách, tặng voucher và xem lịch sử phục vụ.</p></div>
       <Space wrap>{canQuick && <Button onClick={() => setQuick(true)}>+ Khách vãng lai</Button>}{canManage && <Button type="primary" onClick={() => setEditing('new')}>+ Thêm khách hàng</Button>}</Space>
     </div>
-    <div className="appointment-summary admin-stats">
-      <Card><Statistic title="Tổng khách hàng" value={resource.data?.length ?? '…'} /></Card>
-      <Card><Statistic title="Đang hoạt động" value={resource.data?.filter(c => c.trangthai === 'active').length ?? '…'} /></Card>
-      <Card><Statistic title="Đã khóa" value={resource.data?.filter(c => c.trangthai === 'blocked').length ?? '…'} /></Card>
+    <p className="stats-scope">Tổng toàn bộ khách hàng · không thay đổi theo bộ lọc</p><div className="appointment-summary admin-stats">
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Tổng khách hàng" value={resource.data?.length ?? '…'} /></Card>
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Đang hoạt động" value={resource.data?.filter(c => c.trangthai === 'active').length ?? '…'} /></Card>
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Đã khóa" value={resource.data?.filter(c => ['blocked', 'offline_blocked'].includes(c.trangthai)).length ?? '…'} /></Card>
     </div>
     <Card className="section-title">
       <div className="booking-filters customers">
-        <Select aria-label="Trạng thái khách" value={statusFilter} onChange={v => setQuery({ status: v || null, page: null })}
+        <Select className="customer-status-filter" popupMatchSelectWidth={320} aria-label="Trạng thái khách" value={statusFilter} onChange={v => setQuery({ status: v || null, page: null })}
           options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.entries(customerStatus).map(([value, s]) => ({ value, label: s.label }))]} />
         <Input.Search aria-label="Tìm khách hàng" placeholder="Tên, SĐT, email, mã khách…" allowClear value={draft}
           onChange={e => { setDraft(e.target.value); if (!e.target.value) setQuery({ q: null, page: null }, true); }} onSearch={v => setQuery({ q: v.trim() || null, page: null })} />
@@ -307,7 +309,7 @@ function CustomerList({ me }: { me: Me }) {
           { title: 'Trạng thái', dataIndex: 'trangthai', render: statusTag },
           { title: 'Thẻ RFID', render: (_: unknown, c: Customer) => c.rfid_uid ? <Space size={4} wrap><code>{c.rfid_uid}</code>
             {c.rfid_status !== 'active' && <Tag color={rfidStatus[c.rfid_status as RfidStatus]?.color}>{rfidStatus[c.rfid_status as RfidStatus]?.label}</Tag>}</Space> : <span className="muted">—</span> },
-          { title: 'Thao tác', render: (_: unknown, c: Customer) => actions(c), width: 300 }]} /></div>
+          { title: 'Thao tác', render: (_: unknown, c: Customer) => actions(c), width: 220 }]} /></div>
         <div className="mobile-cards">{pageRows.map(c => <Card key={c.makh} className="small-card"><div className="card-head"><h2>{c.hoten}</h2>{statusTag(c.trangthai)}</div>
           <p>{c.sdt || 'Chưa có SĐT'}{c.email ? ` · ${c.email}` : ''}</p>{actions(c)}</Card>)}</div>
         {rows.length > PAGE && <Pagination className="pager" current={page} pageSize={PAGE} total={rows.length} showSizeChanger={false} onChange={n => setQuery({ page: n > 1 ? n : null })} />}

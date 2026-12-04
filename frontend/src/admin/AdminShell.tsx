@@ -8,6 +8,8 @@ import { useChatConversations } from '../chat-state';
 import { accountMenu, adminMenu, findPage, isAppPath, roleLabel } from './navigation';
 import FloatingChat from './care/FloatingChat';
 import './admin.css';
+import NavIcon from './NavIcon';
+import './review.css';
 
 const COLLAPSE_KEY = 'binspa_admin_nav_collapsed';
 const readCollapsed = () => { try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; } };
@@ -20,7 +22,7 @@ export function AdminShell({ me, path, children }: { me: Me; path: string; child
   const [drawer, setDrawer] = useState(false);
   const [openKeys, setOpenKeys] = useState<string[]>(group ? [group.key] : []);
   useEffect(() => { document.title = `Bin Spa · ${item?.label || 'Quản trị'}`; }, [item?.label]);
-  useEffect(() => { if (group && !openKeys.includes(group.key)) setOpenKeys(keys => [...keys, group.key]); }, [group?.key]);
+  useEffect(() => { if (group && !openKeys.includes(group.key)) setOpenKeys([group.key]); }, [group?.key]);
 
   function follow(href: string) {
     return (event: React.MouseEvent) => {
@@ -29,20 +31,21 @@ export function AdminShell({ me, path, children }: { me: Me; path: string; child
       event.preventDefault(); navigate(href);
     };
   }
-  const link = (href: string, label: string) => <a href={href} onClick={follow(href)}>{label}{href === '/admin/chat' && <Badge className="chat-menu-unread" count={chat.totalUnread} overflowCount={99} />}</a>;
+  const link = (href: string, label: string) => <a title={label} href={href} onClick={follow(href)}>{label}{href === '/admin/chat' && <Badge className="chat-menu-unread" count={chat.totalUnread} overflowCount={99} />}</a>;
   const toggle = () => setCollapsed(value => {
     try { localStorage.setItem(COLLAPSE_KEY, value ? '0' : '1'); } catch { /* Preference only. */ }
     return !value;
   });
   const items: MenuProps['items'] = groups.map(g => g.leaf
-    ? { key: g.items[0].href, icon: <span className="nav-icon" aria-hidden>{g.icon}</span>, label: link(g.items[0].href, g.label) }
-    : { key: g.key, icon: <span className="nav-icon" aria-hidden>{g.icon}</span>, label: g.label,
+    ? { key: g.items[0].href, icon: <span className="nav-icon" aria-hidden><NavIcon name={g.key} /></span>, label: link(g.items[0].href, g.label) }
+    : { key: g.key, icon: <span className="nav-icon" aria-hidden><NavIcon name={g.key} /></span>, label: g.label,
       children: g.items.map(i => ({ key: i.href, label: link(i.href, i.label) })) });
   const menu = (inline: boolean) => <Menu mode="inline" className="admin-menu" items={items}
     inlineCollapsed={inline ? false : collapsed} selectedKeys={item ? [item.href] : []}
-    {...(inline || !collapsed ? { openKeys, onOpenChange: setOpenKeys } : {})} />;
+    {...(inline || !collapsed ? { openKeys, onOpenChange: keys => setOpenKeys(keys.filter(key => !openKeys.includes(key)).slice(-1).length ? keys.filter(key => !openKeys.includes(key)).slice(-1) : keys) } : {})} />;
   const account: MenuProps['items'] = [
     ...accountMenu(me).map(i => ({ key: i.href, label: link(i.href, i.label) })),
+    ...(me.features.admin_care ? [{ key: 'quick-chat', label: 'Mở chat nhanh', onClick: () => window.dispatchEvent(new Event('staff-chat-show')) }] : []),
     ...(me.features.employee_portal ? [{ key: 'employee', label: <a href="/employee/attendance">Cổng nhân viên</a> }] : []),
     { type: 'divider' as const }, { key: 'logout', label: 'Đăng xuất', danger: true, onClick: () => { void logout(); } }];
 
@@ -52,10 +55,10 @@ export function AdminShell({ me, path, children }: { me: Me; path: string; child
         <Button className="admin-menu-button mobile-only" onClick={() => setDrawer(true)} aria-label="Mở menu">☰</Button>
         <Button className="admin-menu-button desktop-only" type="text" onClick={toggle} aria-expanded={!collapsed}
           aria-label={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}>☰</Button>
-        <a className="brand" href="/admin/dashboard" onClick={follow('/admin/dashboard')}><span className="brand-mark">B</span><b>Bin Spa</b></a>
+        <a className="brand" href="/admin/dashboard" onClick={follow('/admin/dashboard')}><span className="brand-mark"><NavIcon name="brand" /></span><b>Bin Spa</b></a>
       </div>
       <div className="admin-topbar-actions">
-      {me.features.admin_care && <a className="chat-inbox-link" href="/admin/chat" onClick={follow('/admin/chat')} aria-label={`Tin nhắn${chat.totalUnread ? `, ${chat.totalUnread} tin chưa đọc` : ''}`}>Tin nhắn <Badge count={chat.totalUnread} overflowCount={99} /></a>}
+      {me.features.admin_care && <a className="chat-inbox-link" href="/admin/chat" onClick={follow('/admin/chat')} aria-label={`Tin nhắn${chat.totalUnread ? `, ${chat.totalUnread} tin chưa đọc` : ''}`}>Hộp thư <Badge count={chat.totalUnread} overflowCount={99} /></a>}
       <Dropdown menu={{ items: account }} trigger={['click']} placement="bottomRight">
         <Button type="text" className="admin-account" aria-label="Tài khoản">
           <span className="admin-avatar" aria-hidden>{me.user.name.trim().charAt(0).toUpperCase() || 'B'}</span>

@@ -24,7 +24,7 @@ function LedgerList({ rows }: { rows: Ledger[] }) {
 }
 function Overview() {
   const r = useResource<{ overview: Wallet & { wallets: number } }>('/api/admin/loyalty/overview');
-  return <><ResourceState {...r} />{!r.loading && !r.error && r.data && <div className="kpi-grid">{Object.entries({ wallets: 'Ví khách hàng', ...walletLabels }).map(([k, title]) => <Card key={k}><Statistic title={title} value={r.data!.overview[k as keyof typeof r.data.overview]} /></Card>)}</div>}</>;
+  return <><ResourceState {...r} />{!r.loading && !r.error && r.data && <div className="kpi-grid five-kpis">{Object.entries({ wallets: 'Ví khách hàng', ...walletLabels }).map(([k, title]) => <Card key={k}><Statistic groupSeparator="." decimalSeparator="," title={title} value={r.data!.overview[k as keyof typeof r.data.overview]} /></Card>)}</div>}</>;
 }
 function Rules() {
   const r = useResource<{ config: Record<string, number | string | boolean | null> }>('/api/admin/loyalty/config');
@@ -33,12 +33,12 @@ function Rules() {
   const fields = { earn_amount_unit: 'Mỗi bao nhiêu tiền được tích điểm (đ)', earn_points: 'Số điểm tích mỗi lần', point_value: 'Giá trị một điểm khi dùng (đ)', minimum_redeem_points: 'Số điểm dùng tối thiểu', maximum_redeem_percent: 'Giảm bằng điểm tối đa (%)' };
   const switches = { earn_on_service_invoice: 'Tích điểm khi trả tiền dịch vụ', earn_on_package_purchase: 'Tích điểm khi mua gói', redeem_on_service_invoice: 'Cho dùng điểm trả tiền dịch vụ', redeem_on_package_purchase: 'Cho dùng điểm mua gói' };
   async function save(path: string, body: unknown) { setBusy(true); try { await put(path, body); message.success('Đã lưu quy tắc'); r.reload(); tier.reload(); } catch (e) { message.error((e as Error).message); } finally { setBusy(false); } }
-  return <><WelcomeVoucher /><ResourceState {...r} />{!r.loading && !r.error && r.data && <Card title="Tích và dùng điểm"><p>Điểm hiện không hết hạn. Thay đổi quy tắc áp dụng cho những giao dịch tiếp theo.</p>
+  return <><nav className="quick-jump" aria-label="Nhóm cấu hình điểm thưởng"><a href="#loyalty-welcome">Voucher chào mừng</a><a href="#loyalty-points">Tích và dùng điểm</a><a href="#loyalty-tiers">Hạng thành viên</a></nav><div id="loyalty-welcome"><WelcomeVoucher /></div><ResourceState {...r} />{!r.loading && !r.error && r.data && <Card id="loyalty-points" title="Tích và dùng điểm"><p>Điểm hiện không hết hạn. Thay đổi quy tắc áp dụng cho những giao dịch tiếp theo.</p>
     <Form layout="vertical" initialValues={r.data.config} disabled={busy} onFinish={v => modal.confirm({ title: 'Lưu quy tắc tích và dùng điểm?', content: 'Kiểm tra các giá trị trước khi áp dụng cho khách hàng.', okText: 'Lưu quy tắc', cancelText: 'Kiểm tra lại', onOk: () => save('/api/admin/loyalty/config', v) })}>
       <div className="care-rule-grid">{Object.entries(fields).map(([name, label]) => <Form.Item key={name} name={name} label={label} rules={[{ required: true }]}><InputNumber min={['earn_points', 'maximum_redeem_percent'].includes(name) ? 0 : 1} max={name === 'maximum_redeem_percent' ? 100 : 1000000000} precision={name === 'maximum_redeem_percent' ? 2 : 0} /></Form.Item>)}</div>
       {Object.entries(switches).map(([name, label]) => <Form.Item key={name} name={name} label={label} valuePropName="checked"><Switch /></Form.Item>)}<Button type="primary" htmlType="submit" loading={busy}>Lưu quy tắc</Button>
     </Form></Card>}
-    <div className="care-section"><ResourceState {...tier} />{!tier.loading && !tier.error && tier.data && <Card title="Hạng thành viên"><p>Hạng dựa vào điểm tích từ thanh toán. Đổi thưởng không làm giảm hạng; thu hồi điểm tích do hoàn tiền có thể giảm hạng.</p>
+    <div className="care-section"><ResourceState {...tier} />{!tier.loading && !tier.error && tier.data && <Card id="loyalty-tiers" title="Hạng thành viên"><p>Hạng dựa vào điểm tích từ thanh toán. Đổi thưởng không làm giảm hạng; thu hồi điểm tích do hoàn tiền có thể giảm hạng.</p>
       <Form layout="vertical" initialValues={tier.data.policy} disabled={busy} onFinish={v => save('/api/admin/loyalty/tiers', v)}>
         <Form.List name="tiers">{(fields, { add, remove }) => <>{fields.map(({ key, name }) => <Card key={key} size="small" className="care-section">
           <Form.Item name={[name, 'name']} label="Tên hạng" rules={[{ required: true, max: 50 }]}><Input /></Form.Item>

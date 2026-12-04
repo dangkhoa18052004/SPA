@@ -223,7 +223,7 @@ export function InvoicePayment({ invoiceId, onClose, onPaid }: { invoiceId: numb
   </Modal>;
 }
 
-export type Transaction = { id: number; code: string; transaction_type: 'service' | 'package'; display_type_label?: string; customer_name: string;
+export type Transaction = { branch_id?: number | null; branch_name?: string; id: number; code: string; transaction_type: 'service' | 'package'; display_type_label?: string; customer_name: string;
   customer_phone: string | null; appointment_id: number | null; package_name?: string | null; validity_months?: number | null;
   items: { name: string; quantity?: number; sessions?: number; total?: string }[]; original_total?: string; total_amount: string;
   reward_discount?: string; reward_code?: string | null; loyalty_discount?: string; points_used?: number; payable_amount?: string; points_earned?: number;
@@ -239,6 +239,7 @@ const itemLine = (t: Transaction, i: Transaction['items'][number]): [string, str
 export function receiptRows(t: Transaction): [string, string][] {
   const row = (label: string, value: string): [string, string] => [label, value];
   return [row('Mã phiếu', t.code), row('Khách hàng', t.customer_name), row('SĐT', t.customer_phone || 'Chưa có thông tin'),
+    row('Cơ sở', t.branch_name || 'Chưa gắn cơ sở'),
     ...(t.appointment_id ? [row('Mã lịch hẹn', `#${t.appointment_id}`)] : []),
     ...(isPackage(t) ? [row('Gói', t.package_name || 'Gói dịch vụ'),
       row('Hiệu lực', t.validity_months == null ? 'Vô thời hạn' : `${t.validity_months} tháng từ khi kích hoạt`)] : []),

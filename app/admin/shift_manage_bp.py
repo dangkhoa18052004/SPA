@@ -15,6 +15,7 @@ from sqlalchemy import extract
 shift_manage_bp = Blueprint("shift_manage", __name__)
 
 from ..services import attendance_service as attendance
+from ..services import branch_scope
 
 
 @shift_manage_bp.errorhandler(attendance.OperationsError)
@@ -26,7 +27,10 @@ def operations_error(error):
 def scope_shifts(query):
     if current_app.config.get('ATTENDANCE_ENABLED') and g.current_user.role != 'admin':
         ids = attendance.allowed_branches(g.current_user, g.current_user.role == 'manager')
-        return attendance.shifts_in_branches(query, ids)
+        query = attendance.shifts_in_branches(query, ids)
+    selected = branch_scope.selected()
+    if selected is not None:
+        query = attendance.shifts_in_branches(query, [selected]) if selected else query.filter(CaLam.branch_id.is_(None))
     return query
 
 def _calculate_and_save_daily_salary(nhanvien, calam):
@@ -85,6 +89,8 @@ def _calculate_and_save_daily_salary(nhanvien, calam):
         
         return True
         
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"LỖI NGHIÊM TRỌNG KHI TÍNH LƯƠNG NGÀY (Ca {calam.maca}): {e}")
         return False
@@ -96,6 +102,8 @@ def send_async_email(app, recipient, subject, body):
         try:
             send_email(recipient, subject, body.replace('\n', '<br>'))
             current_app.logger.info(f"Đã gửi email thông báo ca làm thành công tới {recipient}")
+        except branch_scope.BranchError:
+            raise
         except Exception as e:
             current_app.logger.error(f"Lỗi khi gửi email thông báo ca làm: {e}")
 
@@ -197,6 +205,8 @@ def get_shifts():
             })
             
         return jsonify(result), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi khi lấy danh sách ca làm: {e}")
         return jsonify({"msg": "Lỗi hệ thống hoặc lỗi xác thực"}), 500
@@ -252,6 +262,8 @@ def create_shifts():
             
         db.session.commit()
         return jsonify({"msg": f"Đã tạo thành công {len(shifts_to_process)} ca làm mới."}), 201
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         db.session.rollback()
         if isinstance(e, attendance.OperationsError):
@@ -301,6 +313,8 @@ def update_shift(maca):
         db.session.commit()
         return jsonify({"msg": "Cập nhật ca làm thành công"}), 200
         
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Lỗi khi cập nhật ca làm {maca}: {e}")
@@ -325,6 +339,8 @@ def delete_shift(maca):
         db.session.delete(shift)
         db.session.commit()
         return jsonify({"msg": "Xóa ca làm thành công"}), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         db.session.rollback(); current_app.logger.error(f"Lỗi khi xóa ca làm: {e}"); return jsonify({"msg": "Xóa thất bại"}), 500
 
@@ -341,11 +357,13 @@ def get_pending_registrations():
             result.append({
                 "reg_id": reg.id, "ngaydangky": vn_iso(reg.ngaydangky),
                 "nhanvien": {"manv": reg.nhanvien.manv, "hoten": reg.nhanvien.hoten},
-                "calam": {"maca": reg.calam.maca, "ngay": reg.calam.ngay.isoformat(),
+                "calam": {"maca": reg.calam.maca, **branch_scope.info(attendance.shift_branch_id(reg.calam)), "ngay": reg.calam.ngay.isoformat(),
                           "giobatdau": reg.calam.giobatdau.strftime('%H:%M'),
                           "gioketthuc": reg.calam.gioketthuc.strftime('%H:%M')}
             })
         return jsonify(result), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi khi lấy danh sách đăng ký chờ: {e}")
         return jsonify({"msg": "Lỗi hệ thống"}), 500
@@ -399,6 +417,8 @@ def unassign_staff_from_shift():
         db.session.commit()
         return jsonify({"msg": f"Đã xóa NV {manv} khỏi ca {maca} (Đã hoàn trả lương)."}), 200
         
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Lỗi khi xóa NV khỏi ca: {e}")
@@ -435,11 +455,15 @@ def assign_staff_to_shift():
         db.session.commit()
         try:
             send_shift_notification_email(staff.email, staff.hoten, shift)
+        except branch_scope.BranchError:
+            raise
         except Exception as e:
             current_app.logger.error(f"Gán ca thành công, NHƯNG gửi mail thất bại: {e}")
         
         return jsonify({"msg": f"Đã gán thành công NV {manv} vào ca {maca} (Đã tính lương)"}), 200
     
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Lỗi khi gán NV vào ca: {e}")
@@ -470,11 +494,15 @@ def approve_shift_registration(reg_id):
         db.session.commit()
         try:
             send_shift_notification_email(staff.email, staff.hoten, shift)
+        except branch_scope.BranchError:
+            raise
         except Exception as e:
             current_app.logger.error(f"Duyệt ca thành công, NHƯNG gửi mail thất bại: {e}")
 
         return jsonify({"msg": "Phê duyệt thành công (Đã tính lương)."}), 200
     
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Lỗi khi phê duyệt ĐK ca: {e}")
@@ -502,12 +530,14 @@ def get_all_schedules():
             assigned_staff = [{"manv": s.manv, "hoten": s.hoten} for s in shift.nhanvien]
             
             schedule_by_date[date_str].append({
-                "maca": shift.maca, 
+                "maca": shift.maca, **branch_scope.info(attendance.shift_branch_id(shift)),
                 "start_time": shift.giobatdau.strftime('%H:%M'), 
                 "end_time": shift.gioketthuc.strftime('%H:%M'), 
                 "assigned_staff": assigned_staff 
             })
         return jsonify(schedule_by_date), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi khi lấy toàn bộ lịch làm việc: {e}"); return jsonify({"msg": "Lỗi hệ thống"}), 500
 
@@ -528,7 +558,13 @@ def register_for_shift():
         for info in registrations_to_process:
             maca = info.get("maca")
             if not maca: raise ValueError("Thiếu mã ca (maca).")
-            if not CaLam.query.get(maca): continue
+            shift = db.session.get(CaLam, maca)
+            if not shift: continue
+            if current_app.config.get('ATTENDANCE_ENABLED'):
+                branch_id = attendance.shift_branch_id(shift)
+                if branch_id is None:
+                    raise branch_scope.BranchError('Ca chưa có cơ sở, cần admin xử lý.', 403)
+                branch_scope.require(branch_id, staff, manage=False)
             
             existing = DangKyCaLam.query.filter_by(manv=staff.manv, maca=maca).first()
             assigned = db.session.query(nhanvien_calam).filter_by(manv=staff.manv, maca=maca).first()
@@ -540,6 +576,9 @@ def register_for_shift():
             
         db.session.commit()
         return jsonify({"msg": f"Đã gửi thành công {created_regs} yêu cầu đăng ký."}), 201
+    except branch_scope.BranchError:
+        db.session.rollback()
+        raise
     except Exception as e:
         db.session.rollback(); current_app.logger.error(f"Lỗi khi đăng ký ca làm: {e}"); return jsonify({"msg": str(e)}), 500
     
@@ -562,6 +601,8 @@ def reject_shift_registration(reg_id):
         # (Bạn có thể thêm logic gửi email thông báo từ chối ở đây)
         
         return jsonify({"msg": "Đã từ chối yêu cầu thành công."}), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Lỗi khi từ chối ĐK ca: {e}")
@@ -598,7 +639,7 @@ def get_my_schedule_list():
 
             results.append({
                 "ngay": ca.ngay.isoformat(),
-                "ten_ca": f"Ca #{ca.maca}", "maca": ca.maca,
+                "ten_ca": f"Ca #{ca.maca}", **branch_scope.info(attendance.shift_branch_id(ca)), "maca": ca.maca,
                 "giobatdau": ca.giobatdau.strftime('%H:%M'),
                 "gioketthuc": ca.gioketthuc.strftime('%H:%M'),
                 "trangthai_code": "approved",
@@ -623,7 +664,7 @@ def get_my_schedule_list():
 
             results.append({
                 "ngay": reg.calam.ngay.isoformat(),
-                "ten_ca": f"Ca #{reg.calam.maca}", "maca": reg.calam.maca, "reg_id": reg.id,
+                "ten_ca": f"Ca #{reg.calam.maca}", **branch_scope.info(attendance.shift_branch_id(reg.calam)), "maca": reg.calam.maca, "reg_id": reg.id,
                 "giobatdau": reg.calam.giobatdau.strftime('%H:%M'),
                 "gioketthuc": reg.calam.gioketthuc.strftime('%H:%M'),
                 "trangthai_code": "pending",
@@ -634,6 +675,8 @@ def get_my_schedule_list():
         results.sort(key=lambda x: x['ngay'])
 
         return jsonify({"success": True, "schedule": results}), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi khi lấy lịch của NV {staff.manv}: {e}")
         return jsonify({"success": False, "message": "Lỗi hệ thống"}), 500

@@ -5,6 +5,7 @@ from ..extensions import db
 from ..models import HoaDon, LichHen, ChiTietHoaDon, ThanhToan
 from ..decorators import roles_required
 from ..services import momo_service
+from ..services import branch_scope
 from sqlalchemy.exc import IntegrityError
 from decimal import Decimal, InvalidOperation
 import json
@@ -61,7 +62,7 @@ def create_invoice_from_appointment(appointment_id):
         from ..services.service_pricing import booked_price, booked_quote
         total_price = sum(booked_price(detail) for detail in billable)
         # pyrefly: ignore [unexpected-keyword]
-        new_invoice = HoaDon(makh=appointment.makh, manv=staff.manv, tongtien=total_price, trangthai='Chưa thanh toán', malh=appointment_id)
+        new_invoice = HoaDon(makh=appointment.makh, manv=staff.manv, tongtien=total_price, trangthai='Chưa thanh toán', malh=appointment_id, branch_id=appointment.branch_id)
         db.session.add(new_invoice)
         db.session.flush() 
         for detail in billable:
@@ -77,6 +78,8 @@ def create_invoice_from_appointment(appointment_id):
         existing = HoaDon.query.filter_by(malh=appointment_id).first()
         if existing:
             return existing_invoice_response(existing)
+        raise
+    except branch_scope.BranchError:
         raise
     except Exception as e:
         db.session.rollback(); current_app.logger.error(f"Lỗi khi tạo hóa đơn: {e}"); return jsonify({"msg": "Tạo hóa đơn thất bại"}), 500
@@ -114,6 +117,8 @@ def record_payment(invoice_id):
     except loyalty.LoyaltyError as error:
         db.session.rollback()
         return jsonify(msg=str(error)), 400
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         db.session.rollback(); current_app.logger.error(f"Lỗi khi ghi nhận thanh toán: {e}"); return jsonify({"msg": "Ghi nhận thất bại"}), 500
 
@@ -137,6 +142,8 @@ def generate_payment_qr(invoice_id):
             "description": vietqr_data["description"],
             "amount": vietqr_data["amount"]
         }), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi khi tạo mã VietQR: {str(e)}", exc_info=True)
         return jsonify({"msg": f"Không thể tạo mã VietQR: {str(e)}"}), 500
@@ -156,7 +163,7 @@ def get_all_invoices():
                 date_column = getattr(HoaDon, attr)
                 break
         
-        base_query = HoaDon.query
+        base_query = branch_scope.scope(HoaDon.query, HoaDon.branch_id)
         
         if date_column:
             if start_date_str:
@@ -204,6 +211,8 @@ def get_all_invoices():
         
         return jsonify({"success": True, "invoices": result, "stats": stats}), 200
         
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Lỗi lấy danh sách hóa đơn: {e}", exc_info=True)
@@ -249,6 +258,8 @@ def get_invoice_detail(invoice_id):
         }
         
         return jsonify(response_data), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi khi lấy chi tiết hóa đơn: {e}", exc_info=True)
         return jsonify({"msg": "Lỗi hệ thống khi tải chi tiết hóa đơn"}), 500

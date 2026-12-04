@@ -114,6 +114,20 @@ def test_unmanaged_pre_retirement_schema_still_detects_0028(tmp_path, make_app):
     engine.dispose()
 
 
+def test_partial_business_branch_schema_requires_manual_review(tmp_path, make_app):
+    url = f"sqlite:///{(tmp_path / 'partial-business-branches.db').as_posix()}"
+    application = make_app(url)
+    _cli(application, 'upgrade')
+    engine = create_engine(url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text('DROP TABLE alembic_version'))
+            connection.execute(text('DROP INDEX ix_hoadon_branch_id'))
+        assert _load_detector().detect(engine) == ('unknown', None)
+    finally:
+        engine.dispose()
+
+
 def test_partial_retirement_requires_manual_review(tmp_path, make_app):
     engine = create_engine(f"sqlite:///{(tmp_path / 'partial-retirement.db').as_posix()}")
     application = make_app(engine.url.render_as_string(hide_password=False))

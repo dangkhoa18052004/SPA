@@ -145,6 +145,7 @@
 .package-preview li { overflow-wrap:anywhere; }
 .package-catalog-controls { display:flex; flex-wrap:wrap; align-items:end; gap:16px; margin:24px 0; }
 .package-catalog-controls label { flex:1 1 240px; }
+.package-catalog-controls label:has(#packageSort) { flex:0 0 auto; width:180px; min-width:0; max-width:100%; }
 .package-catalog-controls :is(input,select) { display:block; width:100%; min-width:0; min-height:44px; padding:8px 12px; border:1px solid var(--customer-border,#dee7e0); border-radius:8px; font:inherit; }
 .customer-packages .btn { min-height:44px; }
 .customer-packages .btn-primary { background:var(--customer-primary,#315e4b); color:white; }

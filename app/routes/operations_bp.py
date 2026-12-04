@@ -1,3 +1,4 @@
+from ..services import branch_scope
 """Additive operations APIs; authorization always comes from the current staff record."""
 import csv
 import io
@@ -81,8 +82,8 @@ def branch_data(branch, include_policy=False):
     if include_policy:
         policy = att.policy_for(branch.id)
         result['policy'] = dict(id=policy.id, version=policy.version, **policy.settings) if policy else None
-        result['members'] = [dict(staff_id=staff_id, can_manage=can_manage, name=name)
-            for staff_id, can_manage, name in db.session.query(BranchMembership.staff_id, BranchMembership.can_manage, NhanVien.hoten)
+        result['members'] = [dict(staff_id=staff_id, can_manage=role == 'manager', name=name)
+            for staff_id, role, name in db.session.query(BranchMembership.staff_id, NhanVien.role, NhanVien.hoten)
             .join(NhanVien, NhanVien.manv == BranchMembership.staff_id).filter(BranchMembership.branch_id == branch.id)]
     return result
 
@@ -116,7 +117,7 @@ def employee_appointment_data(item):
     status = AppointmentStatus.normalize(item.trangthai)
     # Existing appointment timestamps are local Vietnam time, not UTC.
     start = item.ngaygio.replace(tzinfo=att.LOCAL)
-    return dict(id=item.malh, scheduled_at=start.isoformat(),
+    return dict(id=item.malh, **branch_scope.info(item.branch_id), scheduled_at=start.isoformat(),
         ends_at=(start + timedelta(minutes=duration)).isoformat(), duration_minutes=duration,
         customer_name=item.khachhang.hoten if item.khachhang else 'Khách hàng',
         customer_phone=item.khachhang.sdt if item.khachhang and g.current_user.role != 'staff' else None,
@@ -128,7 +129,7 @@ def employee_appointment_data(item):
 @staff_api()
 def employee_appointments():
     # Always scope by the authenticated staff record, including admin/manager.
-    own = LichHen.query.filter(LichHen.manv == g.current_user.manv)
+    own = branch_scope.scope(LichHen.query, LichHen.branch_id, manage=False).filter(LichHen.manv == g.current_user.manv)
     now = att.now_utc().astimezone(att.LOCAL).replace(tzinfo=None)
     today_start = datetime.combine(now.date(), time.min)
     summary = dict(total=own.count(), today=own.filter(LichHen.ngaygio >= today_start,
@@ -334,10 +335,9 @@ def bulk_membership(branch_id):
         raise att.OperationsError('Địa điểm cố định đã tự động áp dụng cho mọi nhân viên', 409)
     data = body()
     reason = att.reason_text(data.get('reason'))
-    att.lock_branch(branch_id)
     branch = get_item(Branch, branch_id)
     if not branch.active:
-        raise att.OperationsError('Cơ sở đã ngừng hoạt động', 409)
+        raise att.OperationsError('Cơ sở đã ngừng hoạt động', 404)
     staff_query = NhanVien.query.filter(NhanVien.trangthai.is_(True), NhanVien.role.in_(['staff', 'letan', 'manager', 'admin']))
     if data.get('all_active') is not True:
         ids = data.get('staff_ids')
@@ -348,14 +348,10 @@ def bulk_membership(branch_id):
     staff_ids = {s.manv for s in staff_query.with_entities(NhanVien.manv).all()}
     if data.get('all_active') is not True and staff_ids != ids:
         raise att.OperationsError('Có nhân viên không tồn tại hoặc đã ngừng hoạt động')
-    existing = {m.staff_id for m in BranchMembership.query.filter_by(branch_id=branch_id)}
-    added = sorted(staff_ids - existing)
-    for staff_id in added:
-        db.session.add(BranchMembership(branch_id=branch_id, staff_id=staff_id, can_manage=False))
-    att.audit(g.current_user, branch_id, 'branch_members_added', branch, None,
-              dict(staff_ids=added, can_manage=False), reason)
+    from ..services.branch_membership_service import assign_staff
+    result = assign_staff(g.current_user, branch_id, staff_ids, reason)
     db.session.commit()
-    return jsonify(success=True, added=len(added), msg=f'Đã thêm {len(added)} nhân viên vào cơ sở')
+    return jsonify(success=True, **result, msg=f'Đã phân {result["assigned"]} nhân viên vào {branch.name}')
 
 
 @operations_bp.put('/api/admin/branches/<int:branch_id>/members/<int:staff_id>')
@@ -364,20 +360,12 @@ def membership(branch_id, staff_id):
     if att.simple_mode():
         raise att.OperationsError('Nhân viên được dùng địa điểm cố định tự động; không cần phân cơ sở', 409)
     data = body()
-    att.lock_branch(branch_id)
     staff = get_item(NhanVien, staff_id)
     can_manage = data.get('can_manage', False)
     if type(can_manage) is not bool or (can_manage and staff.role not in {'manager', 'admin'}):
         raise att.OperationsError('Chỉ manager/admin được quản lý cơ sở')
-    item = db.session.get(BranchMembership, (branch_id, staff_id))
-    before = dict(staff_id=staff_id, can_manage=item.can_manage) if item else None
-    if not item:
-        item = BranchMembership(branch_id=branch_id, staff_id=staff_id)
-        db.session.add(item)
-    item.can_manage = can_manage
-    branch = get_item(Branch, branch_id)
-    att.audit(g.current_user, branch_id, 'branch_member_set', branch, before,
-        dict(staff_id=staff_id, can_manage=can_manage), att.reason_text(data.get('reason')))
+    from ..services.branch_membership_service import assign_staff
+    assign_staff(g.current_user, branch_id, [staff_id], att.reason_text(data.get('reason')))
     db.session.commit()
     return jsonify(success=True)
 
@@ -415,6 +403,13 @@ def attendance():
         query = query.filter(AttendanceSession.approval_status.in_(['OPEN', 'SUBMITTED']))
     if request.args.get('branch_id'):
         query = query.filter_by(branch_id=request.args.get('branch_id', type=int))
+    if request.args.get('staff_id'):
+        query = query.filter_by(staff_id=request.args.get('staff_id', type=int))
+    if request.args.get('status'):
+        status = request.args['status']
+        if status not in {'OPEN', 'SUBMITTED', 'APPROVED', 'REJECTED', 'LOCKED'}:
+            raise att.OperationsError('Trạng thái công không hợp lệ')
+        query = query.filter_by(approval_status=status)
     if request.args.get('from_date'):
         query = query.filter(AttendanceSession.work_date >= payroll.parse_date(request.args['from_date']))
     if request.args.get('to_date'):
@@ -454,7 +449,7 @@ def attendance_exception():
 @operations_bp.get('/api/admin/attendance-adjustments')
 @staff_api(manage=True)
 def pending_adjustments():
-    query = AttendanceAdjustment.query.filter(AttendanceAdjustment.branch_id.in_(att.allowed_branches(g.current_user, True)),
+    query = branch_scope.scope(AttendanceAdjustment.query, AttendanceAdjustment.branch_id, manage=True).filter(AttendanceAdjustment.branch_id.in_(att.allowed_branches(g.current_user, True)),
         AttendanceAdjustment.status == 'PENDING').order_by(AttendanceAdjustment.id)
     return jsonify(page(query, att.adjustment_data))
 
@@ -474,7 +469,7 @@ def attendance_periods():
         period = payroll.create_attendance_period(g.current_user, body())
         db.session.commit()
         return jsonify(payroll.period_data(period)), 201
-    query = AttendancePeriod.query.filter(AttendancePeriod.branch_id.in_(att.allowed_branches(g.current_user, True))).order_by(AttendancePeriod.from_date.desc())
+    query = branch_scope.scope(AttendancePeriod.query, AttendancePeriod.branch_id, manage=True).filter(AttendancePeriod.branch_id.in_(att.allowed_branches(g.current_user, True))).order_by(AttendancePeriod.from_date.desc())
     return jsonify(page(query, lambda period: dict(**payroll.period_data(period),
         readiness=payroll.attendance_readiness(g.current_user, period))))
 
@@ -498,7 +493,7 @@ def payroll_periods():
     if request.method == 'POST':
         # Elevation runs before the snapshot transaction.
         return create_payroll_period()
-    return jsonify(page(PayrollPeriod.query.filter(PayrollPeriod.branch_id.in_(att.allowed_branches(g.current_user, True))).order_by(PayrollPeriod.from_date.desc()), payroll.period_data))
+    return jsonify(page(branch_scope.scope(PayrollPeriod.query, PayrollPeriod.branch_id, manage=True).filter(PayrollPeriod.branch_id.in_(att.allowed_branches(g.current_user, True))).order_by(PayrollPeriod.from_date.desc()), payroll.period_data))
 
 
 def create_payroll_period():
@@ -589,8 +584,20 @@ def payroll_export(period_id):
 @operations_bp.get('/api/admin/operations/audit')
 @staff_api(manage=True)
 def audit_log():
-    query = OperationsAudit.query.filter(OperationsAudit.branch_id.in_(att.allowed_branches(g.current_user, True))).order_by(OperationsAudit.id.desc())
+    query = branch_scope.scope(OperationsAudit.query, OperationsAudit.branch_id, manage=True).filter(OperationsAudit.branch_id.in_(att.allowed_branches(g.current_user, True))).order_by(OperationsAudit.id.desc())
+    if request.args.get('actor_id'):
+        query = query.filter_by(actor_id=request.args.get('actor_id', type=int))
+    if request.args.get('action'):
+        query = query.filter_by(action=request.args['action'])
+    if request.args.get('from_date'):
+        start = datetime.combine(payroll.parse_date(request.args['from_date']), time.min, tzinfo=att.LOCAL)
+        query = query.filter(OperationsAudit.created_at >= start.astimezone(att.UTC))
+    if request.args.get('to_date'):
+        end = datetime.combine(payroll.parse_date(request.args['to_date']) + timedelta(days=1), time.min, tzinfo=att.LOCAL)
+        query = query.filter(OperationsAudit.created_at < end.astimezone(att.UTC))
+    actors = dict(db.session.query(NhanVien.manv, NhanVien.hoten).all())
     return jsonify(page(query, lambda row: dict(id=row.id, actor_id=row.actor_id, branch_id=row.branch_id,
+        actor_name=actors.get(row.actor_id),
         action=row.action, entity_type=row.entity_type, entity_id=row.entity_id,
         before=row.before, after=row.after, reason=row.reason, created_at=att.iso(row.created_at))))
 
@@ -601,8 +608,8 @@ def summary():
     ids = att.allowed_branches(g.current_user, True)
     return jsonify(pending=AttendanceSession.query.filter(AttendanceSession.branch_id.in_(ids), AttendanceSession.approval_status == 'SUBMITTED').count(),
         open=AttendanceSession.query.filter(AttendanceSession.branch_id.in_(ids), AttendanceSession.approval_status == 'OPEN').count(),
-        adjustments=AttendanceAdjustment.query.filter(AttendanceAdjustment.branch_id.in_(ids), AttendanceAdjustment.status == 'PENDING').count(),
-        draft_payroll=PayrollPeriod.query.filter(PayrollPeriod.branch_id.in_(ids), PayrollPeriod.status == 'DRAFT').count())
+        adjustments=branch_scope.scope(AttendanceAdjustment.query, AttendanceAdjustment.branch_id, manage=True).filter(AttendanceAdjustment.branch_id.in_(ids), AttendanceAdjustment.status == 'PENDING').count(),
+        draft_payroll=branch_scope.scope(PayrollPeriod.query, PayrollPeriod.branch_id, manage=True).filter(PayrollPeriod.branch_id.in_(ids), PayrollPeriod.status == 'DRAFT').count())
 
 
 @operations_bp.get('/employee')

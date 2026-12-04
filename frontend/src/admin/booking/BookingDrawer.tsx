@@ -1,4 +1,7 @@
+import DateInput from '../../DateInput';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useResource } from '../../components';
+import type { Me } from '../../types';
 import { Alert, App, Button, Card, Checkbox, Drawer, Empty, Form, Input, Modal, Segmented, Select, Skeleton, Space, Tag } from 'antd';
 import { api, ApiError, post } from '../../api';
 import { dayLabel, findCreated, fold, packageChoices, quote, revalidate, spaToday, TIME_SLOTS, usagePayload, vnd } from './model';
@@ -64,6 +67,10 @@ export function BookingDrawer({ open, services: baseServices, initialCustomer, i
   onClose: () => void; onCreated: (malh: number) => void }) {
   const { message, modal } = App.useApp();
   const today = spaToday();
+  const locations = useResource<Me>(open ? '/api/me/operations' : '');
+  const branches = locations.data?.branches.filter(b => b.active && (locations.data?.user.role !== 'manager' || locations.data.managed_branch_ids.includes(b.id))) || [];
+  const [branch, setBranch] = useState<number>();
+  useEffect(() => { if (open) setBranch(branches.length === 1 ? branches[0].id : undefined); }, [open, locations.data]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [customersError, setCustomersError] = useState('');
   const [customer, setCustomer] = useState<number | null>(null);
@@ -142,11 +149,11 @@ export function BookingDrawer({ open, services: baseServices, initialCustomer, i
     setAvailable(undefined); setStaffError('');
     if (!start || !selected.length) return;
     let active = true;
-    api<{ available_staff: Staff[] }>(`/api/admin/staff/available?${new URLSearchParams({ ngaygio: start, madv_list: selected.join(','), ...(customer !== null ? { makh: String(customer) } : {}) })}`)
+    api<{ available_staff: Staff[] }>(`/api/admin/staff/available?${new URLSearchParams({ ngaygio: start, madv_list: selected.join(','), ...(branch ? { branch_id: String(branch) } : {}), ...(customer !== null ? { makh: String(customer) } : {}) })}`)
       .then(r => { if (!active) return; setAvailable(r.available_staff); if (staff !== null && !r.available_staff.some(s => s.manv === staff)) setStaff(null); })
       .catch(e => { if (active) setStaffError((e as Error).message); });
     return () => { active = false; };
-  }, [start, selected.join(','), customer]);
+  }, [start, selected.join(','), customer, branch]);
 
   const dirty = customer !== (initialCustomer ?? null) || selected.length > 0 || !!time || !!note.trim();
   function close() {
@@ -172,6 +179,7 @@ export function BookingDrawer({ open, services: baseServices, initialCustomer, i
     if (submitLock.current || pending) return;
     setError(''); setConflicts([]);
     if (customer === null) { setError('Vui lòng chọn khách hàng.'); return; }
+    if (branches.length && !branch) { setError('Vui lòng chọn cơ sở.'); return; }
     if (!priced) { setError(pricingError || 'Đang tải giá dịch vụ của khách hàng.'); return; }
     if (!selected.length) { setError('Vui lòng chọn ít nhất một dịch vụ.'); return; }
     if (!time) { setError('Vui lòng chọn giờ hẹn.'); return; }
@@ -181,7 +189,7 @@ export function BookingDrawer({ open, services: baseServices, initialCustomer, i
     try {
       marker = { before: (await dayBookings(customer, day)).map(r => r.malh), customer, start };
       const result = await post<{ malh: number; msg: string; appointment: { nhanvien: string | null; end_time: string } }>('/api/admin/appointments', {
-        makh: customer, madv_list: selected, manv: staff, ngaygio: start, package_usages: usagePayload(packages), ghichu: note.trim(),
+        branch_id: branch, makh: customer, madv_list: selected, manv: staff, ngaygio: start, package_usages: usagePayload(packages), ghichu: note.trim(),
         expected_prices: Object.fromEntries(services.filter(s => selected.includes(s.madv)).map(s => [String(s.madv),String(s.gia)])) });
       message.success(`${result.msg} · Lịch #${result.malh}${result.appointment?.nhanvien ? ` · ${result.appointment.nhanvien}` : ''}`);
       onCreated(result.malh);
@@ -215,6 +223,7 @@ export function BookingDrawer({ open, services: baseServices, initialCustomer, i
           : <Button type="primary" loading={busy} disabled={customer !== null && !priced} onClick={submit} data-testid="booking-save">Lưu lịch hẹn</Button>}</Space>
     </div>}>
     <Form layout="vertical" disabled={busy} onFinish={submit} className="booking-form">
+      {branches.length > 0 && <Form.Item label="Cơ sở đặt lịch" required><Select aria-label="Cơ sở đặt lịch" value={branch} onChange={v => { setBranch(v); setStaff(null); }} options={branches.map(b => ({ value: b.id, label: b.name }))} placeholder="Chọn cơ sở" /></Form.Item>}
       {pricingError && <Alert type="error" message={pricingError} />}
       <Form.Item label="Khách hàng" required>
         {customersError ? <Alert type="error" showIcon message={customersError} action={<Button onClick={() => loadCustomers()}>Thử lại</Button>} />
@@ -234,7 +243,7 @@ export function BookingDrawer({ open, services: baseServices, initialCustomer, i
             return next; })} />
       </Form.Item>}
       <Form.Item label={method === 'treatment' ? 'Dịch vụ mua thêm (thanh toán riêng, tùy chọn)' : 'Dịch vụ'} required={method !== 'treatment'}>
-        <Select mode="multiple" aria-label="Dịch vụ" placeholder="Tìm dịch vụ" value={regular.filter(id => !covered.has(id))} onChange={setRegular}
+        <Select mode="multiple" showSearch autoClearSearchValue={false} aria-label="Dịch vụ" placeholder="Tìm dịch vụ" value={regular.filter(id => !covered.has(id))} onChange={setRegular}
           optionFilterProp="label" filterOption={(input, option) => fold(String(option?.label || '')).includes(fold(input))}
           options={services.filter(s => s.active !== false).map(s => ({ value: s.madv, label: `${s.tendv} · ${Number(s.thoiluong) || 60} phút · ${vnd(s.gia)}`, disabled: covered.has(s.madv) }))} />
         {packages.size > 0 && <Space wrap className="section-title">{[...packages.values()].map(p => <Tag key={p.item.madv} color="green" closable
@@ -242,7 +251,7 @@ export function BookingDrawer({ open, services: baseServices, initialCustomer, i
           {p.item.tendv} · {p.item.source_type === 'gift' ? 'Spa tặng' : 'Trong gói'} · {p.tengoi}</Tag>)}</Space>}
       </Form.Item>
       <div className="form-grid">
-        <Form.Item label="Ngày" required><Input type="date" aria-label="Ngày hẹn" min={today} value={day} onChange={e => { setDay(e.target.value || today); setTime(undefined); }} /></Form.Item>
+        <Form.Item label="Ngày" required><DateInput type="date" aria-label="Ngày hẹn" min={today} value={day} onChange={e => { setDay(e.target.value || today); setTime(undefined); }} /></Form.Item>
         <Form.Item label="Giờ" required><Select showSearch aria-label="Giờ hẹn" placeholder="Chọn giờ" value={time} onChange={setTime}
           options={TIME_SLOTS.map(t => ({ value: t, label: t, disabled: day === today && t <= nowTime }))} /></Form.Item>
       </div>

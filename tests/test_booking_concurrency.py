@@ -8,7 +8,7 @@ from app.services import appointment_service as service
 from app.time_utils import vn_now
 import pytest
 from app.services import payroll_service
-from app.operations_models import PayrollPeriod, Branch
+from app.operations_models import PayrollPeriod, Branch, BranchMembership
 
 
 @pytest.mark.parametrize('offset,automatic,second_staff', [(0,False,False),(30,False,False),(60,False,False),(0,True,False),(0,True,True)])
@@ -19,11 +19,13 @@ def test_two_independent_transactions_cannot_take_same_technician(concurrent_ope
         role = ChucVu.query.first(); role.tencv = 'Kỹ thuật viên'
         staff = NhanVien.query.filter_by(role='staff').first()
         tomorrow = (vn_now() + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
-        shift = CaLam(ngay=tomorrow.date(), giobatdau=time(8), gioketthuc=time(18), sogio=10, hesoluong=1)
+        branch = Branch.query.one()
+        shift = CaLam(branch_id=branch.id, ngay=tomorrow.date(), giobatdau=time(8), gioketthuc=time(18), sogio=10, hesoluong=1)
         staff.calam.append(shift)
         if second_staff:
             colleague = NhanVien(hoten='Second technician', taikhoan='second', matkhau='hash', macv=role.macv, role='staff', trangthai=True)
-            colleague.calam.append(shift); db.session.add(colleague)
+            colleague.calam.append(shift); db.session.add(colleague); db.session.flush()
+            db.session.add(BranchMembership(branch_id=branch.id, staff_id=colleague.manv))
         customer = KhachHang(hoten='Race customer', taikhoan='race', matkhau='hash', trangthai='active')
         treatment = DichVu(tendv='Race service', gia=100000, thoiluong=60, active=True)
         db.session.add_all([shift, customer, treatment]); db.session.commit()

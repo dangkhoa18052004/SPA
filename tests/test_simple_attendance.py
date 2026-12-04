@@ -176,8 +176,8 @@ def test_simple_initialization_does_not_require_memberships(app):
     with app.app_context():
         branch = Branch.query.one()
         policy = att.policy_for(branch.id)
-        assert policy.settings['enabled'] and policy.settings['latitude'] == 10.78686228650495
-        assert policy.settings['longitude'] == 106.5794979291708
+        assert policy.settings['enabled'] and policy.settings['latitude'] == 10.787001153946369
+        assert policy.settings['longitude'] == 106.57964577987936
         assert app.config['ATTENDANCE_BRANCH_ID'] == branch.id
 
 

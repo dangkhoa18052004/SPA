@@ -47,10 +47,10 @@ function displayServiceDetail(service) {
     container.innerHTML = `
         <div class="service-detail-grid">
             <div class="service-image-section">
-                <img src="${service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg'}" 
+                <img src="${esc(window.CustomerCatalog?.serviceImage(service) || service.image_url || (service.anhdichvu ? (service.anhdichvu.startsWith('data:image/') ? service.anhdichvu : 'data:image/jpeg;base64,' + service.anhdichvu) : '/static/images/service-placeholder.svg'))}"
                      alt="${esc(service.tendv)}" width="640" height="480"
                      class="service-main-image"
-                     onerror="this.onerror=null;this.src='/static/images/default-service.jpg'">
+                     onerror="this.onerror=null;this.src='/static/images/service-placeholder.svg'">
                 ${service.thoiluong ? `
                     <div class="service-badge-detail">
                         <i class="fas fa-clock"></i>
@@ -79,6 +79,14 @@ function displayServiceDetail(service) {
                     ` : ''}
                 </div>
                 
+                <div class="service-actions-detail">
+                    <a href="/appointments/create?service=${service.madv}" class="btn ${window.CustomerCatalog ? 'btn-primary' : 'btn-outline'}" style="padding: 15px 30px; font-size: 16px;">
+                        <i class="fas fa-calendar-check"></i> Đặt lịch ngay
+                    </a>
+                    <button type="button" class="btn btn-outline" data-contact-service>
+                        <i class="fas fa-comments"></i> Liên hệ
+                    </button>
+                </div>
                 <div class="service-detail-description">
                     <p>${esc(service.mota || 'Liên hệ Bin Spa để được tư vấn thêm về dịch vụ.')}</p>
                 </div>
@@ -99,14 +107,7 @@ function displayServiceDetail(service) {
                     <p>Vui lòng đặt lịch trước để đảm bảo có chỗ. Quý khách nên đến trước 10 phút để làm thủ tục và chuẩn bị.</p>
                 </div>
                 
-                <div class="service-actions-detail">
-                    <a href="/appointments/create?service=${service.madv}" class="btn ${window.CustomerCatalog ? 'btn-primary' : 'btn-outline'}" style="padding: 15px 30px; font-size: 16px;">
-                        <i class="fas fa-calendar-check"></i> Đặt lịch ngay
-                    </a>
-                    <button type="button" class="btn btn-outline" data-contact-service>
-                        <i class="fas fa-comments"></i> Liên hệ
-                    </button>
-                </div>
+
             </div>
         </div>
     `;

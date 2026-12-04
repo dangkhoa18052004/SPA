@@ -111,7 +111,24 @@ function setDynamicProfileText(elementId, value) {
     const element = document.getElementById(elementId);
     if (!element) return;
 
-    element.textContent = value;
+    if (['userEmail', 'infoEmail'].includes(elementId) && value.includes('@')) {
+        // Break only between email components. Each component (including "com")
+        // stays whole, and wbr contributes no characters when the email is copied.
+        const fragment = document.createDocumentFragment();
+        const parts = value.match(/[^@.]+[@.]?|[@.]/g) || [value];
+        parts.forEach((part, index) => {
+            if (index) fragment.appendChild(document.createElement('wbr'));
+            const span = document.createElement('span');
+            span.className = 'profile-email-part';
+            span.textContent = part;
+            fragment.appendChild(span);
+        });
+        element.replaceChildren(fragment);
+        element.title = value;
+    } else {
+        element.textContent = value;
+        element.removeAttribute('title');
+    }
     // translateDOM caches the initial "Loading..." value. Keep that cache in
     // sync so changing language cannot overwrite data loaded from the API.
     element.setAttribute('data-orig-vi', value);
@@ -224,6 +241,18 @@ function loadProfileSection(sectionName) {
 // ==================== AVATAR UPLOAD ====================
 function initAvatarUpload() {
     const avatarInput = document.getElementById('avatarInput');
+    const preview = document.getElementById('avatarPreview');
+    const dialog = document.getElementById('avatarDialog');
+    document.getElementById('avatarChange')?.addEventListener('click', () => avatarInput.click());
+    preview?.addEventListener('click', () => {
+        document.getElementById('avatarDialogImage').src = document.getElementById('avatarImg').src;
+        if (!dialog.open) dialog.showModal();
+    });
+    document.getElementById('avatarDialogClose')?.addEventListener('click', () => dialog.close());
+    dialog?.addEventListener('click', event => {
+        const bounds = dialog.getBoundingClientRect();
+        if (event.target === dialog && (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom)) dialog.close();
+    });
 
     avatarInput.addEventListener('change', async function(e) {
         const file = e.target.files[0];
@@ -273,11 +302,11 @@ function initAvatarUpload() {
 
 // ==================== LOAD APPOINTMENTS ====================
 let appointmentRequest = 0;
-let appointmentPage = {page: 1, page_size: 20, total: 0, status: 'all'};
-async function loadUserAppointments(page = 1, status = appointmentPage.status) {
+let appointmentPage = {page: 1, page_size: 8, total: 0, status: 'all', scope: 'all'};
+async function loadUserAppointments(page = 1, status = appointmentPage.status, scope = appointmentPage.scope) {
     const ticket = ++appointmentRequest;
     try {
-        const params = new URLSearchParams({page: String(page), page_size: '20', status});
+        const params = new URLSearchParams({page: String(page), page_size: '8', status, scope});
         const response = await customerAuthFetch(`/api/appointments/my-appointments?${params}`, {
             headers: getAuthHeaders(true)
         });
@@ -290,8 +319,8 @@ async function loadUserAppointments(page = 1, status = appointmentPage.status) {
         if (ticket !== appointmentRequest) return;
 
         if (data.success && data.appointments) {
-            appointmentPage = {page: data.page || 1, page_size: data.page_size || 20,
-                total: data.total ?? data.appointments.length, status};
+            appointmentPage = {page: data.page || 1, page_size: data.page_size || 8,
+                total: data.total ?? data.appointments.length, status, scope};
             displayAppointments(data.appointments);
         } else {
             displayNoAppointments();
@@ -314,7 +343,7 @@ function displayNoAppointments() {
 }
 
 async function cancelAppointment(id, confirmed = false) {
-    if (!confirmed && !confirm('Bạn có chắc muốn hủy lịch hẹn này?')) return;
+    if (!confirmed && !confirm(window.CustomerLanguage?.t('Bạn có chắc muốn hủy lịch hẹn này?') || 'Bạn có chắc muốn hủy lịch hẹn này?')) return;
 
     try {
         const response = await customerAuthFetch(`/api/appointments/${id}/cancel`, {

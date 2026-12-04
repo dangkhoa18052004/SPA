@@ -41,13 +41,13 @@ export function adminMenu(me: Me): NavGroup[] {
       ...(admin ? [{ href: '/admin/staff', label: 'Nhân viên' }, { href: '/admin/roles', label: 'Chức vụ' }] : []),
       // Managers create and assign shifts too (the API allows it; per-shift attendance needs it).
       ...(finance ? [{ href: '/admin/shifts', label: 'Ca làm' }, { href: '/admin/approve-shifts', label: 'Duyệt đăng ký ca' }] : []),
-      { href: '/admin/my-schedule', label: 'Lịch làm của tôi' }, { href: '/admin/register-shift', label: 'Đăng ký ca' }] },
+      { href: '/admin/my-schedule', label: 'Cá nhân · Lịch làm của tôi' }, { href: '/admin/register-shift', label: 'Cá nhân · Đăng ký ca' }] },
     { key: 'payroll', label: 'Công và lương', icon: 'C', items: [
       ...(finance && employeePortal ? [{ href: `${OPERATIONS}/dashboard`, label: 'Tổng quan công' },
         { href: `${OPERATIONS}/attendance`, label: 'Bảng công' }, { href: `${OPERATIONS}/adjustments`, label: 'Yêu cầu chấm công' },
         { href: `${OPERATIONS}/payroll`, label: 'Bảng lương tháng' },
         { href: `${OPERATIONS}/branches`, label: f.simple_attendance ? 'Địa điểm chấm công' : 'Cơ sở và GPS' }] : []),
-      ...(employeePortal ? [...(f.attendance ? [] : [{ href: '/employee/attendance', label: 'Ca của tôi' }]), { href: '/employee/income', label: 'Thu nhập của tôi' }] : [])] },
+      ...(employeePortal ? [...(f.attendance ? [] : [{ href: '/employee/attendance', label: 'Ca của tôi' }]), { href: '/employee/income', label: 'Cá nhân · Thu nhập của tôi' }] : [])] },
     { key: 'catalog', label: 'Danh mục', icon: 'D', items: [
       ...(admin ? [{ href: '/admin/services', label: 'Dịch vụ' }] : []),
       { href: '/admin/packages', label: finance ? 'Gói dịch vụ' : 'Liệu trình khách hàng' }] },

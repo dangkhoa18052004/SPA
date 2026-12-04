@@ -1,7 +1,8 @@
 from ..time_utils import vn_iso
 from flask import Blueprint, request, jsonify, current_app, g
 from ..extensions import db
-from ..models import HoaDon, ThanhToan
+from ..models import HoaDon, ThanhToan, ChiTietHoaDon
+from sqlalchemy.orm import selectinload
 from ..decorators import customer_required
 from ..services import momo_service, vietqr_service, loyalty_service as loyalty
 from datetime import datetime
@@ -14,8 +15,8 @@ def get_my_invoices():
     """(Customer) Lấy lịch sử hóa đơn."""
     customer = g.current_user
     try:
-        invoices = HoaDon.query.filter_by(makh=customer.makh).order_by(HoaDon.ngaylap.desc()).all()
-        result = [{"mahd": inv.mahd, "ngaylap": vn_iso(inv.ngaylap), "tongtien": str(inv.tongtien), **loyalty.payment_summary(inv), "trangthai": inv.trangthai} for inv in invoices]
+        invoices = HoaDon.query.filter_by(makh=customer.makh).options(selectinload(HoaDon.chitiet).joinedload(ChiTietHoaDon.dichvu)).order_by(HoaDon.ngaylap.desc()).all()
+        result = [{"mahd": inv.mahd, "services": [line.dichvu.tendv for line in inv.chitiet if line.dichvu], "ngaylap": vn_iso(inv.ngaylap), "tongtien": str(inv.tongtien), **loyalty.payment_summary(inv), "trangthai": inv.trangthai} for inv in invoices]
         return jsonify(result), 200
     except Exception as e:
         current_app.logger.error(f"Lỗi khi lấy hóa đơn: {e}")

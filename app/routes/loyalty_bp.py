@@ -124,6 +124,11 @@ def authorized_target(kind, record_id, mutate=False):
         if kind == 'package_purchase' and g.current_user.role == 'staff':
             return None
         makh = None
+        from ..services import branch_scope
+        model = HoaDon if kind == 'service_invoice' else GoiDichVuPurchase
+        record = db.session.get(model, record_id)
+        if record:
+            branch_scope.require(record.branch_id)
     if mutate:
         return service.lock_target(kind, record_id, makh)
     model = HoaDon if kind == 'service_invoice' else GoiDichVuPurchase

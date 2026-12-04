@@ -89,7 +89,8 @@ async page => {
     const result=await(await fetch('/__qa/login/staff')).json();
     localStorage.setItem('admin_token',result.access_token);localStorage.setItem('admin_role',result.role);
   });
-  await page.goto(base+'/admin/chat');await trigger.click();
+  // The full inbox has its own thread UI; verify the floating widget on the profile page.
+  await page.goto(base+'/admin/profile');await trigger.click();
   await page.locator('.staff-chat-conversation').first().waitFor();
   assert(!(await page.locator('.staff-chat-conversations').innerText()).includes('Khách chat 17'),'Unassigned customer exposed to staff');
   assert(errors.length===0,JSON.stringify(errors));assert(failed.length===0,JSON.stringify(failed));

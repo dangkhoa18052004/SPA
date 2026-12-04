@@ -1,0 +1,18 @@
+{% if request.path == '/profile' %}
+<footer class="spa-account-footer"><a class="spa-wordmark" href="/">{% include 'customer/_brand_icon.html' %}<span>Bin Spa<span class="spa-brand-dot">.</span></span></a><nav aria-label="Hỗ trợ tài khoản"><a href="/#contact">Cơ sở & liên hệ</a><button type="button" class="spa-text-link" onclick="toggleChat()">Nhắn nhân viên</button><a href="/terms">Điều khoản</a><a href="/privacy">Quyền riêng tư</a></nav><small>© {{ spa_current_year }} Bin Spa</small></footer>
+{% else %}
+<footer class="footer spa-footer">
+  <div class="spa-footer-top">
+    <div class="spa-footer-invitation"><p class="spa-kicker">MỘT CUỘC HẸN VỚI BẢN THÂN</p><h2>Dành một chút thời gian.<br>Đón một chút <em>thảnh thơi.</em></h2></div>
+    <a class="btn btn-primary" href="/appointments/create">Đặt lịch chăm sóc</a>
+  </div>
+  <div class="spa-footer-grid">
+    <div class="spa-footer-brand"><a class="spa-wordmark" href="/">{% include 'customer/_brand_icon.html' %}<span>Bin Spa<span class="spa-brand-dot">.</span></span></a><p>Chọn dịch vụ phù hợp, chủ động thời gian và theo dõi từng buổi chăm sóc của bạn.</p></div>
+    <nav aria-label="Khám phá Bin Spa"><h3>Khám phá</h3><a href="/services">Dịch vụ</a><a href="/packages">Gói chăm sóc</a><a href="/#about">Về Bin Spa</a><a href="/#contact">Địa chỉ & liên hệ</a></nav>
+    <nav aria-label="Tài khoản khách hàng"><h3>Dành cho bạn</h3><a href="/profile#appointments">Lịch hẹn của tôi</a><a href="/profile#treatments">Liệu trình đã mua</a><a href="/profile#loyalty">Điểm thưởng</a><a href="/profile">Tài khoản</a></nav>
+    <div class="spa-footer-locations"><h3>Ghé thăm Bin Spa</h3>{% for location in spa_contact_locations|default([]) %}<div><a href="{{ location.map_url }}" target="_blank" rel="noopener">{{ location.name }}</a><p>{{ location.address }}</p><p>Giờ mở cửa: {{ location.hours }}</p>{% if location.phone %}<a href="tel:{{ location.phone }}">{{ location.phone_display }}</a>{% endif %}</div>{% endfor %}</div>
+  </div>
+  <div class="spa-footer-bottom"><span>© {{ spa_current_year|default(2026) }} Bin Spa</span><div><a href="/terms">Điều khoản sử dụng</a><a href="/privacy">Quyền riêng tư</a></div><span>Chăm sóc theo nhịp của bạn.</span></div>
+</footer>
+
+{% endif %}

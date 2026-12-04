@@ -52,7 +52,7 @@ def create_prepaid_invoice(appointment):
     if not appointment.manv:
         raise AppointmentValidationError('Lịch chưa có kỹ thuật viên nên chưa thể thanh toán trước')
     invoice = HoaDon(makh=appointment.makh, manv=appointment.manv, tongtien=0, trangthai=UNPAID,
-                     malh=appointment.malh)
+                     malh=appointment.malh, branch_id=appointment.branch_id)
     db.session.add(invoice)
     db.session.flush()
     _fill(invoice, details)

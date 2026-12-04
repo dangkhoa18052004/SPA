@@ -103,6 +103,17 @@ def detect(engine):
     if activation and (not sync_state or not all(has('column', 'customer_account_activation', column) for column in
             ('makh', 'token_hash', 'pending_email', 'otp_hash', 'otp_attempts', 'completed_at'))):
         return 'unknown', None
+    branch_signs = []
+    for table in ('lichhen', 'hoadon', 'goidichvupurchase'):
+        branch_signs.append(has('column', table, 'branch_id'))
+        branch_signs.append(table in tables and any(
+            index['name'] == f'ix_{table}_branch_id' and index['column_names'] == ['branch_id']
+            and not index['unique'] for index in insp.get_indexes(table)))
+        branch_signs.append(table in tables and any(
+            fk['constrained_columns'] == ['branch_id'] and fk['referred_table'] == 'branch'
+            and fk['referred_columns'] == ['id'] for fk in insp.get_foreign_keys(table)))
+    if any(branch_signs) and (not all(branch_signs) or not activation):
+        return 'unknown', None
     if any(auth_signs) and (not all(auth_signs) or not durable_uploads):
         return 'unknown', None
     if durable_uploads and not review_visibility:
@@ -129,7 +140,7 @@ def detect(engine):
                     constraints = {c['name'] for c in insp.get_check_constraints(table)}
                     if column['nullable'] or f'ck_{table}_auth_version' not in constraints:
                         return 'unknown', None
-                return 'legacy', '20261201_0036' if activation else '20261201_0035' if sync_state else '20261201_0034'
+                return 'legacy', '20261204_0037' if all(branch_signs) else '20261201_0036' if activation else '20261201_0035' if sync_state else '20261201_0034'
             return 'legacy', '20261129_0033' if durable_uploads else '20261128_0032' if review_visibility else '20261108_0031' if all(pricing_signs) else '20261108_0030'
         return 'unknown', None
 

@@ -6,8 +6,15 @@
 <section class="package-section customer-packages" data-package-page="customer" data-package-id="{{ package_id or '' }}"
          data-logged-in="{{ '1' if session.get('user_id') and session.get('user_type') == 'customer' else '0' }}"
          data-login-url="{{ url_for('customer.login_page') }}">
-    <h1>Gói dịch vụ</h1>
-    <p>Mua gói để sử dụng dịch vụ theo liệu trình. Hồ sơ của bạn được kích hoạt sau khi thanh toán được xác nhận.</p>
+    <p class="spa-kicker">GÓI CHĂM SÓC BIN SPA</p>
+    <h1>{{ 'Chi tiết gói chăm sóc' if package_id else 'Gói chăm sóc' }}</h1>
+    <p>Chọn gói và theo dõi từng buổi trong liệu trình. Gói được kích hoạt sau khi thanh toán được xác nhận.</p>
+    {% if package_locations %}<label class="package-search">Cơ sở mua gói
+        <select id="packageBranch" aria-label="Cơ sở mua gói" required>
+            {% if package_locations|length > 1 %}<option value="">Chọn cơ sở</option>{% endif %}
+            {% for branch in package_locations %}<option value="{{ branch.id }}">{{ branch.name }} · {{ branch.address }}</option>{% endfor %}
+        </select>
+    </label>{% endif %}
     <p><a href="/profile#treatments">Liệu trình của tôi</a></p>
     <p id="packageMessage" class="package-message" role="status"></p>
     {% if not package_id %}
@@ -39,4 +46,4 @@
     </dialog>
 </section>
 {% endblock %}
-{% block extra_js %}<script src="{{ url_for('static', filename='js/packages.js', v='20261107.5') }}"></script>{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/packages.js', v='20261204.3') }}"></script>{% endblock %}

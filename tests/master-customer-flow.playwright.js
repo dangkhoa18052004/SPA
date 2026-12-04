@@ -9,7 +9,7 @@ async page=>{
     await page.locator('#servicesGrid .service-card').waitFor();await page.locator('#servicesGrid .service-card').getByRole('link',{name:/Đặt lịch/}).click();
     await page.getByTestId('booking-next').waitFor();await page.getByRole('textbox',{name:'Tìm dịch vụ',exact:true}).fill('Dịch vụ 20');await page.locator('#booking-service-list [data-service-id="20"]').click();
     if(width<768)await page.getByTestId('booking-summary-open').click();
-    const selector=page.locator('[data-treatment-service="1"]'),item=await selector.locator('option').nth(1).getAttribute('value');await selector.selectOption(item);
+    const selector=page.locator('[data-treatment-service="1"]');await selector.getByRole('radio',{name:/Dùng buổi trong gói/}).first().check();
     assert((await page.getByTestId('booking-total').textContent()).includes('290'),'Selected package usage + regular service');
     if(width<768)await page.keyboard.press('Escape');await page.getByTestId('booking-next').click();
     const date=await page.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+3);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;});

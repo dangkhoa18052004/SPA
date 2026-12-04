@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Card, Input, LoadingState, cn, selectClass } from './ui';
+import { vietnameseDay } from './presentation';
+import { serviceImage } from './catalog';
 import { customerApi, customerPost, CustomerApiError } from './api';
 import { availableBookingSlots, choices, initialSelection, isFutureBookingTime, localDate, money, subtotal } from './booking-model';
 import type { Booking, Service, Slots, Staff, Treatment, Usage } from './booking-model';
 
 type Catalogue = { services: Service[]; treatments: Treatment[]; vietqr: boolean };
-type Pending = { before: number[]; start: string; services: number[]; customer: string };
+type Pending = { before: number[]; start: string; services: number[]; customer: string; branch_id?: number };
 type OwnBooking = Booking & { services: { madv: number }[] };
 async function ownBookingsForDay(day: string): Promise<{appointments: OwnBooking[]}> {
   const appointments: OwnBooking[] = [];
@@ -18,7 +20,13 @@ async function ownBookingsForDay(day: string): Promise<{appointments: OwnBooking
 }
 const pendingKey = 'binspa.pending-booking';
 const servicesPerPage = 6;
-const servicePlaceholder = '/static/images/default-service.jpg';
+const servicePlaceholder = '/static/images/service-placeholder.svg';
+type SpaLocation = {id: number; name: string; address: string; map_url: string; hours?: string; phone?: string; phone_display?: string};
+const spaLocations: SpaLocation[] = (() => { try {return JSON.parse(document.getElementById('booking-locations')?.textContent || '[]');} catch {return [];} })();
+function LocationSummary({ branch }: { branch?: number } = {}) {
+  const bookingLocation = spaLocations.find(b => b.id === branch) || (spaLocations.length === 1 ? spaLocations[0] : undefined);
+  return <div className="booking-location"><strong>Cơ sở đặt lịch</strong>{bookingLocation ? <><p><a href={bookingLocation.map_url} target="_blank" rel="noopener noreferrer">{bookingLocation.name} · {bookingLocation.address}</a></p>{bookingLocation.hours && <p>{bookingLocation.hours}</p>}{bookingLocation.phone && <a href={`tel:${bookingLocation.phone}`}>{bookingLocation.phone_display || bookingLocation.phone}</a>}</> : <p>Vui lòng chọn cơ sở để xem địa chỉ và lịch phục vụ.</p>}</div>;
+}
 const readPending = (): Pending | null => { try { return JSON.parse(sessionStorage.getItem(pendingKey) || 'null'); } catch { return null; } };
 const customerKey = () => {
   try { return JSON.parse(atob(window.CustomerAuth.getAccessToken()!.split('.')[1])).sub as string; } catch { return ''; }
@@ -41,10 +49,10 @@ function useCustomerResource<T>(path: string, body?: unknown) {
   return { ...state, reload: () => setRevision(n => n + 1) };
 }
 
-function TimeSelection({ selected, date, setDate, time, setTime, onUnavailable, staff, setStaff, disabled, guest }: {
+function TimeSelection({ selected, date, setDate, time, setTime, onUnavailable, staff, setStaff, disabled, guest, branch }: {
   selected: number[]; date: string; setDate: (date: string, suggestedTime?: string) => void; time: string; setTime: (v: string) => void;
-  onUnavailable: () => void; staff: number | null; setStaff: (v: number | null) => void; disabled: boolean; guest: boolean }) {
-  const resource = useCustomerResource<Slots>(`/api/appointments/available-slots?${new URLSearchParams({ date, madv_list: selected.join(','), suggest: '1' })}`);
+  onUnavailable: () => void; staff: number | null; setStaff: (v: number | null) => void; disabled: boolean; guest: boolean; branch?: number }) {
+  const resource = useCustomerResource<Slots>(`/api/appointments/available-slots?${new URLSearchParams({ date, madv_list: selected.join(','), suggest: '1', ...(branch ? { branch_id: String(branch) } : {}) })}`);
   const day = resource.data?.date === date ? resource.data : undefined;
   const loading = resource.loading || (!day && !resource.error);
   const [now, setNow] = useState(Date.now);
@@ -62,19 +70,19 @@ function TimeSelection({ selected, date, setDate, time, setTime, onUnavailable, 
     if (time && day && !selectedSlot) onUnavailable();
   }, [time, day, selectedSlot, onUnavailable]);
   return <><h2 className="mb-2 text-xl font-semibold">Chọn ngày và giờ</h2><p className="mb-6 text-sm text-muted-foreground">Khung giờ trống được cập nhật theo tổng thời lượng dịch vụ.</p>
-    <label className="mb-5 block min-w-0 font-medium">Ngày hẹn<span className="booking-date-control mt-2 block w-full max-w-sm rounded-xl border border-border bg-card px-3 focus-within:ring-2 focus-within:ring-primary"><Input disabled={disabled} data-testid="booking-date" className="booking-date-input border-0 px-0 focus-visible:ring-0" type="date" min={localDate()} value={date} required onChange={e => { if (e.target.value) setDate(e.target.value); }} /></span></label>
+    <label className="mb-5 block min-w-0 font-medium">Ngày hẹn<span className="booking-date-control mt-2 block w-full max-w-sm rounded-xl border border-border bg-card px-3 focus-within:ring-2 focus-within:ring-primary"><Input disabled={disabled} data-testid="booking-date" className="booking-date-input border-0 px-0 focus-visible:ring-0" type="date" min={localDate()} value={date} required onChange={e => { if (e.target.value) setDate(e.target.value); }} /></span><span className="booking-date-readable" aria-live="polite">{vietnameseDay(date)}</span></label>
     {loading ? <p role="status">Đang tìm giờ trống…</p> : resource.error ? <Notice retry={resource.reload}>{resource.error}</Notice> : <>
       <div className="mb-5 grid grid-cols-3 gap-2 sm:grid-cols-5" role="group" aria-label="Giờ hẹn">
         {slots.map(slot => <Button key={slot.time} data-slot={slot.time} variant={time === slot.time ? 'default' : 'outline'} aria-pressed={time === slot.time} disabled={disabled} onClick={() => setTime(slot.time)}>{slot.time}</Button>)}
       </div>
       {!slots.length && <Notice>Ngày này không còn giờ trống phù hợp. Vui lòng chọn ngày khác.</Notice>}
-      {!!suggestions.length && <div className="mb-6"><h3 className="mb-2 font-medium">Thời gian khác còn trống</h3><div className="flex flex-wrap gap-2">{suggestions.map(s => <Button disabled={disabled} variant="outline" key={`${s.date}-${s.time}`} onClick={() => setDate(s.date, s.time)}>{s.date.split('-').reverse().join('/')} · {s.time}</Button>)}</div></div>}
+      {!!suggestions.length && <div className="mb-6"><h3 className="mb-2 font-medium">Thời gian khác còn trống</h3><div className="flex flex-wrap gap-2">{suggestions.map(s => <Button disabled={disabled} variant="outline" key={`${s.date}-${s.time}`} onClick={() => setDate(s.date, s.time)}>{vietnameseDay(s.date)} · {s.time}</Button>)}</div></div>}
     </>}
-    {!guest && time && !loading && !resource.error && selectedSlot && <StaffSelection disabled={disabled} selected={selected} start={`${date}T${time}`} staff={staff} setStaff={setStaff} />}
+    {!guest && time && !loading && !resource.error && selectedSlot && <StaffSelection branch={branch} disabled={disabled} selected={selected} start={`${date}T${time}`} staff={staff} setStaff={setStaff} />}
   </>;
 }
-function StaffSelection({ selected, start, staff, setStaff, disabled }: { selected: number[]; start: string; staff: number | null; setStaff: (v: number | null) => void; disabled: boolean }) {
-  const resource = useCustomerResource<{ staff: Staff[] }>('/api/appointments/available-staff', { madv_list: selected, ngaygio: start });
+function StaffSelection({ selected, start, staff, setStaff, disabled, branch }: { branch?: number; selected: number[]; start: string; staff: number | null; setStaff: (v: number | null) => void; disabled: boolean }) {
+  const resource = useCustomerResource<{ staff: Staff[] }>('/api/appointments/available-staff', { madv_list: selected, ngaygio: start, branch_id: branch });
   useEffect(() => {
     if (staff !== null && resource.data && !resource.loading && !resource.error && !resource.data.staff.some(s => s.manv === staff && s.available)) setStaff(null);
   }, [resource.data, resource.loading, resource.error, staff, setStaff]);
@@ -88,6 +96,7 @@ function StaffSelection({ selected, start, staff, setStaff, disabled }: { select
 }
 
 export default function BookingPage() {
+  const [branch, setBranch] = useState<number | undefined>(spaLocations.length === 1 ? spaLocations[0].id : undefined);
   const [catalogue, setCatalogue] = useState<Catalogue>();
   const [guest, setGuest] = useState(false);
   const [error, setError] = useState('');
@@ -202,12 +211,12 @@ export default function BookingPage() {
     if (!time || !picked.length || invalidUsages) return;
     setBusy(true); setError('');
     try {
-      const slots = await customerApi<Slots>(`/api/appointments/available-slots?${new URLSearchParams({ date, madv_list: selected.join(',') })}`);
+      const slots = await customerApi<Slots>(`/api/appointments/available-slots?${new URLSearchParams({ date, madv_list: selected.join(','), ...(branch ? { branch_id: String(branch) } : {}) })}`);
       if (!availableBookingSlots(slots.slots, date).some(s => s.time === time)) {
         changeDate(date); setSlotRevision(n => n + 1);
         throw new Error('Giờ vừa chọn không còn trống. Vui lòng chọn giờ khác.');
       }
-      const people = await customerPost<{ staff: Staff[] }>('/api/appointments/available-staff', { ngaygio: `${date}T${time}`, madv_list: selected });
+      const people = await customerPost<{ staff: Staff[] }>('/api/appointments/available-staff', { ngaygio: `${date}T${time}`, madv_list: selected, branch_id: branch });
       const person = people.staff.find(s => s.manv === staff && s.available);
       if (staff !== null && !person) { setStaff(null); throw new Error('Nhân viên này vừa có lịch khác. Vui lòng chọn lại nhân viên.'); }
       setStaffName(person?.hoten || 'Spa sắp xếp'); setStep(3);
@@ -219,6 +228,7 @@ export default function BookingPage() {
     try {
       const own = await ownBookingsForDay(pending.start.slice(0,10));
       const found = own.appointments.find(a => !pending.before.includes(a.malh) && a.ngaygio.slice(0, 16) === pending.start
+        && (!pending.branch_id || a.branch_id === pending.branch_id)
         && a.services.map(s => s.madv).sort().join(',') === [...pending.services].sort().join(','));
       if (found) { setResult({ ...found, invoice_id: (found as OwnBooking & { invoice?: { mahd: number } }).invoice?.mahd || null }); sessionStorage.removeItem(pendingKey); setPending(null); }
       else setError('Chưa tìm thấy lịch mới. Hãy kiểm tra mục Lịch hẹn của tôi hoặc liên hệ spa trước khi đặt lại.');
@@ -231,10 +241,10 @@ export default function BookingPage() {
     try {
       // Snapshot before POST allows safe reconciliation if the response is lost.
       const own = await ownBookingsForDay(date);
-      const marker: Pending = { before: own.appointments.map(a => a.malh), start: `${date}T${time}`, services: selected, customer: customerKey() };
+      const marker: Pending = { before: own.appointments.map(a => a.malh), start: `${date}T${time}`, services: selected, customer: customerKey(), branch_id: branch };
       sessionStorage.setItem(pendingKey, JSON.stringify(marker));
       sent = true;
-      const response = await customerPost<{ appointment: Booking }>('/api/appointments/create', { madv_list: selected, package_usages: usages, ngaygio: marker.start,
+      const response = await customerPost<{ appointment: Booking }>('/api/appointments/create', { branch_id: branch, madv_list: selected, package_usages: usages, ngaygio: marker.start,
         expected_prices: Object.fromEntries(picked.map(s => [String(s.madv), String(s.gia)])), manv: staff, ghichu: note.trim(), payment_option: amount > 0 ? payment : 'at_spa' });
       sessionStorage.removeItem(pendingKey); setPending(null); setResult(response.appointment);
       if (response.appointment.invoice_id) {
@@ -253,10 +263,10 @@ export default function BookingPage() {
   if (loading) return <LoadingState>Đang tải dịch vụ và liệu trình…</LoadingState>;
   if (!catalogue) return <Notice retry={() => setRevision(n => n + 1)}>{error || 'Chưa tải được danh sách dịch vụ.'}</Notice>;
   if (result) return <Card className="mx-auto max-w-2xl" data-testid="booking-success"><p className="mb-2 text-sm font-semibold text-primary">{result.trangthai === 'pending' ? 'CHỜ SPA XÁC NHẬN' : 'ĐÃ ĐẶT LỊCH'}</p><h2 className="mb-5 text-2xl font-semibold">{result.trangthai === 'pending' ? 'Bin Spa đã nhận yêu cầu đặt lịch' : 'Hẹn gặp bạn tại Bin Spa'}</h2>
-    <p className="mb-3">Lịch hẹn #{result.malh} · {result.ngaygio.slice(0, 10).split('-').reverse().join('/')} lúc {result.ngaygio.slice(11, 16)}</p><p className="mb-6 text-muted-foreground">Nhân viên: {result.nhanvien || 'Spa sắp xếp'}. Bạn có thể theo dõi trạng thái trong mục Lịch hẹn của tôi.</p>
+    <p className="mb-3">Lịch hẹn #{result.malh} · {vietnameseDay(result.ngaygio)} lúc {result.ngaygio.slice(11, 16)}</p><LocationSummary branch={result.branch_id || branch} /><p className="mb-6 text-muted-foreground">Nhân viên: {result.nhanvien || 'Spa sắp xếp'}. Bạn có thể theo dõi trạng thái trong mục Lịch hẹn của tôi.</p>
     {notice && <Notice>{notice}</Notice>}<div className="flex flex-wrap gap-3"><Button asChild><a href="/profile#appointments">Xem lịch hẹn của tôi</a></Button>{result.invoice_id && <Button variant="outline" onClick={() => window.LoyaltyPayment.openCustomerInvoice(result.invoice_id!).catch(e => setNotice(e.message))}>Tiếp tục thanh toán</Button>}</div></Card>;
   if (pending && !guest) return <Card className="mx-auto max-w-xl"><h2 className="mb-4 text-xl font-semibold">Kiểm tra kết quả đặt lịch</h2><Notice>{error || 'Lần đặt lịch trước chưa nhận được phản hồi. Kiểm tra lịch để tránh đặt trùng.'}</Notice><div className="flex flex-wrap gap-3"><Button disabled={busy} onClick={reconcile}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra lịch đã đặt'}</Button><Button asChild variant="outline"><a href="/profile#appointments">Lịch hẹn của tôi</a></Button></div></Card>;
-  const filtered = catalogue.services.filter(s => (!category || s.category_name === category) && s.tendv.toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')));
+  const filtered = catalogue.services.filter(s => (!category || s.category_name === category) && [s.tendv,window.CustomerLanguage?.t(s.tendv)||''].join(' ').toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')));
   const pageCount = Math.max(1, Math.ceil(filtered.length / servicesPerPage));
   const currentPage = Math.min(servicePage, pageCount);
   const pageStart = (currentPage - 1) * servicesPerPage;
@@ -268,16 +278,17 @@ export default function BookingPage() {
   {notice && <Notice>{notice}</Notice>}{error && <Notice>{error}</Notice>}
   {invalidUsages && <Notice>Ngày hẹn nằm ngoài hạn dùng lượt gói đã chọn. Quay lại Dịch vụ để chọn lại lượt hoặc thanh toán bình thường.</Notice>}
   <Card>
+    {step === 1 && <>{spaLocations.length > 1 && <label className="mb-4 block font-medium">Cơ sở đặt lịch<select aria-label="Cơ sở đặt lịch" required className={selectClass} value={branch || ''} onChange={e => { setBranch(Number(e.target.value) || undefined); setTime(''); setStaff(null); }}><option value="">Chọn cơ sở</option>{spaLocations.map(b => <option key={b.id} value={b.id}>{b.name} · {b.address}</option>)}</select></label>}<LocationSummary branch={branch} /></>}
     {step === 1 && <><h2 className="mb-2 text-xl font-semibold">Bạn muốn chăm sóc gì?</h2><p className="mb-5 text-sm text-muted-foreground">Có thể chọn nhiều dịch vụ và sử dụng buổi liệu trình hoặc quà tặng.</p>
       {context && <section className="mb-5 rounded-xl bg-secondary p-4"><h3 className="mb-3 font-medium">Liệu trình đang chọn: {context.tengoi}</h3><div className="flex flex-wrap gap-2">{catalogue.services.flatMap(s => choices([context], s.madv, date)).map(c => <Button key={c.item.id} variant="outline" onClick={() => {
         setSelected(prev => prev.includes(c.item.madv) ? prev : [...prev, c.item.madv]);
         setUsages(prev => [...prev.filter(u => u.madv !== c.item.madv), { mathe: c.treatment.mathe, the_item_id: c.item.id, madv: c.item.madv, quantity: 1 }]);
         setTime(''); setStaff(null);
       }}>{c.item.source_type === 'gift' ? 'Quà tặng' : 'Dùng 1 buổi'} · {c.item.tendv}</Button>)}</div></section>}
-      <div className="mb-5 grid gap-3 sm:grid-cols-2"><Input aria-label="Tìm dịch vụ" placeholder="Tìm dịch vụ…" value={search} onChange={e => { setSearch(e.target.value); setServicePage(1); }} /><select aria-label="Nhóm dịch vụ" className={selectClass} value={category} onChange={e => { setCategory(e.target.value); setServicePage(1); }}><option value="">Tất cả nhóm dịch vụ</option>{[...new Set(catalogue.services.map(s => s.category_name).filter(Boolean))].map(c => <option key={c!}>{c}</option>)}</select></div>
+      <div className="mb-5 grid gap-3 sm:grid-cols-2"><Input aria-label="Tìm dịch vụ" placeholder="Tìm dịch vụ…" value={search} onChange={e => { setSearch(e.target.value); setServicePage(1); }} /><select aria-label="Nhóm dịch vụ" className={selectClass} value={category} onChange={e => { setCategory(e.target.value); setServicePage(1); }}><option value="">Tất cả nhóm dịch vụ</option>{[...new Set(catalogue.services.map(s => s.category_name).filter(Boolean))].map(c => <option key={c!} value={c!}>{c}</option>)}</select></div>
       <div className="grid scroll-mt-5 gap-4 outline-none sm:grid-cols-2" id="booking-service-list" ref={serviceList} tabIndex={-1} role="group" aria-label="Danh sách dịch vụ">{visibleServices.map(s => <article key={s.madv} className={cn('booking-service-card overflow-hidden rounded-xl border', selected.includes(s.madv) ? 'border-primary bg-secondary/50' : 'border-border')}>
         <button type="button" data-service-id={s.madv} className="block w-full text-left" aria-pressed={selected.includes(s.madv)} onClick={() => toggleService(s.madv)}>
-          <img className="booking-service-image" src={s.image_url || (s.anhdichvu ? (s.anhdichvu.startsWith('data:image/') ? s.anhdichvu : `data:image/jpeg;base64,${s.anhdichvu}`) : servicePlaceholder)} alt="" loading="lazy" onError={e => { if (!e.currentTarget.src.endsWith(servicePlaceholder)) e.currentTarget.src = servicePlaceholder; }} />
+          <img className="booking-service-image" src={serviceImage(s)} alt="" loading="lazy" onError={e => { if (!e.currentTarget.src.endsWith(servicePlaceholder)) e.currentTarget.src = servicePlaceholder; }} />
           <span className="block p-4 pb-0"><span className="mb-2 flex items-start justify-between gap-3"><strong>{s.tendv}</strong><span aria-hidden="true" className="booking-service-check">{selected.includes(s.madv) ? '✓' : '+'}</span></span><span className="block text-sm text-muted-foreground">{s.thoiluong || 60} phút</span><span className="mt-2 block font-semibold text-primary">{s.regular_price && Number(s.discount_percent) > 0 && <del className="mr-2 text-sm font-normal text-muted-foreground">{money(s.regular_price)}</del>}{money(s.gia)}{s.discount_label && <small className="block text-sm font-normal">{s.discount_label}</small>}</span><span className="mt-3 block text-sm font-medium text-primary">{selected.includes(s.madv) ? 'Đã chọn · Bấm để bỏ chọn' : 'Chọn dịch vụ'}</span></span>
         </button>
         <a className="mx-4 mb-2 inline-flex min-h-11 items-center text-sm text-primary underline" href={`/services/${s.madv}`} target="_blank" rel="noopener">Chi tiết dịch vụ</a>
@@ -287,11 +298,11 @@ export default function BookingPage() {
       </div>}
 
     </>}
-    {step === 2 && <TimeSelection key={slotRevision} disabled={busy} selected={selected} date={date} setDate={changeDate} time={time}
+    {step === 2 && <TimeSelection branch={branch} key={slotRevision} disabled={busy} selected={selected} date={date} setDate={changeDate} time={time}
       setTime={v => { setTime(v); setStaff(null); setError(''); }} onUnavailable={() => {
         changeDate(date); setError('Giờ vừa chọn không còn trống. Vui lòng chọn giờ khác.');
       }} staff={staff} setStaff={setStaff} guest={guest} />}
-    {step === 3 && <><h2 className="mb-5 text-xl font-semibold">Kiểm tra trước khi đặt</h2><div data-testid="booking-recap" className="mb-6 rounded-xl bg-secondary p-5"><strong className="block">{date.split('-').reverse().join('/')} · {time}</strong><p className="mt-2">{staffName} · {duration} phút</p><ul className="my-4 space-y-3">{picked.map(s => <li key={s.madv} className="flex justify-between gap-3"><span>{s.tendv}<small className="block text-muted-foreground">{usages.some(u => u.madv === s.madv) ? 'Dùng 1 buổi gói / quà tặng' : 'Thanh toán dịch vụ'}</small></span><b className="whitespace-nowrap">{money(usages.some(u => u.madv === s.madv) ? 0 : s.gia)}</b></li>)}</ul><div className="flex justify-between border-t border-border pt-3 font-semibold"><span>Còn phải trả</span><span>{money(amount)}</span></div></div>
+    {step === 3 && <><h2 className="mb-5 text-xl font-semibold">Kiểm tra trước khi đặt</h2><div data-testid="booking-recap" className="mb-6 rounded-xl bg-secondary p-5"><strong className="block">{vietnameseDay(date)} · {time}</strong><p className="mt-2">{staffName} · {duration} phút</p><LocationSummary branch={branch} /><ul className="my-4 space-y-3">{picked.map(s => <li key={s.madv} className="flex justify-between gap-3"><span>{s.tendv}<small className="block text-muted-foreground">{usages.some(u => u.madv === s.madv) ? 'Dùng 1 buổi gói / quà tặng' : 'Thanh toán dịch vụ'}</small></span><b className="whitespace-nowrap">{money(usages.some(u => u.madv === s.madv) ? 0 : s.gia)}</b></li>)}</ul><div className="flex justify-between border-t border-border pt-3 font-semibold"><span>Còn phải trả</span><span>{money(amount)}</span></div></div>
       <label className="mb-6 block font-medium">Ghi chú cho spa<textarea disabled={busy} className={cn(selectClass, 'mt-2 min-h-24')} value={note} maxLength={2000} placeholder="Ví dụ: cần tư vấn trước khi làm dịch vụ…" onChange={e => setNote(e.target.value)} /></label>
       {amount > 0 ? <fieldset disabled={busy}><legend className="mb-3 font-semibold">Thanh toán</legend><label className="mb-3 flex min-h-11 items-center gap-3 rounded-xl border border-border p-4"><input type="radio" name="payment" value="at_spa" checked={payment === 'at_spa'} onChange={e => setPayment(e.target.value)} /><span>Thanh toán tại spa<small className="block text-muted-foreground">Thanh toán sau khi sử dụng dịch vụ.</small></span></label>
         <label className={cn('flex min-h-11 items-center gap-3 rounded-xl border border-border p-4', !catalogue.vietqr && 'opacity-60')}><input data-testid="booking-prepay" type="radio" name="payment" value="prepay" checked={payment === 'prepay'} disabled={!catalogue.vietqr} onChange={e => setPayment(e.target.value)} /><span>Thanh toán ngay bằng VietQR<small className="block text-muted-foreground">{catalogue.vietqr ? 'Áp dụng điểm / voucher và quét mã sau khi đặt lịch.' : 'VietQR tạm thời chưa khả dụng.'}</small></span></label></fieldset> : <p className="text-sm text-primary">Toàn bộ dịch vụ dùng lượt gói / quà tặng. Không cần thanh toán thêm.</p>}
@@ -299,28 +310,32 @@ export default function BookingPage() {
     </>}
     <div className="booking-actions mt-7 flex flex-wrap justify-between gap-3 border-t border-border pt-5">
       {step > 1 ? <Button variant="outline" disabled={busy} onClick={() => { setError(''); setStep(step - 1); }}>Quay lại</Button> : <span />}
-      {step === 1 && <Button data-testid="booking-next" disabled={!picked.length || invalidUsages || busy} onClick={() => { setError(''); setStep(2); }}>Chọn thời gian</Button>}
+      {step === 1 && <Button data-testid="booking-next" disabled={!picked.length || invalidUsages || busy || (spaLocations.length > 0 && !branch)} onClick={() => { setError(''); setStep(2); }}>Chọn thời gian</Button>}
       {step === 2 && (guest
         ? time ? <Button asChild><a href={bookingLoginUrl()}>Đăng nhập để tiếp tục</a></Button> : <Button disabled>Đăng nhập để tiếp tục</Button>
         : <Button data-testid="booking-next" disabled={!time || invalidUsages || busy} onClick={continueToReview}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra lịch hẹn'}</Button>)}
       {step === 3 && <Button data-testid="booking-submit" disabled={busy || invalidUsages} onClick={submit}>{busy ? 'Đang đặt lịch…' : 'Xác nhận đặt lịch'}</Button>}
     </div>
   </Card></section>
-  <button type="button" className="booking-mobile-summary" data-testid="booking-summary-open" aria-haspopup="dialog" disabled={!picked.length} onClick={() => summaryDialog.current?.showModal()}><span>Đã chọn {picked.length} · {money(amount)}</span><span>Xem lựa chọn ↑</span></button>
+  <button type="button" className="booking-mobile-summary" data-testid="booking-summary-open" aria-haspopup="dialog" disabled={!picked.length} onClick={() => summaryDialog.current?.showModal()}><span>Đã chọn {picked.length} · {money(amount)}</span><span>Xem lựa chọn</span></button>
   <aside className="booking-summary"><dialog ref={summaryDialog} className="booking-summary-dialog" aria-label="Lịch hẹn của bạn"><Card><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">Lịch hẹn của bạn</h2><Button variant="outline" className="booking-summary-close" onClick={() => summaryDialog.current?.close()}>Đóng</Button></div>
       {!!picked.length && <section className="mt-6 border-t border-border pt-5"><h3 className="mb-3 font-semibold">{guest ? 'Dịch vụ đã chọn' : 'Dịch vụ đã chọn & lượt liệu trình'}</h3>{picked.map(s => {
         const available = choices(catalogue.treatments, s.madv, date);
         const usage = usages.find(u => u.madv === s.madv);
         if (guest) return <p key={s.madv} className="mb-3 text-sm">{s.tendv} · {money(s.gia)}</p>;
-        return <label key={s.madv} className="mb-4 block text-sm font-medium">{s.tendv}<select disabled={busy} data-treatment-service={s.madv} className={cn(selectClass, 'mt-2')} value={usage?.the_item_id || ''} onChange={e => {
-          const choice = available.find(c => c.item.id === Number(e.target.value));
-          setUsages(prev => [...prev.filter(u => u.madv !== s.madv), ...(choice ? [{ mathe: choice.treatment.mathe, the_item_id: choice.item.id, madv: s.madv, quantity: 1 as const }] : [])]);
-        }}><option value="">Thanh toán bình thường · {money(s.gia)}</option>{usage && !available.some(c => c.item.id === usage.the_item_id) && <option value={usage.the_item_id} disabled>Lượt đã chọn không dùng được vào ngày hẹn</option>}
-          {available.map(c => <option key={c.item.id} value={c.item.id}>{c.item.source_type === 'gift' ? 'Quà tặng' : 'Dùng 1 buổi'} · {c.treatment.tengoi} · còn {c.item.available_sessions} buổi</option>)}</select></label>;
+        const choose = (itemId: number) => {
+          const choice = available.find(c => c.item.id === itemId);
+          setUsages(prev => [...prev.filter(u => u.madv !== s.madv), ...(choice ? [{mathe:choice.treatment.mathe,the_item_id:choice.item.id,madv:s.madv,quantity:1 as const}] : [])]);
+        };
+        return <fieldset key={s.madv} className="booking-payment-choice" disabled={busy} data-treatment-service={s.madv}><legend>{s.tendv}</legend>
+          <label><input type="radio" name={`usage-${s.madv}`} value="" checked={!usage} onChange={() => choose(0)} /><span><strong>Thanh toán từng lần</strong><small>{money(s.gia)} / buổi</small></span></label>
+          {available.map(c => <label key={c.item.id}><input type="radio" name={`usage-${s.madv}`} value={c.item.id} checked={usage?.the_item_id === c.item.id} onChange={() => choose(c.item.id)} /><span><strong>{c.item.source_type === 'gift' ? 'Dùng buổi quà tặng' : 'Dùng buổi trong gói'}</strong><small>{c.treatment.tengoi} · Còn {c.item.available_sessions} buổi · Không trả thêm cho dịch vụ này</small></span></label>)}
+          {usage && !available.some(c => c.item.id === usage.the_item_id) && <p role="alert">Lượt đã chọn không dùng được vào ngày hẹn. Chọn thanh toán từng lần hoặc lượt khác.</p>}
+        </fieldset>;
       })}</section>}
     {!picked.length && <p className="mt-4 text-sm text-muted-foreground">Chưa chọn dịch vụ.</p>}
     {picked.length > 0 && <div className="flex flex-wrap gap-2">{picked.map(s => <button type="button" key={s.madv} disabled={busy} className="min-h-11 text-sm text-primary underline" onClick={() => { toggleService(s.madv); setStep(1); }}>Bỏ {s.tendv}</button>)}</div>}
 
-    <div className="mt-6 border-t border-border pt-5 text-sm"><p>{date.split('-').reverse().join('/')} {time && `· ${time}`}</p><p className="mt-2 text-muted-foreground">Tổng thời lượng: {duration} phút</p></div><div className="mt-5 flex justify-between gap-2 border-t border-border pt-5"><span>Tạm tính</span><strong data-testid="booking-total" className="text-lg text-primary">{money(amount)}</strong></div><p className="mt-3 text-xs text-muted-foreground">Điểm thưởng và voucher được áp dụng ở bước thanh toán VietQR, hoặc khi thanh toán tại spa.</p>
+    <div className="mt-6 border-t border-border pt-5 text-sm"><p>{vietnameseDay(date)} {time && `· ${time}`}</p><p className="mt-2 text-muted-foreground">Tổng thời lượng: {duration} phút</p></div><div className="mt-5 flex justify-between gap-2 border-t border-border pt-5"><span>Tạm tính</span><strong data-testid="booking-total" className="text-lg text-primary">{money(amount)}</strong></div><p className="mt-3 text-xs text-muted-foreground">Điểm thưởng và voucher được áp dụng ở bước thanh toán VietQR, hoặc khi thanh toán tại spa.</p>
   </Card>{!guest && <a className="mt-4 inline-flex min-h-11 items-center text-sm text-primary underline" href="/profile#treatments">Xem liệu trình của tôi</a>}</dialog></aside></div>;
 }

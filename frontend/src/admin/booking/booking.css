@@ -52,4 +52,4 @@
 .sale-package h3{margin:0 0 4px;font-size:16px}
 .sale-package p{margin:4px 0}
 @media(max-width:1100px){.booking-filters.billing{grid-template-columns:1fr 1fr 1fr}.booking-filters.billing .ant-input-search{grid-column:1/-1}}
-@media(max-width:767px){.booking-filters.billing{grid-template-columns:1fr}.sale-package-head img{width:64px;height:48px}}
+@media(max-width:767px){.booking-filters.billing{grid-template-columns:1fr}.sale-package-head img{width:64px;height:48px}.sale-form .form-grid{grid-template-columns:minmax(0,1fr)}.sale-form .form-grid>*{min-width:0}.sale-form .ant-select{max-width:100%}}

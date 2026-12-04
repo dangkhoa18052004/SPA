@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import DateInput from '../../DateInput';
 import { Alert, App, Button, Card, Form, Input, Pagination, Select, Switch } from 'antd';
 import { put } from '../../api';
 import { ResourceState, useResource } from '../../components';
@@ -31,8 +32,8 @@ export default function WelcomeVoucher() {
           label: `${t.name} · ${voucherBenefit(t)} · ${t.validity_days ? `${t.validity_days} ngày${t.active ? '' : ' · tắt đổi điểm, vẫn nhận quà'}` : 'chưa có hạn dùng — cần sửa mẫu'}` }))} />
       </Form.Item>
       {rewards.data && rewards.data.total > 20 && <Pagination current={page} total={rewards.data.total} pageSize={20} showSizeChanger={false} onChange={setPage} />}
-      <Form.Item name="starts_at" label="Bắt đầu (giờ Việt Nam)" extra="Để trống để bắt đầu ngay khi bật và lưu."><Input type="datetime-local" /></Form.Item>
-      <Form.Item name="ends_at" label="Kết thúc (tùy chọn, giờ Việt Nam)"><Input type="datetime-local" /></Form.Item>
+      <Form.Item name="starts_at" label="Bắt đầu (giờ Việt Nam)" extra="Để trống để bắt đầu ngay khi bật và lưu."><DateInput type="datetime-local" /></Form.Item>
+      <Form.Item name="ends_at" label="Kết thúc (tùy chọn, giờ Việt Nam)"><DateInput type="datetime-local" /></Form.Item>
       <Button type="primary" htmlType="submit" loading={busy}>Lưu chương trình chào mừng</Button>
     </Form>}
   </Card>;

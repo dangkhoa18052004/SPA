@@ -11,7 +11,7 @@ import { AppLink, FilePick } from './ui';
 import './catalog.css';
 
 type Values = { tengoi: string; giagoi: number; mota?: string; validity_months?: number | null; unlimited: boolean; post_care_instructions?: string;
-  customer_sale_enabled: boolean; staff_sale_enabled: boolean; active: boolean; items: { madv?: number; total_sessions?: number | null }[] };
+  customer_sale_enabled: boolean; staff_sale_enabled: boolean; active: boolean; items: { madv?: number; total_sessions?: number | null; is_gift?: boolean }[] };
 const fallbackImage = '/static/images/default-package.svg';
 
 /**
@@ -41,7 +41,7 @@ function Editor({ id }: { id: number | null }) {
           const p = detail.package;
           form.setFieldsValue({ tengoi: p.tengoi, giagoi: Number(p.giagoi), mota: p.mota || '', validity_months: p.validity_months ?? 6, unlimited: p.validity_months == null,
             post_care_instructions: p.post_care_instructions || '', customer_sale_enabled: p.customer_sale_enabled, staff_sale_enabled: p.staff_sale_enabled,
-            active: p.active, items: p.items.map(i => ({ madv: i.madv, total_sessions: i.total_sessions })) });
+            active: p.active, items: p.items.map(i => ({ madv: i.madv, total_sessions: i.total_sessions, is_gift: i.is_gift ?? Number(i.package_unit_value) === 0 })) });
           setPreview(p.image_url || fallbackImage);
         }
         setLoaded(true);
@@ -73,7 +73,7 @@ function Editor({ id }: { id: number | null }) {
   }
   async function save(v: Values) {
     setSaveError('');
-    const items = (v.items || []).map(i => ({ madv: Number(i.madv), total_sessions: Number(i.total_sessions) }));
+    const items = (v.items || []).map(i => ({ madv: Number(i.madv), total_sessions: Number(i.total_sessions), is_gift: !!i.is_gift }));
     const problem = packageItemsError(items);
     if (problem) { setSaveError(problem); return; }
     if (quote.overpriced) {
@@ -121,7 +121,8 @@ function Editor({ id }: { id: number | null }) {
                       options={services.map(s => ({ value: s.madv, label: `${s.tendv} · ${vnd(s.gia)}`, disabled: rows.some((r, n) => n !== field.name && r?.madv === s.madv) }))} /></Form.Item>
                   <Form.Item name={[field.name, 'total_sessions']} rules={[{ required: true, message: 'Số buổi' }]}>
                     <InputNumber min={1} max={10000} precision={0} addonAfter="buổi" aria-label={`Số buổi dòng ${field.name + 1}`} style={{ width: 150 }} /></Form.Item>
-                  <span className="package-item-total">{vnd(unit * (Number(row.total_sessions) || 0))}</span>
+                  <Form.Item name={[field.name, 'is_gift']} valuePropName="checked"><Checkbox>Quà tặng 0đ</Checkbox></Form.Item>
+                  <span className="package-item-total">{row.is_gift ? 'Miễn phí · 0đ' : vnd(unit * (Number(row.total_sessions) || 0))}</span>
                   <Button aria-label={`Xóa dòng ${field.name + 1}`} onClick={() => remove(field.name)} disabled={fields.length === 1}>Xóa</Button>
                 </div>;
               })}

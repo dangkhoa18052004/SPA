@@ -1,5 +1,6 @@
 // Server owns persisted categories, filtering, ranking and opt-in pagination.
 let currentCategory='all',catalogPage=1,catalogRequest=0,catalogController,catalogTimer;
+let catalogLanguage=localStorage.getItem('spa_lang')==='en'?'en':'vi';
 const catalogRanges=['min_price','max_price','min_duration','max_duration'];
 const catalogEsc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const catalogFetch=(url,options)=>window.CustomerAuth?window.CustomerAuth.fetch(url,options):fetch(url,options);
@@ -20,6 +21,7 @@ function setupCatalogFilterDrawer(){
     sync();media.addEventListener('change',sync);
 }
 window.addEventListener('popstate',()=>{clearTimeout(catalogTimer);restoreCatalogFilters();loadAllServices();});
+window.addEventListener('spa:languagechange',()=>{const language=window.CustomerLanguage?.get()||'vi';if(language===catalogLanguage)return;catalogLanguage=language;if(document.getElementById('servicesGrid'))loadAllServices();});
 function restoreCatalogFilters(){
     const p=new URLSearchParams(location.search);currentCategory=p.get('category')||'all';catalogPage=Math.max(1,Number(p.get('page'))||1);
     document.getElementById('searchInput').value=p.get('search')||'';
@@ -39,6 +41,7 @@ async function loadCategories(){
 function markCatalogCategory(){const select=document.getElementById('catalogCategorySelect');if(select)select.value=currentCategory;}
 function catalogParams(){
     const p=new URLSearchParams({page:String(catalogPage),per_page:'9'});
+    if(window.CustomerLanguage?.get()==='en')p.set('lang','en');
     if(currentCategory!=='all')p.set('category',currentCategory);
     const s=document.getElementById('searchInput').value.trim();if(s)p.set('search',s);
     const sort=document.getElementById('sortSelect').value;if(sort!=='default')p.set('sort',sort);
@@ -77,7 +80,7 @@ function displayServices(services){
         const id=Number(s.madv),name=catalogEsc(s.tendv);
         const isMatched = recommendedIds.includes(id);
         const skinBadge = isMatched ? `<span class="service-skin-badge"><i class="fas fa-sparkles"></i> Phù hợp với da bạn</span>` : '';
-        return `<article class="service-card ${isMatched ? 'is-skin-recommended' : ''}" data-service-id="${id}"><a class="service-image-container" href="/services/${id}" tabindex="-1" aria-hidden="true"><img class="service-image" src="${s.image_url?catalogEsc(s.image_url):s.anhdichvu?'data:image/jpeg;base64,'+catalogEsc(s.anhdichvu):'/static/images/default-service.jpg'}" alt="" width="640" height="480" loading="lazy" onerror="this.onerror=null;this.src='/static/images/default-service.jpg'"></a><div class="service-content">${skinBadge}<span class="service-category">${catalogEsc(s.category_name||'Chưa phân loại')}</span><h3 class="service-name"><a href="/services/${id}">${name}</a></h3><p class="service-description">${catalogEsc(s.mota)}</p><div class="service-meta"><span class="service-price">${s.regular_price ? `<del class="service-original-price">${formatPrice(s.regular_price)}</del> ` : ''}${formatPrice(s.gia)}</span><span>${Number(s.thoiluong)||0} phút</span></div><div class="service-actions"><a class="btn btn-primary" href="/appointments/create?service=${id}">Đặt lịch</a><a class="btn btn-outline" href="/services/${id}">Chi tiết</a></div></div></article>`;
+        return `<article class="service-card ${isMatched ? 'is-skin-recommended' : ''}" data-service-id="${id}"><a class="service-image-container" href="/services/${id}" tabindex="-1" aria-hidden="true"><img class="service-image" src="${catalogEsc(s.image_url || (s.anhdichvu ? (s.anhdichvu.startsWith('data:image/') ? s.anhdichvu : 'data:image/jpeg;base64,'+s.anhdichvu) : '/static/images/service-placeholder.svg'))}" alt="" width="640" height="480" loading="lazy" onerror="this.onerror=null;this.src='/static/images/service-placeholder.svg'"></a><div class="service-content">${skinBadge}<span class="service-category">${catalogEsc(s.category_name||'Chưa phân loại')}</span><h3 class="service-name"><a href="/services/${id}">${name}</a></h3><p class="service-description">${catalogEsc(s.mota)}</p><div class="service-meta"><span class="service-price">${s.regular_price ? `<del class="service-original-price">${formatPrice(s.regular_price)}</del> ` : ''}${formatPrice(s.gia)}</span><span>${Number(s.thoiluong)||0} phút</span></div><div class="service-actions"><a class="btn btn-primary" href="/appointments/create?service=${id}">Đặt lịch</a><a class="btn btn-outline" href="/services/${id}">Chi tiết</a></div></div></article>`;
     }).join('');
 }
 function renderCatalogPagination(total){

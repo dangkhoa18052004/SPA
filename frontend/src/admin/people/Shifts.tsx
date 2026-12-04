@@ -1,3 +1,4 @@
+import DateInput from '../../DateInput';
 import { useEffect, useState } from 'react';
 import { Alert, App, Button, Card, Drawer, Empty, Form, Input, Modal, Result, Select, Space, Statistic, Table, Tag, TimePicker } from 'antd';
 import dayjs from 'dayjs';
@@ -6,6 +7,7 @@ import { api, post, put } from '../../api';
 import { ResourceState, useResource } from '../../components';
 import { useQuery } from '../../router';
 import type { Me } from '../../types';
+import { BranchFilter, BranchLabel } from '../../BranchSelect';
 import { spaToday } from '../booking/model';
 import { addDays, dmy, overnight, shiftHours, weekdayLabel, weekStart } from './model';
 import type { Registration, ShiftRow, StaffMember } from './model';
@@ -36,7 +38,7 @@ function ShiftForm({ editing, onClose, onSaved, me }: { editing: ShiftRow | 'new
       : { ngay: spaToday(), start: dayjs('09:00', 'HH:mm'), end: dayjs('18:00', 'HH:mm'), branch_id: branches.length === 1 ? branches[0].id : undefined }}>
       {!current && !me.features.simple_attendance && branches.length > 0 && <Form.Item label="Cơ sở của ca" name="branch_id" rules={[{ required: true, message: 'Chọn cơ sở cho ca làm' }]}><Select aria-label="Cơ sở của ca" options={branches.map(b => ({ value: b.id, label: b.name }))} placeholder="Chọn cơ sở" /></Form.Item>}
       {current && <p>Cơ sở: {me.branches.find(b => b.id === current.branch_id)?.name || 'Chưa gắn cơ sở'}. Đổi cơ sở tại mục Phân cơ sở / gắn ca.</p>}
-      <Form.Item label="Ngày" name="ngay" rules={[{ required: true, message: 'Chọn ngày' }]}><Input type="date" aria-label="Ngày ca" /></Form.Item>
+      <Form.Item label="Ngày" name="ngay" rules={[{ required: true, message: 'Chọn ngày' }]}><DateInput type="date" aria-label="Ngày ca" /></Form.Item>
       <div className="form-grid">
         <Form.Item label="Bắt đầu" name="start" rules={[{ required: true, message: 'Chọn giờ' }]}><TimePicker format="HH:mm" minuteStep={15} needConfirm={false} style={{ width: '100%' }} aria-label="Giờ bắt đầu" /></Form.Item>
         <Form.Item label="Kết thúc" name="end" rules={[{ required: true, message: 'Chọn giờ' }]}><TimePicker format="HH:mm" minuteStep={15} needConfirm={false} style={{ width: '100%' }} aria-label="Giờ kết thúc" /></Form.Item>
@@ -56,7 +58,8 @@ function ShiftDetail({ shift, staff, onClose, onChanged }: { shift: ShiftRow | n
   useEffect(() => setPick(undefined), [shift?.maca]);
   if (!shift) return <Drawer open={false} />;
   const assignedIds = new Set(shift.assigned_staff.map(s => s.manv));
-  const candidates = staff.filter(s => s.trangthai && !assignedIds.has(s.manv) && s.role !== 'admin');
+  const candidates = staff.filter(s => s.trangthai && !assignedIds.has(s.manv) && s.role !== 'admin'
+    && (!shift.branch_id || s.branches?.some(b => b.id === shift.branch_id)));
   async function assign() {
     if (!pick || busy) return;
     setBusy(true);
@@ -89,12 +92,13 @@ function ShiftList({ me }: { me: Me }) {
   const today = spaToday();
   const from = query.get('from') ?? weekStart(today); const to = query.get('to') ?? addDays(weekStart(today), 13);
   const assignment = query.get('assignment') || '';
+  const branch = query.get('branch_id') || '';
   const [draftFrom, setDraftFrom] = useState(from); const [draftTo, setDraftTo] = useState(to);
   useEffect(() => { setDraftFrom(from); setDraftTo(to); }, [from, to]);
-  const params = new URLSearchParams({ ...(from ? { date_from: from } : {}), ...(to ? { date_to: to } : {}), ...(assignment ? { assignment } : {}) });
+  const params = new URLSearchParams({ ...(from ? { date_from: from } : {}), ...(to ? { date_to: to } : {}), ...(assignment ? { assignment } : {}), ...(branch ? { branch_id: branch } : {}) });
   const resource = useResource<ShiftRow[]>(`/api/admin/shifts?${params}`);
   const staff = useResource<StaffMember[]>('/api/admin/staff/list-all');
-  const pending = useResource<Registration[]>('/api/admin/shifts/registrations/pending');
+  const pending = useResource<Registration[]>(`/api/admin/shifts/registrations/pending?${branch ? `branch_id=${branch}` : ''}`);
   const [editing, setEditing] = useState<ShiftRow | 'new' | null>(null);
   const viewingId = Number(query.get('maca')) || null;
   const rows = [...(resource.data || [])].sort((a, b) => a.ngay.localeCompare(b.ngay) || a.start_time.localeCompare(b.start_time));
@@ -113,20 +117,21 @@ function ShiftList({ me }: { me: Me }) {
       <Space wrap><Button href="/admin/approve-shifts">Duyệt đăng ký{pending.data?.length ? ` (${pending.data.length})` : ''}</Button><Button type="primary" onClick={() => setEditing('new')} data-testid="shift-new">+ Tạo ca</Button></Space>
     </div>
     <div className="appointment-summary admin-stats">
-      <Card><Statistic title="Ca trong khoảng" value={resource.data ? rows.length : '…'} /></Card>
-      <Card><Statistic title="Chưa có nhân viên" value={resource.data ? rows.filter(s => !s.assigned_staff.length).length : '…'} /></Card>
-      <Card><Statistic title="Đăng ký chờ duyệt" value={pending.data ? pending.data.length : '…'} /></Card>
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Ca trong khoảng" value={resource.data ? rows.length : '…'} /></Card>
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Chưa có nhân viên" value={resource.data ? rows.filter(s => !s.assigned_staff.length).length : '…'} /></Card>
+      <Card><Statistic groupSeparator="." decimalSeparator="," title="Đăng ký chờ duyệt" value={pending.data ? pending.data.length : '…'} /></Card>
     </div>
     <Card className="section-title">
       <form className="booking-custom-range" onSubmit={e => { e.preventDefault(); setQuery({ from: draftFrom, to: draftTo }); }}>
-        <label>Từ ngày<Input type="date" value={draftFrom} max={draftTo || undefined} onChange={e => setDraftFrom(e.target.value)} aria-label="Từ ngày" /></label>
-        <label>Đến ngày<Input type="date" value={draftTo} min={draftFrom || undefined} onChange={e => setDraftTo(e.target.value)} aria-label="Đến ngày" /></label>
+        <label>Từ ngày<DateInput type="date" value={draftFrom} max={draftTo || undefined} onChange={e => setDraftFrom(e.target.value)} aria-label="Từ ngày" /></label>
+        <label>Đến ngày<DateInput type="date" value={draftTo} min={draftFrom || undefined} onChange={e => setDraftTo(e.target.value)} aria-label="Đến ngày" /></label>
         <label>Phân ca<Select aria-label="Tình trạng phân ca" value={assignment} onChange={v => setQuery({ assignment: v || null })} style={{ minWidth: 180 }}
           options={[{ value: '', label: 'Tất cả' }, { value: 'unassigned', label: 'Chưa có nhân viên' }, { value: 'assigned', label: 'Đã có nhân viên' }]} /></label>
+        {me.user.role === 'admin' && <label>Cơ sở<BranchFilter me={me} value={branch} onChange={v => setQuery({ branch_id: v || null })} /></label>}
         <Button htmlType="submit" type="primary">Lọc</Button>
         <Button onClick={() => setQuery({ from: weekStart(addDays(from || today, -7)), to: addDays(weekStart(addDays(from || today, -7)), 6) })}>‹ Tuần trước</Button>
         <Button onClick={() => setQuery({ from: weekStart(addDays(from || today, 7)), to: addDays(weekStart(addDays(from || today, 7)), 6) })}>Tuần sau ›</Button>
-        <Button onClick={() => setQuery({ from: null, to: null, assignment: null })}>Hai tuần này</Button>
+        <Button onClick={() => setQuery({ from: null, to: null, assignment: null, branch_id: null })}>Xóa bộ lọc</Button>
       </form>
       <ResourceState {...resource} />
       {!resource.loading && !resource.error && (!rows.length ? <Empty className="section-title" description="Không có ca trong khoảng này" /> : <>
@@ -142,9 +147,10 @@ function ShiftList({ me }: { me: Me }) {
   </>;
 }
 
-function ApproveList() {
+function ApproveList({ me }: { me: Me }) {
+  const [filters, setFilters] = useQuery(); const branch = filters.get('branch_id') || '';
   const { message, modal } = App.useApp();
-  const resource = useResource<Registration[]>('/api/admin/shifts/registrations/pending');
+  const resource = useResource<Registration[]>(`/api/admin/shifts/registrations/pending?branch_id=${branch}`);
   const [busy, setBusy] = useState<number | null>(null);
   async function decide(r: Registration, action: 'approve' | 'reject') {
     setBusy(r.reg_id);
@@ -162,21 +168,22 @@ function ApproveList() {
       <Button href="/admin/shifts">Quản lý ca làm</Button>
     </div>
     <Card>
+      <div className="operation-filters"><BranchFilter me={me} value={branch} onChange={v => setFilters({ branch_id: v || null })} /></div>
       <ResourceState {...resource} />
       {!resource.loading && !resource.error && (!rows.length ? <Empty description="Không có đăng ký nào chờ duyệt" /> : <>
         <div className="desktop-table"><Table rowKey="reg_id" dataSource={rows} pagination={false} columns={[
           { title: 'Nhân viên', render: (_: unknown, r: Registration) => <strong>{r.nhanvien.hoten}</strong> },
-          { title: 'Ca', render: (_: unknown, r: Registration) => <>{shift(r)}<div className="muted">#{r.calam.maca}</div></> },
+          { title: 'Ca', render: (_: unknown, r: Registration) => <>{shift(r)}<div className="muted">#{r.calam.maca}</div><BranchLabel name={r.calam.branch_name} /></> },
           { title: 'Gửi lúc', render: (_: unknown, r: Registration) => new Date(r.ngaydangky).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' }) },
           { title: 'Thao tác', render: (_: unknown, r: Registration) => actions(r) }]} /></div>
-        <div className="mobile-cards">{rows.map(r => <Card key={r.reg_id} className="small-card"><h2>{r.nhanvien.hoten}</h2><p>{shift(r)}</p>{actions(r)}</Card>)}</div>
+        <div className="mobile-cards">{rows.map(r => <Card key={r.reg_id} className="small-card"><h2>{r.nhanvien.hoten}</h2><p><BranchLabel name={r.calam.branch_name} /></p><p>{shift(r)}</p>{actions(r)}</Card>)}</div>
       </>)}
     </Card>
   </>;
 }
 
 export function ApproveShifts({ me }: { me: Me }) {
-  return manage(me) ? <ApproveList /> : <Result status="403" title="Chỉ quản lý duyệt đăng ký ca" extra={<Button href="/admin/dashboard">Về tổng quan</Button>} />;
+  return manage(me) ? <ApproveList me={me} /> : <Result status="403" title="Chỉ quản lý duyệt đăng ký ca" extra={<Button href="/admin/dashboard">Về tổng quan</Button>} />;
 }
 
 export default function Shifts({ me }: { me: Me }) {

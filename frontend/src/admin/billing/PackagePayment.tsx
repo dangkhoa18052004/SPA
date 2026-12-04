@@ -4,7 +4,7 @@ import { api, ApiError, post } from '../../api';
 import { vnd } from '../booking/model';
 import { LoyaltyEditor } from './InvoicePayment';
 
-export type Purchase = { id: number; magoi: number; tengoi: string; makh: number; amount: string; status: string; payment_method: string;
+export type Purchase = { branch_id?: number | null; branch_name?: string; id: number; magoi: number; tengoi: string; makh: number; amount: string; status: string; payment_method: string;
   receipt_code: string; customer_name: string; phone: string | null; created_at: string; paid_at: string | null; staff_name: string | null;
   mathe: number | null; items: { madv: number; tendv: string; total_sessions: number }[]; validity_months: number | null; vietqr_available?: boolean;
   original_total?: string; reward_discount?: string; loyalty_discount?: string; payable_amount?: string; points_used?: number; points_earned?: number;
