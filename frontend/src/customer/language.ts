@@ -136,7 +136,7 @@ async function setLanguage(value: string) {
 
 function addLanguageControl() {
   if (document.getElementById('langBtn') || document.querySelector('[data-customer-language]')) return;
-  const host = document.querySelector('.booking-header') || document.querySelector('.auth-form-container');
+  const host = document.querySelector('.booking-header');
   if (!host) return;
   const label = document.createElement('label'); label.className = 'customer-language-control';
   const select = document.createElement('select'); select.dataset.customerLanguage = ''; select.setAttribute('aria-label','Ngôn ngữ');
@@ -146,7 +146,7 @@ function addLanguageControl() {
   select.value = language;
   select.addEventListener('change', () => { void setLanguage(select.value); });
   label.append(select);
-  if (host.matches('.booking-header')) host.append(label); else host.prepend(label);
+  host.append(label);
 }
 
 export function startCustomerLanguage() {
