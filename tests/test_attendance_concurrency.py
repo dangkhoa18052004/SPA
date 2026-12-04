@@ -32,7 +32,7 @@ def concurrent_operations(request, tmp_path):
         options = dict(connect_args={'timeout': 30})
     app = create_app(dict(TESTING=True, APP_ENV='testing', SQLALCHEMY_DATABASE_URI=url,
         SQLALCHEMY_ENGINE_OPTIONS=options, SECRET_KEY='concurrency-only',
-        JWT_SECRET_KEY='attendance-concurrency-at-least-32-characters', ATTENDANCE_ENABLED=True))
+        JWT_SECRET_KEY='attendance-concurrency-at-least-32-characters', ATTENDANCE_ENABLED=True))  # gitleaks:allow -- isolated test signing key
     with app.app_context():
         db.create_all()
         role = ChucVu(tencv='Test', dongiagio=30000)

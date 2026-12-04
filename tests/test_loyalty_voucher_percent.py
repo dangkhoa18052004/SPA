@@ -98,7 +98,7 @@ def test_admin_creates_and_validates_percent_voucher(client, admin_auth_headers)
         'voucher_percent', '10.00', '100000.00', '0.00')
     assert (reward['minimum_spend'], reward['apply_to'], reward['validity_days'], reward['stock']) == ('300000.00', 'both', 30, 10)
     assert create(client, admin_auth_headers, max_discount_amount=None).json['reward']['max_discount_amount'] is None
-    assert create(client, admin_auth_headers, max_discount_amount='', percentage_value='12.5').json['reward']['percentage_value'] == '12.50'
+    assert create(client, admin_auth_headers, max_discount_amount='', percentage_value='12.5').json['reward']['percentage_value'] == '12.50'  # gitleaks:allow -- numeric discount assertion, not a credential
     for data, message in ((dict(percentage_value=0), 'Phần trăm giảm'), (dict(percentage_value=101), 'Phần trăm giảm'),
                           (dict(percentage_value='abc'), 'Phần trăm giảm'), (dict(percentage_value=None), 'Phần trăm giảm'),
                           (dict(percentage_value=10.123), 'Phần trăm giảm'), (dict(max_discount_amount=0), 'Giảm tối đa'),
