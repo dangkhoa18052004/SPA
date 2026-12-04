@@ -32,7 +32,7 @@ export default function Login() {
     } finally { setBusy(false); }
   }
   return <main className="admin-login"><Card className="admin-login-card">
-    <div className="brand"><span className="brand-mark">B</span><b>Bin Spa</b></div>
+    <div className="brand"><span className="brand-mark"><img src="/static/images/logo.jpg" alt="Logo Bin Spa" width="38" height="38" /></span><b>Bin Spa</b></div>
     <h1>Đăng nhập nhân viên</h1><p className="muted">Dùng tài khoản được quản lý cấp.</p>
     {next && <Alert type="info" showIcon message="Phiên đăng nhập đã hết hạn. Đăng nhập lại để quay về trang đang làm." style={{ marginBottom: 16 }} />}
     {error && <Alert role="alert" type="error" showIcon message={error} style={{ marginBottom: 16 }} />}

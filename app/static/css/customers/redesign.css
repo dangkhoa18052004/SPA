@@ -285,3 +285,7 @@ html:has(body.customer-redesign) { scroll-padding-top:104px; }
 .customer-redesign #invoicesList .invoice-totals dd { flex-shrink:0; }
 .customer-redesign #invoicesList .customer-invoice-cards { grid-template-columns:minmax(0,1fr); }
 .customer-redesign #invoicesList .customer-invoice-cards>article { min-width:0; max-width:100%; }
+.spa-brand-logo{display:block;flex-shrink:0;width:44px;height:44px;object-fit:contain;border-radius:8px}
+.customer-auth .auth-logo .spa-brand-logo{width:52px;height:52px}
+.spa-hero-footnote .spa-brand-logo{width:30px;height:30px;border-radius:5px}
+.spa-account-footer .spa-brand-logo{width:40px;height:40px}
