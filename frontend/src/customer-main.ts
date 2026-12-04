@@ -1,8 +1,9 @@
 import './customer/tokens.css';
 import './customer/public.css';
-import { serviceCard, servicePrice, escapeHtml, price } from './customer/catalog';
+import './customer/language';
+import { serviceCard, servicePrice, escapeHtml, price, serviceImage } from './customer/catalog';
 
-window.CustomerCatalog = { serviceCard, servicePrice, escapeHtml, price };
+window.CustomerCatalog = { serviceCard, servicePrice, escapeHtml, price, serviceImage };
 
 // A pasted SMS/email code fills the existing six-input OTP contract.
 const otpInputs = [...document.querySelectorAll<HTMLInputElement>('.otp-input')];
@@ -57,4 +58,21 @@ for (const [buttonId, panelId] of [['userBtn', 'userDropdown'], ['langBtn', 'lan
       button.focus();
     }
   });
+}
+
+const homePackages = document.getElementById('home-packages');
+if (homePackages) {
+  const loadPackages = async () => {
+    try {
+      const response = await fetch('/api/packages', {headers:{Accept:'application/json'}});
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      const packages = (data.packages || []).filter((p:{active:boolean;customer_sale_enabled:boolean}) => p.active && p.customer_sale_enabled).slice(0,3);
+      homePackages.innerHTML = packages.length ? packages.map((p:{magoi:number;tengoi:string;giagoi:string;image_url?:string|null;items:{tendv:string;total_sessions:number}[]}) => `<article data-package-id="${Number(p.magoi)}"><img class="home-package-image" src="${escapeHtml(p.image_url || '/static/images/default-package.svg')}" alt="${escapeHtml(p.tengoi)}" width="640" height="480" loading="lazy" onerror="this.onerror=null;this.src='/static/images/default-package.svg'"><h3>${escapeHtml(p.tengoi)}</h3><ul>${p.items.map(i=>`<li>${escapeHtml(i.tendv)} · ${Number(i.total_sessions)} buổi</li>`).join('')}</ul><strong>${price(p.giagoi)}</strong><a class="btn btn-outline" href="/packages/${Number(p.magoi)}">Xem chi tiết gói</a></article>`).join('') : '<p>Chưa có gói đang bán. Bạn có thể đặt dịch vụ từng lần.</p>';
+    } catch {
+      homePackages.innerHTML = '<p>Chưa tải được gói chăm sóc.</p><button type="button" class="btn btn-outline">Thử lại</button>';
+      homePackages.querySelector('button')?.addEventListener('click',loadPackages);
+    }
+  };
+  void loadPackages();
 }

@@ -280,12 +280,15 @@ class Ranking:
     def serialize_rows(self, services, packages):
         from .package_service import serialize_package
         # Fetch images only for the selected cards, in one query.
-        selected = {s.madv: s for s in DichVu.query.options(undefer(DichVu.anhdichvu)).filter(
+        selected = {s.madv: s for s in DichVu.query.options(undefer(DichVu.anhdichvu), joinedload(DichVu.category)).filter(
             DichVu.madv.in_([row['madv'] for row in services])).all()}
         for row in services:
             service = selected[row['madv']]
             from .service_pricing import public_price
             row.update(**public_price(service), thoiluong=service.thoiluong, mota=service.mota or '',
+                category_id=service.category.id if service.category and service.category.active else None,
+                category_name=service.category.name if service.category and service.category.active else None,
+                category_slug=service.category.slug if service.category and service.category.active else None,
                 anhdichvu=base64.b64encode(service.anhdichvu).decode('ascii') if service.anhdichvu else None)
         selected_packages = {p.magoi: p for p in GoiDichVu.query.options(
             undefer(GoiDichVu.anhgoi),

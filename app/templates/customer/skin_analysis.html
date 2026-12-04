@@ -41,6 +41,8 @@
         </div>
 
         <div class="skin-choice-screen" id="modeChoiceScreen">
+            <p id="cameraAvailability" role="status" hidden></p>
+            <input type="file" id="nativeCameraInput" accept="image/jpeg,image/png,image/webp" capture="user" hidden>
             <p>Chọn cách thêm ảnh. Ảnh chỉ được gửi phân tích khi bạn đồng ý và bấm Phân tích da.</p>
             <div class="choice-cards-grid">
                 <button type="button" class="choice-card" id="btnStartCameraMode">
@@ -204,5 +206,5 @@
 <script src="{{ url_for('static', filename='js/customers/skin-analysis-view.js', v='7.2') }}"></script>
 <script src="{{ url_for('static', filename='js/customers/skin-capture-quality.js', v='7.2') }}"></script>
 <script src="{{ url_for('static', filename='js/customers/skin-camera.js', v='7.2') }}"></script>
-<script src="{{ url_for('static', filename='js/customers/skin-analysis.js', v='7.4') }}"></script>
+<script src="{{ url_for('static', filename='js/customers/skin-analysis.js', v='20261204.2') }}"></script>
 {% endblock %}

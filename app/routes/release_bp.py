@@ -71,6 +71,7 @@ def export_report():
     output = io.StringIO(); writer = csv.writer(output)
     writer.writerow(['Từ ngày', 'Đến ngày', 'Phạm vi', 'Chỉ số', 'Giá trị'])
     def row(name, value, scope): writer.writerow([data['from_date'], data['to_date'], scope, name, '' if value is None else value])
+    row('Cơ sở', ', '.join(b['name'] for b in data['branches']) or 'Chưa gắn cơ sở', data['business_scope'])
     if data['business']:
         b = data['business']
         for key, label in [('total', 'Tổng thực thu'), ('service', 'Thực thu dịch vụ'), ('package', 'Thực thu bán gói')]: row(label, b['revenue'][key], data['business_scope'])

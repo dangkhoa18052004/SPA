@@ -163,8 +163,8 @@
         const root = document.createElement('div');
         root.className = 'ai-widget';
         root.innerHTML = `
-            <button type="button" class="ai-fab" aria-expanded="false" aria-controls="aiPanel" aria-label="Mở trợ lý AI tư vấn">
-                <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Trợ lý AI</span></button>
+            <button type="button" class="ai-fab" aria-expanded="false" aria-controls="aiPanel" aria-label="Hỏi AI">
+                <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Hỏi AI</span></button>
             <section class="ai-panel" id="aiPanel" role="dialog" aria-label="Trợ lý AI tư vấn" hidden>
                 <header class="ai-head"><div><strong>Trợ lý Bin Spa</strong><small>Dịch vụ · Ưu đãi · Gói liệu trình</small></div>
                     <button type="button" class="ai-icon-btn" data-reset title="Cuộc trò chuyện mới" aria-label="Cuộc trò chuyện mới"><i class="fas fa-plus" aria-hidden="true"></i></button>
@@ -189,7 +189,8 @@
                 </form>
                 <p class="ai-note">AI có thể nhầm lẫn. Giá và giờ trống lấy từ hệ thống; lịch chỉ được đặt khi bạn bấm xác nhận.</p>
             </section>`;
-        document.body.appendChild(root);
+        const bookingHeader = document.body.classList.contains('customer-booking') ? document.querySelector('.booking-header') : null;
+        (bookingHeader || document.body).appendChild(root);
         return root;
     }
 
@@ -324,7 +325,7 @@
             writeValue('.open', open ? '1' : '0');
             if (open) {
                 document.getElementById('chatBox')?.classList.remove('show');
-                fab.querySelector('span').textContent = 'Trợ lý AI';
+                fab.querySelector('span').textContent = 'Hỏi AI';
                 if (focus) {
                     if (mobile()) root.querySelector('[data-close]').focus({ preventScroll: true });
                     else input.focus();

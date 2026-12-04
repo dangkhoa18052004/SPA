@@ -5,6 +5,12 @@
 .admin-menu.ant-menu-inline-collapsed>.ant-menu-item,.admin-menu.ant-menu-inline-collapsed>.ant-menu-submenu>.ant-menu-submenu-title{padding-inline:calc(50% - 12px)!important}
 .admin-topbar{position:sticky;top:0;z-index:30;height:var(--topbar);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line)}
 .admin-topbar-start{display:flex;align-items:center;gap:8px;min-width:0}
+.admin-topbar-start{flex-shrink:0}
+.admin-topbar-actions{flex:1;justify-content:flex-end;max-width:100%;overflow:visible}
+.admin-topbar-actions .chat-inbox-link{flex-shrink:0}
+.admin-topbar-actions .admin-account{min-width:0;max-width:100%;flex-shrink:1;overflow:hidden}
+.admin-topbar-actions .admin-account-name{flex:1}
+@media(max-width:479px){.admin-topbar-start .brand{gap:6px}.admin-topbar{gap:6px}.admin-topbar-actions .chat-inbox-link{font-size:0;gap:0}.admin-topbar-actions .chat-inbox-link .ant-badge{font-size:12px}.admin-topbar-actions .chat-inbox-link::before{content:'✉';font-size:22px;margin-right:6px}.admin-topbar-actions .admin-account{gap:6px}.admin-topbar-actions .admin-account-name{max-width:70px}}
 .admin-topbar .brand{font-size:20px}.admin-topbar .brand-mark{width:34px;height:34px;font-size:20px}
 .admin-menu-button{font-size:18px;width:44px;padding:0}
 .admin-account{display:flex;align-items:center;gap:10px;height:44px;padding:0 8px;max-width:60vw}

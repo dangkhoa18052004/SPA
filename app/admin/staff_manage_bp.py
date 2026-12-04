@@ -5,6 +5,8 @@ from ..decorators import roles_required
 from werkzeug.security import generate_password_hash
 from ..services.upload_service import InvalidUploadError, save_validated_image
 from ..services import review_service
+from ..services import branch_scope
+from ..services.attendance_service import OperationsError
 from ..services.appointment_service import technician_clause
 from ..services.auth_validation import json_object, text_field, new_password
 from sqlalchemy.exc import IntegrityError
@@ -35,6 +37,11 @@ def add_staff():
     allowed_roles = ['manager', 'staff', 'admin', 'letan']
     if role not in allowed_roles: 
         return jsonify({"msg": f"Vai trò không hợp lệ."}), 400
+
+    try:
+        branch_id = branch_scope.for_new(data.get('branch_id'))
+    except branch_scope.BranchError as error:
+        return jsonify(msg=error.description), error.code
     
     avatar_file = request.files.get('anhnhanvien')
     avatar_filename = None
@@ -58,13 +65,26 @@ def add_staff():
             anhnhanvien=avatar_filename
         )
         db.session.add(new_staff)
+        db.session.flush()
+        if branch_id is not None:
+            from ..services.branch_membership_service import assign_staff
+            assign_staff(g.current_user, branch_id, [new_staff.manv],
+                'Phân cơ sở khi tạo tài khoản nhân viên', allow_inactive=True)
         db.session.commit()
-        return jsonify({"msg": "Đã tạo tài khoản thành công", "manv": new_staff.manv}), 201
-    except InvalidUploadError as e:
+        return jsonify({"msg": "Đã tạo tài khoản thành công", "manv": new_staff.manv, "branch_id": branch_id}), 201
+    except branch_scope.BranchError as error:
         db.session.rollback()
-        return jsonify({"msg": str(e)}), 400
-    except Exception as e:
-        db.session.rollback(); current_app.logger.error(f"Lỗi khi tạo nhân viên: {e}"); return jsonify({"msg": "Tạo tài khoản thất bại"}), 500
+        return jsonify(msg=error.description), error.code
+    except OperationsError as error:
+        db.session.rollback()
+        return jsonify(msg=str(error)), error.status
+    except InvalidUploadError as error:
+        db.session.rollback()
+        return jsonify(msg=str(error)), 400
+    except Exception:
+        db.session.rollback()
+        current_app.logger.error('Lỗi khi tạo nhân viên và phân cơ sở', exc_info=True)
+        return jsonify(msg='Tạo tài khoản thất bại'), 500
 
 @staff_manage_bp.route("/staff/<int:manv>", methods=["PUT"])
 @roles_required('admin')
@@ -105,6 +125,9 @@ def update_staff(manv):
         if matkhau:
             staff.matkhau = generate_password_hash(matkhau)
 
+        from ..operations_models import BranchMembership
+        BranchMembership.query.filter_by(staff_id=staff.manv).update(
+            {BranchMembership.can_manage: staff.role == 'manager'}, synchronize_session=False)
         db.session.commit()
         return jsonify({"msg": "Cập nhật thông tin nhân viên thành công"}), 200
     except InvalidUploadError as e:
@@ -132,6 +155,13 @@ def get_all_staff():
 
         staff_list = db.session.query(NhanVien, ChucVu)\
             .outerjoin(ChucVu, NhanVien.macv == ChucVu.macv).all()
+        memberships = branch_scope.staff_branches([nv.manv for nv, _ in staff_list])
+        selected = branch_scope.selected()
+        if g.current_user.role != 'admin':
+            staff_list = [(nv, cv) for nv, cv in staff_list if memberships[nv.manv]]
+        if selected is not None:
+            staff_list = [(nv, cv) for nv, cv in staff_list if
+                          (any(b['id'] == selected for b in memberships[nv.manv]) if selected else not memberships[nv.manv])]
             
         ratings = review_service.rating_summary()
         result = [
@@ -141,10 +171,13 @@ def get_all_staff():
              "anhnhanvien": nv.anhnhanvien,
              "rating_average": ratings.get(nv.manv, {}).get("average"),
              "rating_count": ratings.get(nv.manv, {}).get("count", 0),
+             "branches": memberships[nv.manv],
             }
             for nv, cv in staff_list
         ]
         return jsonify(result), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi khi lấy DS nhân viên (admin): {e}")
         return jsonify({"msg": "Không thể lấy danh sách nhân viên"}), 500

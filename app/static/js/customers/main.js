@@ -264,224 +264,24 @@ function initDropdowns() {
 }
 
 // ==================== LANGUAGE (i18n) ====================
-const i18nDict = {
-    // Navigation & Common
-    'Trang chủ': 'Home',
-    'Dịch vụ': 'Services',
-    'Về Bin Spa': 'About Bin Spa',
-    'Địa chỉ': 'Address',
-    'Địa chỉ & Liên hệ': 'Address & Contact',
-    'Thông tin cá nhân': 'Profile',
-    'Chỉnh sửa thông tin': 'Edit Profile',
-    'Đổi mật khẩu': 'Change Password',
-    'Lịch hẹn của tôi': 'My Appointments',
-    'Hóa đơn của tôi': 'My Invoices',
-    'Đăng xuất': 'Logout',
-    'Đăng nhập': 'Login',
-    'Đăng ký': 'Register',
-
-    // Buttons & CTAs
-    'Đặt lịch ngay': 'Book Now',
-    'XEM DỊCH VỤ': 'VIEW SERVICES',
-    'ĐẶT LỊCH NGAY': 'BOOK NOW',
-    'ĐẶT LỊCH HẸN NGAY': 'BOOK APPOINTMENT NOW',
-    'LIÊN HỆ VỚI SPA': 'CONTACT SPA',
-    'XEM TOÀN BỘ DỊCH VỤ': 'VIEW ALL SERVICES',
-    'Liên hệ': 'Contact Us',
-    'Xem nhanh': 'Quick View',
-    'Chi tiết': 'Details',
-    'Tất cả': 'All',
-    'Lưu thay đổi': 'Save Changes',
-    'Hủy': 'Cancel',
-    'Tiếp theo': 'Next',
-    'Quay lại': 'Back',
-    'Xem tất cả dịch vụ': 'View All Services',
-    'Đang kết nối...': 'Connecting...',
-    'Nhập tin nhắn...': 'Type a message...',
-    'Chọn dịch vụ': 'Select Service',
-
-    // Filter Chips & Categories
-    'Cổ Vai Gáy': 'Neck & Shoulder',
-    'Chăm Sóc Da': 'Skincare',
-    'Thư Giãn Stress': 'Stress Relief',
-    'Combo Spa VIP': 'VIP Combo Spa',
-    'Massage': 'Massage',
-    'Nail & Móng': 'Nail Care',
-    'Tóc & Đầu': 'Hair & Head',
-    'Điều trị cơ thể': 'Body Treatment',
-
-    // Service Titles
-    'Massage body thư giãn': 'Relaxing Body Massage',
-    'Spa chân': 'Foot Spa',
-    'Làm nail': 'Nail Care',
-    'Gội đầu dưỡng sinh': 'Herbal Hair Wash',
-    'Chăm sóc da mặt': 'Facial Skincare',
-    'Tắm trắng thảo dược': 'Herbal Body Bath',
-    'Chăm sóc cơ thể': 'Body Care',
-
-    // Profile & Form Labels
-    'Họ và tên': 'Full Name',
-    'Email': 'Email',
-    'Số điện thoại': 'Phone Number',
-    'Địa chỉ': 'Address',
-    'Chưa cập nhật': 'Not updated',
-    'Chưa phân công': 'Not assigned',
-    'Mật khẩu cũ': 'Current Password',
-    'Mật khẩu mới': 'New Password',
-    'Xác nhận mật khẩu mới': 'Confirm New Password',
-    'Đang tải...': 'Loading...',
-    'Đã xác nhận': 'Confirmed',
-    'Hoàn thành': 'Completed',
-    'Đã hủy': 'Cancelled',
-    'Hủy lịch': 'Cancel Booking',
-    'Bạn chưa có lịch hẹn nào': 'You have no appointments',
-    'Bạn chưa có hóa đơn nào': 'You have no invoices',
-    'Tạo mới': 'Create New',
-
-    // Quick View Modal & Features
-    'Dịch Vụ Cao Cấp Bin Spa': 'Bin Spa Premium Service',
-    'DỊCH VỤ CAO CẤP BIN SPA': 'BIN SPA PREMIUM SERVICE',
-    'Kỹ thuật viên lành nghề': 'Expert Therapists',
-    '100% thảo dược thiên nhiên': '100% Natural Herbs',
-    'Trà thảo mộc đón tiếp miễn phí': 'Free Herbal Tea',
-    'Trải nghiệm liệu trình thư giãn và chăm sóc sức khỏe toàn diện với công nghệ tự nhiên tại Bin Spa & Wellness.': 'Experience comprehensive relaxation and healthcare treatments with natural technology at Bin Spa & Wellness.',
-    'Trải nghiệm dịch vụ chăm sóc sức khỏe và sắc đẹp cao cấp tại Sà Spa. Đội ngũ kỹ thuật viên chuyên nghiệp với nhiều năm kinh nghiệm sẽ mang đến cho bạn những phút giây thư giãn tuyệt vời nhất.': 'Experience luxury health and beauty services at Bin Spa. Professional therapist team with years of experience.',
-
-    // Headings & Text
-    'Dịch vụ của chúng tôi': 'Our Services',
-    'Trải nghiệm các dịch vụ chăm sóc sắc đẹp và sức khỏe cao cấp': 'Experience our luxury health and beauty services',
-    'Tại sao chọn Bin Spa?': 'Why Choose Bin Spa?',
-    'Khách hàng nói về Bin Spa': 'What Customers Say',
-    'Các dịch vụ liên quan': 'Related Services',
-    'Lợi ích dịch vụ': 'Service Benefits',
-    'Lưu ý': 'Notice',
-    'phút': 'mins',
-    'Vui lòng đặt lịch trước để đảm bảo có chỗ. Quý khách nên đến trước 10 phút để làm thủ tục và chuẩn bị.': 'Please book in advance to secure your spot. We recommend arriving 10 minutes early.',
-    'Chưa chọn dịch vụ nào': 'No service selected',
-    'Vui lòng điền đầy đủ thông tin để hoàn tất đặt lịch': 'Please fill in details to complete booking',
-    '1. Dịch vụ': '1. Services',
-    '2. Khung giờ': '2. Time Slot',
-    '3. Chuyên viên': '3. Therapist',
-    'Thông tin đặt lịch': 'Booking Information',
-    'Dịch vụ đã chọn': 'Selected Services',
-    'Thời gian': 'Time & Date',
-    'Nhân viên': 'Therapist',
-    'Tự động sắp xếp': 'Auto Assigned',
-    'Chưa chọn thời gian': 'Time not selected',
-    'Tổng cộng:': 'Total:',
-    '100% Thảo dược tự nhiên': '100% Natural Herbs',
-    'Kỹ thuật viên lành nghề': 'Expert Therapists',
-    'Trà thảo mộc đón tiếp miễn phí': 'Free Herbal Tea',
-    '4.9/5 (1,200+ Đánh giá)': '4.9/5 (1,200+ Reviews)',
-    '+5,000 Khách hài lòng': '+5,000 Happy Clients',
-    'Đến Bin, tìm về một nhịp nghỉ vừa vặn': 'Come to Bin, find your perfect rhythm',
-    'Tìm kiếm dịch vụ...': 'Search services...',
-    'Tìm dịch vụ...': 'Search services...',
-    'Sắp xếp mặc định': 'Default Sorting',
-    'Giá: Thấp đến Cao': 'Price: Low to High',
-    'Giá: Cao đến Thấp': 'Price: High to Low',
-    'Tên: A-Z': 'Name: A-Z',
-    'Tên: Z-A': 'Name: Z-A'
-};
-
+// Shared customer language engine observes static and asynchronously loaded UI.
+// Compatibility functions remain for existing inline handlers and renderers.
 function initLang() {
-    const savedLang = localStorage.getItem('spa_lang') || 'vi';
-    changeLang(savedLang);
+    changeLang(localStorage.getItem('spa_lang') || 'vi');
 }
 
 function changeLang(lang) {
-    currentLang = lang;
-    localStorage.setItem('spa_lang', lang);
-    
-    const currentLangEl = document.getElementById('currentLang');
-    if (currentLangEl) {
-        currentLangEl.textContent = lang.toUpperCase();
-    }
-
-    // Update data-lang-en elements
-    const elements = document.querySelectorAll('[data-lang-' + lang + ']');
-    elements.forEach(el => {
-        const text = el.getAttribute('data-lang-' + lang);
-        if (el.tagName === 'INPUT') {
-            el.placeholder = el.getAttribute('data-lang-' + lang + '-placeholder') || text;
-        } else {
-            el.textContent = text;
-        }
-    });
-
-    // Translate DOM text nodes & buttons
-    translateDOM(lang);
-
-    const langDropdown = document.getElementById('langDropdown');
-    if (langDropdown) langDropdown.classList.remove('show');
+    currentLang = lang === 'en' ? 'en' : 'vi';
+    localStorage.setItem('spa_lang', currentLang);
+    document.documentElement.lang = currentLang;
+    const label = document.getElementById('currentLang');
+    if (label) label.textContent = currentLang.toUpperCase();
+    window.CustomerLanguage?.set(currentLang);
+    document.getElementById('langDropdown')?.classList.remove('show');
 }
 
-function translateDOM(lang) {
-    const selector = 'h1, h2, h3, h4, h5, p, span, a, button, label, option, .info-label, .service-category-badge, .service-badge-detail, .service-name, .service-description, .quick-view-tag, .quick-view-title, .quick-view-desc';
-    document.querySelectorAll(selector).forEach(el => {
-        const nonIconChildren = Array.from(el.children).filter(child => child.tagName !== 'I');
-        if (nonIconChildren.length > 0) return;
-        
-        let text = el.getAttribute('data-orig-vi');
-        if (!text) {
-            text = el.textContent.trim();
-            if (text) el.setAttribute('data-orig-vi', text);
-        }
-
-        if (lang === 'en') {
-            if (i18nDict[text]) {
-                if (el.querySelector('i')) {
-                    const icon = el.querySelector('i').outerHTML;
-                    el.innerHTML = icon + ' ' + i18nDict[text];
-                } else {
-                    el.textContent = i18nDict[text];
-                }
-            } else if (text.startsWith('Dịch vụ Massage body')) {
-                el.textContent = 'Relaxing body massage session helps relieve stress, fatigue and brings deep relaxation to your entire body.';
-            } else if (text.startsWith('Dịch vụ Spa chân')) {
-                el.textContent = 'Foot spa experience with herbal soaking, exfoliation and soothing essential oil massage.';
-            } else if (text.startsWith('Dịch vụ Làm nail')) {
-                el.textContent = 'Professional nail care including trimming, cuticle care, gel polish and artistic nail designs.';
-            } else if (text.startsWith('Dịch vụ chăm sóc cơ thể')) {
-                el.textContent = 'Body care treatment providing deep relaxation, skin softening, detoxing and energy renewal.';
-            } else if (text.includes('Dịch vụ chất lượng cao')) {
-                el.textContent = 'High quality spa treatment service at Bin Spa.';
-            } else if (text.endsWith('phút')) {
-                const num = text.replace(/[^0-9]/g, '');
-                if (num) {
-                    if (el.querySelector('i')) {
-                        const icon = el.querySelector('i').outerHTML;
-                        el.innerHTML = icon + ' ' + num + ' mins';
-                    } else {
-                        el.textContent = num + ' mins';
-                    }
-                }
-            }
-        } else {
-            if (text) {
-                if (el.querySelector('i')) {
-                    const icon = el.querySelector('i').outerHTML;
-                    el.innerHTML = icon + ' ' + text;
-                } else {
-                    el.textContent = text;
-                }
-            }
-        }
-    });
-
-    // Translate Placeholders
-    document.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(input => {
-        let ph = input.getAttribute('data-orig-ph');
-        if (!ph) {
-            ph = input.placeholder;
-            if (ph) input.setAttribute('data-orig-ph', ph);
-        }
-        if (lang === 'en' && i18nDict[ph]) {
-            input.placeholder = i18nDict[ph];
-        } else if (ph) {
-            input.placeholder = ph;
-        }
-    });
+function translateDOM() {
+    window.CustomerLanguage?.refresh();
 }
 
 // ==================== SERVICES ====================
@@ -518,10 +318,10 @@ function displayServices(services) {
         return `
             <div class="service-card" data-service-id="${service.madv}" onclick="viewServiceDetail(${service.madv})">
                 <div class="service-image-container">
-                    <img src="${service.image_url || (service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg')}"
+                    <img src="${escapeHtml(window.CustomerCatalog?.serviceImage(service) || service.image_url || (service.anhdichvu ? (service.anhdichvu.startsWith('data:image/') ? service.anhdichvu : 'data:image/jpeg;base64,' + service.anhdichvu) : '/static/images/service-placeholder.svg'))}"
                          alt="${service.tendv}" 
                          class="service-image"
-                         onerror="this.src='/static/images/default-service.jpg'">
+                         onerror="this.src='/static/images/service-placeholder.svg'">
                 </div>
                 <div class="service-content">
                     <h3 class="service-name">${service.tendv}</h3>
@@ -587,12 +387,12 @@ function openQuickView(serviceId) {
     const body = document.getElementById('quickViewBody');
     if (!modal || !body) return;
 
-    const imgSrc = service.image_url || (service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg');
+    const imgSrc = escapeHtml(window.CustomerCatalog?.serviceImage(service) || service.image_url || (service.anhdichvu ? (service.anhdichvu.startsWith('data:image/') ? service.anhdichvu : 'data:image/jpeg;base64,' + service.anhdichvu) : '/static/images/service-placeholder.svg'));
     
     body.innerHTML = `
         <div class="quick-view-grid">
             <div class="quick-view-img-box">
-                <img src="${imgSrc}" alt="${escapeHtml(service.tendv)}" onerror="this.src='/static/images/default-service.jpg'">
+                <img src="${imgSrc}" alt="${escapeHtml(service.tendv)}" onerror="this.src='/static/images/service-placeholder.svg'">
             </div>
             <div class="quick-view-info">
                 <span class="quick-view-tag"><i class="fas fa-spa"></i> Dịch Vụ Cao Cấp Bin Spa</span>
@@ -814,7 +614,7 @@ function renderMessageHTML(content) {
         const textMsg = cardMatch[6];
         return `
             <div class="chat-service-card">
-                <img src="${imgUrl}" class="chat-card-img" alt="${escapeHtml(tendv)}" onerror="this.src='/static/images/default-service.jpg'">
+                <img src="${imgUrl}" class="chat-card-img" alt="${escapeHtml(tendv)}" onerror="this.src='/static/images/service-placeholder.svg'">
                 <div class="chat-card-body">
                     <div class="chat-card-title">${escapeHtml(tendv)}</div>
                     <div class="chat-card-meta">
@@ -1059,7 +859,7 @@ async function loadServicePicker() {
             pickerServicesMap = {};
             servicePickerList.innerHTML = data.services.map(service => {
                 pickerServicesMap[service.madv] = service;
-                const imgSrc = service.image_url || (service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg');
+                const imgSrc = escapeHtml(window.CustomerCatalog?.serviceImage(service) || service.image_url || (service.anhdichvu ? (service.anhdichvu.startsWith('data:image/') ? service.anhdichvu : 'data:image/jpeg;base64,' + service.anhdichvu) : '/static/images/service-placeholder.svg'));
                 const safeName = escapeHtml(service.tendv);
                 return `
                     <div class="service-picker-item" onclick="selectService(${service.madv})">
@@ -1067,7 +867,7 @@ async function loadServicePicker() {
                              alt="${safeName}" 
                              class="service-picker-image"
                              loading="lazy"
-                             onerror="this.src='/static/images/default-service.jpg'">
+                             onerror="this.src='/static/images/service-placeholder.svg'">
                         <div class="service-picker-info">
                             <div class="service-picker-name">${safeName}</div>
                             <div class="service-picker-price">${formatPrice(service.gia)}</div>
@@ -1089,7 +889,7 @@ function selectService(serviceId) {
     const input = document.getElementById('chatInput');
     if (input) {
         if (service) {
-            const imgSrc = service.image_url || (service.anhdichvu ? 'data:image/jpeg;base64,' + service.anhdichvu : '/static/images/default-service.jpg');
+            const imgSrc = escapeHtml(window.CustomerCatalog?.serviceImage(service) || service.image_url || (service.anhdichvu ? (service.anhdichvu.startsWith('data:image/') ? service.anhdichvu : 'data:image/jpeg;base64,' + service.anhdichvu) : '/static/images/service-placeholder.svg'));
             const duration = service.thoiluong || 60;
             input.value = `[SERVICE_CARD:${service.madv}|${service.tendv}|${service.gia}|${duration}|${imgSrc}] Tôi muốn đặt lịch dịch vụ: ${service.tendv}`;
         } else {

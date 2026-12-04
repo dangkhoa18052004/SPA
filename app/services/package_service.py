@@ -50,7 +50,8 @@ def save_package(data, package=None):
     rows = data.get('items')
     if not isinstance(rows, list) or not rows:
         raise AppointmentValidationError('Gói phải có ít nhất một dịch vụ')
-    items, seen, retail = [], set(), Decimal(0)
+    items, seen, retail, paid_retail = [], set(), Decimal(0), Decimal(0)
+    previous_gifts = {item.madv for item in package.items if item.package_unit_value == 0} if package is not None else set()
     for row in rows:
         if not isinstance(row, dict):
             raise AppointmentValidationError('Dịch vụ trong gói không hợp lệ')
@@ -60,11 +61,18 @@ def save_package(data, package=None):
         if not service or not service.active or service_id in seen:
             raise AppointmentValidationError('Dịch vụ không tồn tại, ngừng bán hoặc bị lặp')
         price = Decimal(service.gia)
+        gift = row.get('is_gift', service_id in previous_gifts)
+        if not isinstance(gift, bool):
+            raise AppointmentValidationError('Quà tặng phải là boolean')
         if price <= 0:
             raise AppointmentValidationError('Giá lẻ dịch vụ phải lớn hơn 0')
         seen.add(service_id)
         retail += price * sessions
-        items.append((service, sessions, price))
+        if not gift:
+            paid_retail += price * sessions
+        items.append((service, sessions, price, gift))
+    if paid_retail <= 0:
+        raise AppointmentValidationError('Gói có thu tiền phải có ít nhất một dịch vụ không phải quà tặng')
     active = data.get('active', package.active if package is not None else True)
     if not isinstance(active, bool):
         raise AppointmentValidationError('Active phải là boolean')
@@ -92,8 +100,8 @@ def save_package(data, package=None):
     if package.magoi:
         package.items.clear()
         db.session.flush()
-    for service, sessions, price in items:
-        unit = (amount * price / retail).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+    for service, sessions, price, gift in items:
+        unit = Decimal(0) if gift else (amount * price / paid_retail).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
         package.items.append(GoiDichVuItem(madv=service.madv, total_sessions=sessions,
             regular_unit_price_snapshot=price, package_unit_value=unit))
     db.session.add(package)
@@ -108,6 +116,7 @@ def package_image(package):
 
 def serialize_package(package):
     retail = sum(i.regular_unit_price_snapshot * i.total_sessions for i in package.items)
+    gift_retail = sum(i.regular_unit_price_snapshot * i.total_sessions for i in package.items if i.package_unit_value == 0)
     return dict(magoi=package.magoi, tengoi=package.tengoi, mota=package.mota,
         giagoi=str(package.giagoi), validity_months=package.validity_months, active=package.active,
         customer_sale_enabled=package.customer_sale_enabled, staff_sale_enabled=package.staff_sale_enabled,
@@ -115,12 +124,14 @@ def serialize_package(package):
         # huong dan cham soc luon la ban moi nhat, an toan nhat.
         post_care_instructions=package.post_care_instructions or '',
         regular_total=str(retail), savings=str(retail-package.giagoi), image_url=package_image(package),
+        gift_regular_total=str(gift_retail), paid_regular_total=str(retail-gift_retail),
+        paid_savings=str(retail-gift_retail-package.giagoi),
         items=[dict(madv=i.madv, tendv=i.service.tendv, total_sessions=i.total_sessions,
             regular_unit_price_snapshot=str(i.regular_unit_price_snapshot),
-            package_unit_value=str(i.package_unit_value)) for i in package.items])
+            package_unit_value=str(i.package_unit_value), is_gift=i.package_unit_value == 0) for i in package.items])
 
 
-def create_purchase(package_id, customer_id, method, *, sale_channel='customer'):
+def create_purchase(package_id, customer_id, method, *, sale_channel='customer', branch_id=None):
     # Routes choose the channel; never pass through a value supplied by the client.
     if sale_channel not in ('customer', 'staff'):
         raise AppointmentValidationError('Kênh bán gói không hợp lệ')
@@ -136,7 +147,9 @@ def create_purchase(package_id, customer_id, method, *, sale_channel='customer')
     snapshot = serialize_package(package)
     if not snapshot['items'] or any(not i.service.active for i in package.items):
         raise AppointmentValidationError('Gói chứa dịch vụ đã ngừng cung cấp')
-    purchase = GoiDichVuPurchase(makh=customer_id, magoi=package_id, amount=package.giagoi,
+    from . import branch_scope
+    branch_id = branch_scope.for_new(branch_id)
+    purchase = GoiDichVuPurchase(makh=customer_id, magoi=package_id, amount=package.giagoi, branch_id=branch_id,
         payment_method=method, status='pending', snapshot_json=snapshot, created_at=local_now())
     db.session.add(purchase)
     db.session.flush()

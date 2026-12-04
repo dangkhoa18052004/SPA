@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import BookingPage from './customer/Booking';
 import { Button, Card } from './customer/ui';
 import './customer/booking.css';
+import './customer/language';
 
 class BookingBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false };

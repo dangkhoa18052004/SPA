@@ -1,0 +1,7 @@
+{% for location in spa_contact_locations %}
+<li><strong>{{ location.name }}</strong>: {{ location.address or 'Vui lòng liên hệ để xác nhận địa chỉ' }}
+    {% if location.phone %} — <a href="tel:{{ location.phone }}">{{ location.phone_display }}</a>{% endif %}
+    <br>Giờ mở cửa: {{ location.hours }} · <a href="{{ location.map_url }}" target="_blank" rel="noopener">Xem đường đi</a>
+</li>
+{% else %}<li>Vui lòng nhắn nhân viên để xác nhận địa chỉ trước khi đến.</li>{% endfor %}
+<li><a href="/#contact">Thông tin cơ sở và liên hệ mới nhất</a> · <button type="button" class="spa-text-link" onclick="toggleChat()">Nhắn nhân viên</button></li>

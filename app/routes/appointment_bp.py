@@ -1,3 +1,4 @@
+from ..services import branch_scope
 from ..services.service_pricing import booked_price, booked_quote
 from ..time_utils import vn_iso
 import os
@@ -20,6 +21,7 @@ from ..models import (
 )
 from ..services import appointment_service, prepay_service
 from sqlalchemy.orm import selectinload, joinedload
+from sqlalchemy import and_, not_, or_
 from ..models import HoaDon
 from ..services.appointment_service import (
     AppointmentServiceError,
@@ -31,6 +33,31 @@ from ..services.appointment_service import (
 )
 
 appointment_bp = Blueprint("appointment", __name__)
+
+
+@appointment_bp.get('/branches')
+def booking_branches():
+    from ..services.spa_information import public_locations
+    return jsonify(success=True, branches=public_locations())
+
+
+@appointment_bp.put('/<int:malh>/branch')
+@customer_required
+def change_my_appointment_branch(malh):
+    from ..services.appointment_branch_service import change_customer_branch
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(success=False, message='Vui lòng chọn cơ sở mới.'), 400
+    try:
+        result = change_customer_branch(malh, g.current_user.makh, data.get('branch_id'))
+        db.session.commit()
+        return jsonify(success=True, message='Đã đổi cơ sở và cập nhật nhân viên phục vụ.', appointment=result)
+    except AppointmentServiceError as error:
+        db.session.rollback()
+        return jsonify(success=False, message=error.message), error.status_code
+    except branch_scope.BranchError as error:
+        db.session.rollback()
+        return jsonify(success=False, message=error.description), error.code
 
 
 def _parse_jwt_user_id(identity):
@@ -94,6 +121,7 @@ def create_appointment():
             package_usages=data.get('package_usages', []),
             prepay=payment_option == "prepay",
             expected_prices=data.get('expected_prices'),
+            branch_id=data.get('branch_id'),
         )
         return jsonify(result), 201
 
@@ -117,6 +145,8 @@ def create_appointment():
     except AppointmentServiceError as e:
         return jsonify({"success": False, "message": e.message}), e.status_code
 
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi không xác định khi tạo lịch hẹn: {e}", exc_info=True)
         return jsonify({"success": False, "message": "Đặt lịch thất bại. Vui lòng thử lại!"}), 500
@@ -153,6 +183,16 @@ def get_my_appointments():
             if status not in AppointmentStatus.ALL:
                 return jsonify(success=False, message='Trạng thái lịch hẹn không hợp lệ'), 400
             query = query.filter(LichHen.trangthai.in_(AppointmentStatus.filter_values(status)))
+        scope = request.args.get('scope', 'all')
+        if scope not in ('all', 'upcoming', 'history'):
+            return jsonify(success=False, message='Nhóm lịch hẹn không hợp lệ'), 400
+        upcoming = or_(LichHen.trangthai == AppointmentStatus.IN_PROGRESS,
+                       and_(LichHen.ngaygio >= appointment_service.vn_now(),
+                            LichHen.trangthai.in_(AppointmentStatus.ACTIVE_STATUSES)))
+        if scope == 'upcoming':
+            query = query.filter(upcoming)
+        elif scope == 'history':
+            query = query.filter(not_(upcoming))
         day = request.args.get('date')
         if day:
             try:
@@ -169,11 +209,14 @@ def get_my_appointments():
         appointments = (
             query
             .options(selectinload(LichHen.chitiet).joinedload(ChiTietLichHen.dichvu), joinedload(LichHen.nhanvien))
-            .order_by(LichHen.ngaygio.desc(), LichHen.malh.desc())
+            .order_by(LichHen.ngaygio.asc() if scope == 'upcoming' else LichHen.ngaygio.desc(), LichHen.malh.desc())
             .offset((page - 1) * page_size).limit(page_size)
             .all()
         )
 
+        from ..services.spa_information import public_locations
+        from ..services.appointment_branch_service import location_data
+        locations = public_locations()
         ids = [apt.malh for apt in appointments]
         coverage = {}
         for usage in LieuTrinhUsage.query.filter(LieuTrinhUsage.malh.in_(ids),
@@ -197,12 +240,14 @@ def get_my_appointments():
             invoice = prepay_service.summary(apt, invoices[apt.malh]) if apt.malh in invoices else None
             result.append({
                 "malh": apt.malh,
+                **location_data(apt.branch_id, locations),
                 "ngaygio": vn_iso(apt.ngaygio),
                 "dichvu": ", ".join(services) if services else "Không có dịch vụ",
                 "services": [dict(madv=d.madv, tendv=d.dichvu.tendv, gia=str(booked_price(d)),
                                   thoiluong=d.dichvu.thoiluong, package=d.madv in covered)
                              for d in apt.chitiet if d.dichvu],
                 "can_cancel": editable,
+                "can_change_branch": editable and any(location['id'] != apt.branch_id for location in locations),
                 "can_change_services": editable and not (invoice and invoice['trangthai'] == prepay_service.PAID),
                 "invoice": invoice,
                 "nhanvien": staff_name,
@@ -211,8 +256,10 @@ def get_my_appointments():
                 **_customer_notes(apt.ghichu),
             })
 
-        return jsonify(success=True, appointments=result, page=page, page_size=page_size, total=total, status=status), 200
+        return jsonify(success=True, appointments=result, page=page, page_size=page_size, total=total, status=status, scope=scope), 200
 
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy danh sách lịch hẹn: {e}", exc_info=True)
         return jsonify({"success": False, "message": "Lỗi lấy danh sách lịch hẹn"}), 500
@@ -253,6 +300,8 @@ def cancel_my_appointment(malh):
     except AppointmentServiceError as e:
         return jsonify({"success": False, "message": e.message}), e.status_code
 
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi khi hủy lịch hẹn #{malh}: {e}", exc_info=True)
         return jsonify({"success": False, "message": "Hủy lịch hẹn thất bại"}), 500
@@ -309,6 +358,8 @@ def get_available_slots():
         if request.args.get("suggest") == "1" and not any(s["available"] for s in slots):
             result["suggestions"] = appointment_service.suggest_next_slots(target, madv_list=madv_list or ([madv] if madv else None), manv=manv)
         return jsonify(result), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy available slots: {e}", exc_info=True)
         return jsonify({"success": False, "message": "Lỗi lấy danh sách khung giờ trống"}), 500
@@ -332,13 +383,15 @@ def get_available_staff():
         }), 400
 
     try:
-        staff_data = appointment_service.get_available_staff_for_booking(ngaygio_str, dichvu_ids)
+        staff_data = appointment_service.get_available_staff_for_booking(ngaygio_str, dichvu_ids, branch_id=data.get('branch_id'))
         return jsonify({
             "success": True,
             "staff": staff_data,
         }), 200
     except AppointmentValidationError as e:
         return jsonify({"success": False, "message": e.message}), 400
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi kiểm tra danh sách nhân viên khả dụng: {e}", exc_info=True)
         return jsonify({
@@ -382,6 +435,8 @@ def api_check_staff_availability():
             "duration": duration,
         }), 200
 
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi kiểm tra tính khả dụng: {e}", exc_info=True)
         return jsonify({

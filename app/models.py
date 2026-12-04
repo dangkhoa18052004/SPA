@@ -206,6 +206,7 @@ class LichHen(db.Model):
     __table_args__ = (db.Index('ix_lichhen_customer_date', 'makh', 'ngaygio'),
                       db.Index('ix_lichhen_manv_ngaygio', 'manv', 'ngaygio'))
     malh = db.Column(db.Integer, primary_key=True)
+    branch_id = db.Column(db.Integer, db.ForeignKey('branch.id'), nullable=True, index=True)
     ngaygio = db.Column(db.DateTime, nullable=False, index=True)
     trangthai = db.Column(db.String(50), default=AppointmentStatus.CONFIRMED, index=True)
     makh = db.Column(db.Integer, db.ForeignKey('khachhang.makh'), nullable=False)
@@ -236,6 +237,7 @@ class HoaDon(db.Model):
     __tablename__ = 'hoadon'
     __table_args__ = (db.Index('ix_hoadon_customer_date', 'makh', 'ngaylap'),)
     mahd = db.Column(db.Integer, primary_key=True)
+    branch_id = db.Column(db.Integer, db.ForeignKey('branch.id'), nullable=True, index=True)
     ngaylap = db.Column(db.DateTime, default=vn_now)
     tongtien = db.Column(db.Numeric(12, 2), nullable=False)
     reward_discount = db.Column(db.Numeric(12, 2), nullable=False, default=0, server_default='0')
@@ -481,6 +483,7 @@ class GoiDichVuItem(db.Model):
 class GoiDichVuPurchase(db.Model):
     __tablename__ = 'goidichvupurchase'
     id = db.Column(db.Integer, primary_key=True)
+    branch_id = db.Column(db.Integer, db.ForeignKey('branch.id'), nullable=True, index=True)
     makh = db.Column(db.Integer, db.ForeignKey('khachhang.makh'), nullable=False, index=True)
     magoi = db.Column(db.Integer, db.ForeignKey('goidichvu.magoi'), nullable=False)
     amount = db.Column(db.Numeric(12, 2), nullable=False)

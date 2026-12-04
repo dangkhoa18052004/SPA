@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, App, Button, Card, Empty, Form, Input, Pagination, Radio, Result, Select, Space, Table, Tag } from 'antd';
+import { Alert, App, Button, Card, Empty, Form, Input, Pagination, Radio, Result, Select, Space, Table, Tabs, Tag } from 'antd';
 import { api, ApiError, post } from '../../api';
 import { ResourceState, useResource } from '../../components';
 import { useCursorResource } from '../../useCursorResource';
 import { useQuery } from '../../router';
 import type { Me } from '../../types';
+import { BranchFilter, BranchLabel } from '../../BranchSelect';
 import { QuickCustomer } from '../booking/BookingDrawer';
 import { fold, vnd } from '../booking/model';
 import { ReceiptModal } from './InvoicePayment';
@@ -39,13 +40,16 @@ function Sales({ me }: { me: Me }) {
   const [query, setQuery] = useQuery();
   const historySearch = query.get('q') || '';
   const historyStatus = query.get('status') || '';
+  const branchFilter = query.get('branch_id') || '';
+  const branches = me.branches.filter(b => b.active && (me.user.role !== 'manager' || me.managed_branch_ids.includes(b.id)));
+  const [branch, setBranch] = useState<number | undefined>(branches.length === 1 ? branches[0].id : undefined);
   const [historyPage, setHistoryPage] = useState(1);
-  useEffect(() => setHistoryPage(1), [historySearch, historyStatus]);
+  useEffect(() => setHistoryPage(1), [historySearch, historyStatus, branchFilter]);
   const [historyDraft, setHistoryDraft] = useState(historySearch);
   useEffect(() => setHistoryDraft(historySearch), [historySearch]);
   const packages = useResource<{ packages: SalePackage[] }>('/api/admin/package-sales/packages');
   const options = useResource<{ vietqr_available: boolean }>('/api/packages/payment-options');
-  const historyQuery = new URLSearchParams({ search: historySearch, status: historyStatus }).toString();
+  const historyQuery = new URLSearchParams({ search: historySearch, status: historyStatus, branch_id: branchFilter }).toString();
   const history = useCursorResource<Purchase, 'purchases'>(`/api/admin/package-sales?${historyQuery}`, 'purchases');
   const [customers, setCustomers] = useState<SaleCustomer[]>([]);
   const [customer, setCustomer] = useState<number>();
@@ -99,7 +103,8 @@ function Sales({ me }: { me: Me }) {
     let marker: { before: number[]; makh: number; magoi: number } | null = null;
     try {
       marker = { before: (await customerSales(customer)).map(r => r.id), makh: customer, magoi };
-      const { purchase } = await post<{ purchase: Purchase }>('/api/admin/package-sales', { makh: customer, magoi, payment_method: method });
+      if (branches.length && !branch) { message.error('Chọn cơ sở bán gói.'); return; }
+      const { purchase } = await post<{ purchase: Purchase }>('/api/admin/package-sales', { makh: customer, magoi, payment_method: method, branch_id: branch });
       message.success(`Đã tạo phiếu ${purchase.receipt_code}. Liệu trình chỉ kích hoạt sau khi thanh toán.`);
       history.reload(); setMagoi(undefined); setPaying(purchase.id);
     } catch (e) {
@@ -125,9 +130,11 @@ function Sales({ me }: { me: Me }) {
       <div><span className="eyebrow">VẬN HÀNH</span><h1>Bán gói tại quầy</h1><p>Tạo phiếu, thu tiền mặt hoặc VietQR; liệu trình kích hoạt sau khi thanh toán.</p></div>
       <Space wrap>{canGift && <Button href="/admin/packages?tab=treatments">Liệu trình / dịch vụ tặng</Button>}<Button href="/admin/invoices?type=package">Hóa đơn gói</Button></Space>
     </div>
-    <Card title="Tạo phiếu bán gói">
+    <Tabs activeKey={query.get('mode') === 'history' ? 'history' : 'create'} onChange={mode => setQuery({ mode })} items={[{ key: 'create', label: 'Tạo phiếu' }, { key: 'history', label: 'Tra cứu phiếu' }]} />
+    <div hidden={query.get('mode') === 'history'}><Card title="Tạo phiếu bán gói">
       <Form layout="vertical" onFinish={create} disabled={busy} className="sale-form">
         <div className="form-grid">
+          {branches.length > 0 && <Form.Item label="Cơ sở bán gói" required><Select aria-label="Cơ sở bán gói" value={branch} onChange={setBranch} placeholder="Chọn cơ sở" options={branches.map(b => ({ value: b.id, label: b.name }))} /></Form.Item>}
           <Form.Item label="Khách hàng" required extra={<Button type="link" className="booking-quick-add" onClick={() => setQuick(true)}>+ Thêm khách vãng lai</Button>}>
             <Select showSearch aria-label="Khách hàng" placeholder="Gõ tên hoặc số điện thoại" value={customer} onChange={setCustomer} filterOption={false}
               onSearch={term => { window.clearTimeout(searchTimer.current); searchTimer.current = window.setTimeout(() => void searchCustomers(term.trim()), 250); }}
@@ -153,9 +160,10 @@ function Sales({ me }: { me: Me }) {
           {customerLabel && chosen && <span className="muted">{customerLabel.hoten} · {chosen.tengoi} · {vnd(chosen.giagoi)}</span>}
         </Space>
       </Form>
-    </Card>
-    <Card className="section-title" title="Phiếu bán gói">
+    </Card></div>
+    <div hidden={query.get('mode') !== 'history'}><Card title="Tra cứu phiếu bán gói">
       <div className="booking-filters customers">
+        <BranchFilter me={me} value={branchFilter} onChange={v => setQuery({ branch_id: v || null })} />
         <Select aria-label="Trạng thái phiếu" value={historyStatus} onChange={v => setQuery({ status: v || null })}
           options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.entries(purchaseStatus).map(([value, s]) => ({ value, label: s.label }))]} />
         <Input.Search aria-label="Tìm phiếu" placeholder="Tên, SĐT, mã phiếu (PG…)" allowClear value={historyDraft}
@@ -167,6 +175,7 @@ function Sales({ me }: { me: Me }) {
         <div className="desktop-table section-title"><Table rowKey="id" dataSource={pageRows} pagination={false} columns={[
           { title: 'Mã phiếu', dataIndex: 'receipt_code', render: (v: string) => <strong>{v}</strong> },
           { title: 'Khách hàng', render: (_: unknown, p: Purchase) => <>{p.customer_name}<div className="muted">{p.phone || ''}</div></> },
+          { title: 'Cơ sở', render: (_: unknown, p: Purchase) => <BranchLabel name={p.branch_name} /> },
           { title: 'Gói', dataIndex: 'tengoi' }, { title: 'Số tiền', align: 'right' as const, render: (_: unknown, p: Purchase) => vnd(p.payable_amount ?? p.amount) },
           { title: 'Phương thức', dataIndex: 'payment_method', render: (v: string) => purchaseMethod[v] || v },
           { title: 'Trạng thái', dataIndex: 'status', render: statusTag },
@@ -175,13 +184,13 @@ function Sales({ me }: { me: Me }) {
           { title: 'Thao tác', render: (_: unknown, p: Purchase) => actions(p) }]} /></div>
         <div className="mobile-cards section-title">{pageRows.map(p => <Card key={p.id} className="small-card">
           <div className="card-head"><strong>{p.receipt_code}</strong>{statusTag(p.status)}</div>
-          <h2>{p.customer_name}</h2><p>{p.tengoi} · <strong>{vnd(p.payable_amount ?? p.amount)}</strong> · {purchaseMethod[p.payment_method] || p.payment_method}</p>
+          <h2>{p.customer_name}</h2><p><BranchLabel name={p.branch_name} /></p><p>{p.tengoi} · <strong>{vnd(p.payable_amount ?? p.amount)}</strong> · {purchaseMethod[p.payment_method] || p.payment_method}</p>
           <p className="muted">{when(p.created_at)}</p>{actions(p)}</Card>)}</div>
         <Pagination className="section-title" current={currentPage} pageSize={10} total={rows.length} onChange={setHistoryPage} showSizeChanger={false} hideOnSinglePage />
         {history.moreError && <Alert className="section-title" type="error" showIcon message={history.moreError} />}
         {history.hasMore && <Button aria-label="Tải thêm phiếu cũ hơn" aria-busy={history.moreLoading} className="section-title" loading={history.moreLoading} onClick={history.loadMore}>Tải thêm phiếu cũ hơn ({rows.length} phiếu đang hiển thị)</Button>}
       </>)}
-    </Card>
+    </Card></div>
     <QuickCustomer open={quick} onClose={() => setQuick(false)} onCreated={async makh => {
       setQuick(false);
       // Show the new (or existing) customer in the list, then select it.

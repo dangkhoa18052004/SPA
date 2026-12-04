@@ -1,10 +1,14 @@
+import DateInput from './DateInput';
 import { useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Space, Statistic, Switch, Table } from 'antd';
 import { api, downloadCsv, post } from './api';
 import { dateLabel, time, vnd } from './attendance';
 import { Pager, Reason, ResourceState, Status, useResource } from './components';
+import { BranchFilter, BranchLabel } from './BranchSelect';
 import type { Adjustment, Branch, Me, Page, PayrollLine, Period, Policy, Session } from './types';
 import { DeleteCatalogButton } from './admin/catalog/ui';
+import { useQuery } from './router';
+import { auditActions, auditActionLabel } from './admin/operation-labels';
 
 const title = (heading: string, description: string) => <div className="page-heading"><h1>{heading}</h1><p>{description}</p></div>;
 
@@ -13,14 +17,17 @@ export function Dashboard() {
   const labels: Record<string, string> = { pending: 'Công chờ duyệt', open: 'Ca chưa chấm ra', adjustments: 'Yêu cầu chỉnh công', draft_payroll: 'Kỳ lương bản nháp' };
   return <>{title('Tổng quan nhân sự', 'Những việc cần xử lý trong các cơ sở bạn quản lý.')}<ResourceState {...r} />
     <div className="kpi-grid">{r.data && Object.entries(labels).map(([key, label]) => <Card key={key}>
-      <Statistic title={label} value={r.data![key as keyof typeof r.data]} /></Card>)}</div>
+      <Statistic groupSeparator="." decimalSeparator="," title={label} value={r.data![key as keyof typeof r.data]} /></Card>)}</div>
     <div className="list-grid section-title"><Card><h2>Duyệt công</h2><p>Đối chiếu giờ thực tế, xác nhận phút công và tăng ca.</p><Button href="/admin/operations/attendance">Mở bảng công</Button></Card>
       <Card><h2>Bảng lương tháng</h2><p>Chọn tháng, tính lương, kiểm tra và chốt bảng lương.</p><Button href="/admin/operations/payroll">Mở bảng lương tháng</Button></Card></div>
   </>;
 }
 
-export function ReviewAttendance() {
-  const [page, setPage] = useState(1);
+export function ReviewAttendance({ me }: { me: Me }) {
+  const [filters, setFilters] = useQuery();
+  const page = Math.max(1, Number(filters.get('page')) || 1);
+  const setPage = (value: number) => setFilters({ page: value });
+  const people = useResource<{ manv: number; hoten: string }[]>('/api/admin/staff/list-all');
   const [selected, setSelected] = useState<Session>();
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
@@ -29,7 +36,7 @@ export function ReviewAttendance() {
   const [missing, setMissing] = useState<{ staff_id: number; staff_name: string; shift_id: number; work_date: string }[]>([]);
   const [exception, setException] = useState<typeof missing[number]>();
   const { message } = App.useApp();
-  const attendanceParams = new URLSearchParams(window.location.search);
+  const attendanceParams = new URLSearchParams(filters);
   attendanceParams.set('page', String(page));
   const r = useResource<Page<Session>>(`/api/admin/attendance?${attendanceParams}`);
   function openReview(s: Session) {
@@ -47,26 +54,36 @@ export function ReviewAttendance() {
     } catch (error) { message.error((error as Error).message); } finally { setBusy(false); }
   }
   return <>{title('Bảng công', 'GPS hỗ trợ đối chiếu. Mọi phút công được trả và tăng ca cần xác nhận.')}
-    <Card className="small-card"><Form layout="inline" onFinish={async values => {
+    <div className="operation-filters">{me.user.role === 'admin' && <label>Cơ sở<BranchFilter me={me} unassigned={false} value={filters.get("branch_id") || ""} onChange={v => setFilters({ branch_id: v || null, page: null })} /></label>}
+      <label>Nhân viên<Select showSearch allowClear optionFilterProp="label" aria-label="Lọc nhân viên" value={Number(filters.get('staff_id')) || undefined} loading={people.loading} onChange={staff_id => setFilters({ staff_id: staff_id || null, page: null })} options={people.data?.map(p => ({ value: p.manv, label: `${p.hoten} · NV #${p.manv}` }))} /></label>
+      <label>Trạng thái<Select allowClear aria-label="Lọc trạng thái công" value={filters.get('status') || undefined} placeholder="Tất cả trạng thái" onChange={status => setFilters({ status: status || null, page: null })} options={['OPEN', 'SUBMITTED', 'APPROVED', 'REJECTED', 'LOCKED'].map(value => ({ value, label: ({ OPEN: 'Đang làm', SUBMITTED: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Không duyệt', LOCKED: 'Đã chốt' })[value] }))} /></label>
+      <label>Từ ngày<DateInput type="date" value={filters.get('from_date') || ''} onChange={e => setFilters({ from_date: e.target.value || null, page: null })} /></label>
+      <label>Đến ngày<DateInput type="date" value={filters.get('to_date') || ''} onChange={e => setFilters({ to_date: e.target.value || null, page: null })} /></label>
+      <Button onClick={() => setFilters({ branch_id: null, staff_id: null, status: null, from_date: null, to_date: null, page: null })}>Xóa bộ lọc</Button>
+    </div>
+    <details className="compact-help"><summary>Tìm và xử lý ca thiếu công</summary><Card className="small-card"><Form layout="inline" onFinish={async values => {
       try { const result = await api<{ items: typeof missing }>(`/api/admin/attendance/missing?from_date=${values.from}&to_date=${values.to}`);
         setMissingDates(values); setMissing(result.items);
       } catch (error) { message.error((error as Error).message); }
-    }}><Form.Item name="from" label="Ca thiếu công từ" rules={[{ required: true }]}><Input type="date" /></Form.Item>
-      <Form.Item name="to" label="Đến" rules={[{ required: true }]}><Input type="date" /></Form.Item><Button htmlType="submit">Tìm ca thiếu công</Button></Form>
+    }}><Form.Item name="from" label="Ca thiếu công từ" rules={[{ required: true }]}><DateInput type="date" /></Form.Item>
+      <Form.Item name="to" label="Đến" rules={[{ required: true }]}><DateInput type="date" /></Form.Item><Button htmlType="submit">Tìm ca thiếu công</Button></Form>
       {missingDates && <p className="muted">{missing.length} ca chưa có phiên công trong khoảng đã chọn.</p>}
       {missing.map(item => <div className="ledger-row" key={`${item.staff_id}-${item.shift_id}`}><span>{item.staff_name} · {item.work_date} · Ca #{item.shift_id}</span>
         <Button onClick={() => { setException(item); exceptionForm.resetFields(); }}>Xử lý ngoại lệ</Button></div>)}
-    </Card>
+    </Card></details>
     <ResourceState {...r} empty={!r.data?.items.length} />
     {!r.loading && !r.error && <><div className="mobile-cards">{r.data?.items.map(s => <Card key={s.id} className="small-card">
-      <div className="card-head"><b>{s.staff_name}</b><Status value={s.approval_status} /></div><p>{s.work_date} · {time(s.actual_start)}–{time(s.actual_end)}</p>
-      <p>Thực tế {s.worked_minutes} phút · Được duyệt {s.paid_minutes} phút</p>
+      <div className="card-head"><b>{s.staff_name} · NV #{s.staff_id}</b><Status value={s.approval_status} /></div><p>{dateLabel(s.work_date)} · {time(s.actual_start)}–{time(s.actual_end)}</p>
+      <p>Giờ ca: {time(s.planned_start)}–{time(s.planned_end)}</p>
+      <p>Thực tế {s.worked_minutes} phút · {['APPROVED', 'LOCKED'].includes(s.approval_status) ? `Được duyệt ${s.paid_minutes} phút · tăng ca ${s.overtime_minutes} phút` : 'Chưa duyệt công'}</p>
       <Button className="mobile-review-button" disabled={['OPEN', 'LOCKED'].includes(s.approval_status)} onClick={() => openReview(s)}>Duyệt công</Button>
     </Card>)}</div><Table<Session> className="desktop-table" rowKey="id" pagination={false} dataSource={r.data?.items}
-      scroll={{ x: 740 }} columns={[
-        { title: 'Nhân viên', dataIndex: 'staff_name' }, { title: 'Ngày ca', dataIndex: 'work_date' },
+      scroll={{ x: 1100 }} columns={[
+        { title: 'Nhân viên', render: (_, s) => <>{s.staff_name}<div className="muted">NV #{s.staff_id}</div><BranchLabel name={me.branches.find(b => b.id === s.branch_id)?.name} /></> }, { title: 'Ngày ca', dataIndex: 'work_date', render: dateLabel },
+        { title: 'Giờ ca', render: (_, s) => `${time(s.planned_start)}–${time(s.planned_end)}` },
         { title: 'Vào / ra', render: (_, s) => `${time(s.actual_start)} / ${time(s.actual_end)}` },
         { title: 'Thực tế', render: (_, s) => `${s.worked_minutes} phút` },
+        { title: 'Công đã duyệt', render: (_, s) => ['APPROVED', 'LOCKED'].includes(s.approval_status) ? `${s.paid_minutes} phút · tăng ca ${s.overtime_minutes} phút` : 'Chưa duyệt' },
         { title: 'Trạng thái', render: (_, s) => <Status value={s.approval_status} /> },
         { title: '', render: (_, s) => <Button disabled={['OPEN', 'LOCKED'].includes(s.approval_status)} onClick={() => openReview(s)}>Duyệt công</Button> }
       ]} /></>}<Pager data={r.data} setPage={setPage} />
@@ -100,8 +117,8 @@ export function ReviewAttendance() {
           setException(undefined); r.reload(); message.success('Đã ghi ngoại lệ và nhật ký');
         } catch (error) { message.error((error as Error).message); } finally { setBusy(false); }
       }}><Form.Item name="decision" label="Cách xử lý"><Select options={[{ value: 'absence', label: 'Xác nhận vắng mặt · không có công ca này' }, { value: 'manual', label: 'Nhập giờ thực tế · chờ duyệt công' }]} /></Form.Item>
-        <Form.Item name="actual_start" label="Giờ vào thực tế (khi nhập tay)"><Input type="datetime-local" /></Form.Item>
-        <Form.Item name="actual_end" label="Giờ ra thực tế (khi nhập tay)"><Input type="datetime-local" /></Form.Item>
+        <Form.Item name="actual_start" label="Giờ vào thực tế (khi nhập tay)"><DateInput type="datetime-local" /></Form.Item>
+        <Form.Item name="actual_end" label="Giờ ra thực tế (khi nhập tay)"><DateInput type="datetime-local" /></Form.Item>
         <Reason /><Button type="primary" htmlType="submit" loading={busy}>Ghi nhận ngoại lệ</Button></Form>
     </Modal>
   </>;
@@ -123,16 +140,20 @@ function AdjustmentTimes({ item }: { item: Adjustment }) {
   </>;
 }
 
-export function ReviewAdjustments() {
-  const [page, setPage] = useState(1);
+export function ReviewAdjustments({ me }: { me: Me }) {
+  const [filters, setFilters] = useQuery();
+  const page = Math.max(1, Number(filters.get('page')) || 1);
+  const setPage = (value: number) => setFilters({ page: value });
   const [selected, setSelected] = useState<Adjustment>();
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
   const { message } = App.useApp();
-  const r = useResource<Page<Adjustment>>(`/api/admin/attendance-adjustments?page=${page}`);
+  const r = useResource<Page<Adjustment>>(`/api/admin/attendance-adjustments?${filters}`);
   return <>{title('Yêu cầu chấm công', 'Duyệt yêu cầu chấm vào, chấm ra hoặc chỉnh giờ khi nhân viên không chấm được.')}
+    <div className="operation-filters"><BranchFilter me={me} unassigned={false} value={filters.get('branch_id') || ''} onChange={v => setFilters({ branch_id: v || null, page: null })} /></div>
     <ResourceState {...r} empty={!r.data?.items.length} />
     <div className="list-grid">{r.data?.items.map(item => <Card key={item.id}><div className="card-head"><b>{item.staff_name}</b><Status value={item.status} /></div>
+      <BranchLabel name={me.branches.find(b => b.id === item.branch_id)?.name} />
       <p>{item.request_kind === 'check-in' ? 'Chấm vào' : item.request_kind === 'check-out' ? 'Chấm ra' : 'Chỉnh công'} · {dateLabel(item.proposed_start)}</p>
       <AdjustmentTimes item={item} /><p>{item.reason}</p>
       <Button onClick={() => { setSelected(item); form.resetFields(); }}>Đối chiếu yêu cầu</Button></Card>)}</div><Pager data={r.data} setPage={setPage} />
@@ -199,8 +220,8 @@ export function Payroll({ me }: { me: Me }) {
       <Form form={form} layout="vertical" onFinish={values => execute(async () => {
         await post('/api/admin/attendance-periods', values); setOpenCreate(false); message.success('Đã tạo kỳ công');
       })}><Form.Item name="branch_id" label="Cơ sở" rules={[{ required: true }]}><Select options={me.branches.filter(b => me.managed_branch_ids.includes(b.id)).map(b => ({ value: b.id, label: b.name }))} /></Form.Item>
-        <Form.Item name="from_date" label="Từ ngày" rules={[{ required: true }]}><Input type="date" /></Form.Item>
-        <Form.Item name="to_date" label="Đến hết ngày" rules={[{ required: true }]}><Input type="date" /></Form.Item>
+        <Form.Item name="from_date" label="Từ ngày" rules={[{ required: true }]}><DateInput type="date" /></Form.Item>
+        <Form.Item name="to_date" label="Đến hết ngày" rules={[{ required: true }]}><DateInput type="date" /></Form.Item>
         <Button type="primary" htmlType="submit" loading={busy}>Tạo kỳ công</Button></Form>
     </Modal>
     <Modal title={decision?.kind === 'attendance-lock' ? 'Khóa kỳ công' : decision?.kind === 'approve' ? 'Duyệt bảng lương' : 'Chốt phiếu lương'}
@@ -246,7 +267,7 @@ export function Payroll({ me }: { me: Me }) {
   </>;
 }
 
-const initialPolicy: Policy = { latitude: 10.78686228650495, longitude: 106.5794979291708, radius_m: 500, max_accuracy_m: 150,
+const initialPolicy: Policy = { latitude: 10.787001153946369, longitude: 106.57964577987936, radius_m: 500, max_accuracy_m: 150,
   max_age_seconds: 30, checkin_early_minutes: 30, checkout_late_minutes: 120,
   unpaid_break_minutes: 0, retention_days: 90, enabled: false, payroll_model: 'hourly-approved-v1' };
 
@@ -261,7 +282,7 @@ export function Branches({ me }: { me: Me }) {
   const [shiftForm] = Form.useForm();
   const { message, modal } = App.useApp();
   async function perform(fn: () => Promise<void>) {
-    setBusy(true); try { await fn(); r.reload(); message.success('Đã lưu cấu hình'); }
+    setBusy(true); try { await fn(); r.reload(); people.reload(); message.success('Đã lưu cấu hình'); }
     catch (error) { message.error((error as Error).message); } finally { setBusy(false); }
   }
   function edit(branch: Branch | 'new') {
@@ -282,7 +303,7 @@ export function Branches({ me }: { me: Me }) {
     <div className="list-grid section-title">{r.data?.items.map(branch => <Card key={branch.id}><div className="card-head"><h2>{branch.name}</h2><TagStatus enabled={!!branch.policy?.enabled} /></div>
       <p>{branch.address || 'Chưa nhập địa chỉ'}</p><p>Bán kính {branch.policy?.radius_m || '—'} m · Sai số tối đa {branch.policy?.max_accuracy_m || '—'} m</p>
       <p>Chính sách phiên bản {branch.policy?.version || '—'}</p>
-      <p>Nhân viên: {branch.members?.map(m => `${m.name}${m.can_manage ? ' (quản lý)' : ''}`).join(', ') || 'Chưa phân công'}</p>
+      <p><strong>Quản lý:</strong> {branch.members?.filter(m => m.can_manage).map(m => m.name).join(', ') || 'Chưa phân quản lý'}</p><p>Nhân viên ({branch.members?.length || 0}): {branch.members?.map(m => `${m.name}${m.can_manage ? ' (quản lý)' : ''}`).join(', ') || 'Chưa phân công'}</p>
       {me.user.role === 'admin' && <Space wrap><Button onClick={() => edit(branch)}>Chính sách GPS</Button><Button onClick={() => { setAssigning(branch); memberForm.resetFields(); shiftForm.resetFields(); }}>Phân cơ sở / gắn ca</Button>
         <DeleteCatalogButton size="middle" url={`/api/admin/branches/${branch.id}`} name={branch.name} description="Bỏ cơ sở khỏi danh sách hoạt động. Chỉ thực hiện khi cơ sở chưa có ca làm hoặc dữ liệu công/lương. Nhật ký cấu hình được giữ lại và phải còn ít nhất một cơ sở hoạt động." onDeleted={r.reload} />
       </Space>}
@@ -290,42 +311,41 @@ export function Branches({ me }: { me: Me }) {
     <Drawer title={editing === 'new' ? 'Thêm cơ sở' : 'Chính sách GPS'} open={!!editing} onClose={() => setEditing(undefined)} width={500}>
       <Form form={form} layout="vertical" onFinish={values => perform(async () => {
         const { name, address, reason, ...settings } = values;
-        const payload = { ...settings, payroll_model: 'hourly-approved-v1' };
+        const payload = { ...Object.fromEntries(Object.entries(settings).filter(([key]) => Object.keys(initialPolicy).includes(key))), payroll_model: 'hourly-approved-v1' };
         if (editing === 'new') await post('/api/admin/branches', { name, address, reason, policy: payload });
         else await post(`/api/admin/branches/${(editing as Branch).id}/policy`, { settings: payload, reason });
         setEditing(undefined);
       })}>
         {editing === 'new' && <><Form.Item name="name" label="Tên cơ sở" rules={[{ required: true, min: 3, max: 100 }]}><Input /></Form.Item><Form.Item name="address" label="Địa chỉ"><Input maxLength={255} /></Form.Item></>}
+        <p className="muted">Bản đồ khách hàng và chấm công dùng chung vĩ độ, kinh độ dưới đây.</p>
         <div className="form-grid">{[
-          ['latitude', 'Vĩ độ', -90, 90], ['longitude', 'Kinh độ', -180, 180], ['radius_m', 'Bán kính (m)', 1, 2000],
+          ['latitude', 'Vĩ độ chấm công và bản đồ', -90, 90], ['longitude', 'Kinh độ chấm công và bản đồ', -180, 180], ['radius_m', 'Bán kính (m)', 1, 2000],
           ['max_accuracy_m', 'Sai số GPS tối đa (m)', 1, 1000], ['max_age_seconds', 'Độ cũ GPS tối đa (giây)', 1, 120],
           ['checkin_early_minutes', 'Mở chấm vào trước ca (phút)', 0, 180], ['checkout_late_minutes', 'Chấm ra sau ca tối đa (phút)', 0, 720],
           ['unpaid_break_minutes', 'Nghỉ không lương (phút)', 0, 480], ['retention_days', 'Giữ tọa độ (ngày)', 1, 365]
-        ].map(([key, label, min, max]) => <Form.Item key={key} name={String(key)} label={String(label)} rules={[{ required: true }]}>
-          <InputNumber min={Number(min)} max={Number(max)} precision={['latitude', 'longitude'].includes(String(key)) ? 6 : 0} /></Form.Item>)}</div>
+        ].map(([key, label, min, max]) => {
+          const coordinate = key === 'latitude' || key === 'longitude';
+          return <Form.Item key={key} name={String(key)} label={String(label)} rules={[{ required: true }]}>
+            <InputNumber min={Number(min)} max={Number(max)} stringMode={coordinate} precision={coordinate ? undefined : 0} step={coordinate ? '0.00000001' : 1} /></Form.Item>;
+        })}</div>
         <Alert type="info" message="Thử GPS tại cửa hàng trước khi bật. Bán kính và sai số là hai điều kiện độc lập." />
         <Form.Item className="section-title" name="enabled" label="Bật chính sách GPS cho cơ sở" valuePropName="checked"><Switch /></Form.Item><Reason />
         <Button type="primary" htmlType="submit" loading={busy}>Lưu phiên bản chính sách</Button>
       </Form>
     </Drawer>
     <Drawer title={`Phân cơ sở · ${assigning?.name || ''}`} open={!!assigning} onClose={() => setAssigning(undefined)} width={480}>
-      <p>Một nhân viên có thể làm ở nhiều cơ sở. Cấp cơ sở cho phép phân ca tại đây; không tự phân ca hoặc chuyển lịch hẹn.</p>
+      <p>Mỗi nhân viên thuộc một cơ sở. Phân vào cơ sở này sẽ bỏ liên kết với cơ sở cũ. Người có vai trò Quản lý tự có quyền quản lý cơ sở được phân.</p>
       <ResourceState {...people} />
       <Form name="branch-members" form={memberForm} layout="vertical" disabled={busy} onFinish={values => perform(async () => {
         await post(`/api/admin/branches/${assigning!.id}/members`, { staff_ids: values.staff_ids, reason: values.reason });
-      })}><Form.Item name="staff_ids" label="Chọn nhân viên" rules={[{ required: true, message: 'Chọn ít nhất một nhân viên' }]}>
+      })}><Form.Item name="staff_ids" label="Chọn nhân viên để phân vào cơ sở" rules={[{ required: true, message: 'Chọn ít nhất một nhân viên' }]}>
         <Select mode="multiple" showSearch optionFilterProp="label" placeholder="Tìm theo tên hoặc mã nhân viên" options={(people.data || []).filter(p => p.trangthai).map(p => ({ value: p.manv, label: `${p.hoten} · #${p.manv} · ${p.role}` }))} /></Form.Item><Reason />
-        <Space wrap><Button htmlType="submit" loading={busy}>Thêm nhân viên đã chọn</Button><Button disabled={busy || people.loading || !!people.error} onClick={async () => {
+        <Space wrap><Button htmlType="submit" loading={busy}>Phân nhân viên đã chọn</Button><Button disabled={busy || people.loading || !!people.error} onClick={async () => {
           try { const values = await memberForm.validateFields(['reason']);
-            modal.confirm({ title: `Thêm tất cả nhân viên vào ${assigning?.name}?`, content: 'Cấp cơ sở cho mọi nhân viên đang hoạt động. Quyền duyệt công hiện có được giữ nguyên; nhân viên mới thêm không tự có quyền quản lý.', okText: 'Thêm tất cả', cancelText: 'Hủy', onOk: () => perform(async () => { await post(`/api/admin/branches/${assigning!.id}/members`, { all_active: true, reason: values.reason }); }) });
+            modal.confirm({ title: `Chuyển tất cả nhân viên vào ${assigning?.name}?`, content: 'Mỗi người sẽ thuộc cơ sở này và rời cơ sở cũ. Tất cả tài khoản có vai trò Quản lý tự có quyền quản lý tại đây.', okText: 'Chuyển tất cả', cancelText: 'Hủy', onOk: () => perform(async () => { await post(`/api/admin/branches/${assigning!.id}/members`, { all_active: true, reason: values.reason }); }) });
           } catch { /* Form displays its validation message. */ }
-        }}>Thêm tất cả nhân viên hiện có</Button></Space></Form>
-      <p className="muted">Nhân viên được tạo mới sau này cần được cấp cơ sở tại đây. Quyền quản lý cơ sở được đặt riêng cho từng quản lý.</p>
-      <h2 className="section-title">Quyền quản lý cơ sở</h2>
-      <Form name="branch-manager" layout="vertical" initialValues={{ can_manage: false }} disabled={busy} onFinish={values => perform(async () => {
-        await api(`/api/admin/branches/${assigning!.id}/members/${values.staff_id}`, { method: 'PUT', body: JSON.stringify(values) });
-      })}><Form.Item name="staff_id" label="Người quản lý" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={(people.data || []).filter(p => p.trangthai && ['admin', 'manager'].includes(p.role)).map(p => ({ value: p.manv, label: p.hoten }))} /></Form.Item>
-        <Form.Item name="can_manage" label="Cho phép duyệt công" valuePropName="checked"><Switch /></Form.Item><Reason /><Button htmlType="submit" loading={busy}>Lưu quyền quản lý</Button></Form>
+        }}>Chuyển tất cả nhân viên hiện có</Button></Space></Form>
+      <p className="muted">Có thể phân nhiều quản lý vào cùng cơ sở. Quyền quản lý tự áp dụng theo vai trò, không cần bật hoặc duyệt riêng.</p>
       <h2 className="section-title">Gắn ca vào cơ sở</h2><Form name="branch-shift" form={shiftForm} layout="vertical" onFinish={values => perform(async () => {
         await api(`/api/admin/shifts/${values.shift_id}/branch`, { method: 'PUT', body: JSON.stringify({ branch_id: assigning!.id, reason: values.reason }) });
       })}><Form.Item name="shift_id" label="Mã ca làm" rules={[{ required: true }]}><InputNumber min={1} precision={0} /></Form.Item><Reason />
@@ -337,21 +357,31 @@ export function Branches({ me }: { me: Me }) {
 
 function TagStatus({ enabled }: { enabled: boolean }) { return <span className={enabled ? 'enabled-label' : 'muted'}>{enabled ? 'GPS đã bật' : 'GPS chưa bật'}</span>; }
 
-export function Audit() {
-  const [page, setPage] = useState(1);
-  const r = useResource<Page<{ id: number; actor_id: number; action: string; entity_type: string; entity_id: number; reason: string; created_at: string; before: unknown; after: unknown }>>(`/api/admin/operations/audit?page=${page}`);
+export function Audit({ me }: { me: Me }) {
+  const [filters, setFilters] = useQuery();
+  const setPage = (page: number) => setFilters({ page });
+  const people = useResource<{ manv: number; hoten: string }[]>('/api/admin/staff/list-all');
+  const r = useResource<Page<{ id: number; actor_id: number; actor_name: string | null; action: string; entity_type: string; entity_id: number; reason: string; created_at: string; before: unknown; after: unknown }>>(`/api/admin/operations/audit?${filters}`);
   const [selected, setSelected] = useState<NonNullable<typeof r.data>['items'][number]>();
   return <>{title('Nhật ký thay đổi', 'Ai thực hiện, thời điểm, lý do và dữ liệu trước/sau.')}
+    <div className="operation-filters">{me.user.role === 'admin' && <label>Cơ sở<BranchFilter me={me} unassigned={false} value={filters.get("branch_id") || ""} onChange={v => setFilters({ branch_id: v || null, page: null })} /></label>}
+      <label>Người thực hiện<Select aria-label="Lọc người thực hiện" showSearch allowClear optionFilterProp="label" loading={people.loading} value={Number(filters.get('actor_id')) || undefined} onChange={actor_id => setFilters({ actor_id: actor_id || null, page: null })} options={people.data?.map(p => ({ value: p.manv, label: `${p.hoten} · NV #${p.manv}` }))} /></label>
+      <label>Loại thao tác<Select aria-label="Lọc loại thao tác" showSearch allowClear optionFilterProp="label" value={filters.get('action') || undefined} onChange={action => setFilters({ action: action || null, page: null })} options={Object.entries(auditActions).map(([value, label]) => ({ value, label }))} /></label>
+      <label>Từ ngày<DateInput type="date" value={filters.get('from_date') || ''} onChange={e => setFilters({ from_date: e.target.value || null, page: null })} /></label>
+      <label>Đến ngày<DateInput type="date" value={filters.get('to_date') || ''} onChange={e => setFilters({ to_date: e.target.value || null, page: null })} /></label>
+      <Button onClick={() => setFilters({ actor_id: null, action: null, from_date: null, to_date: null, page: null })}>Xóa bộ lọc</Button>
+    </div>
     <ResourceState {...r} empty={!r.data?.items.length} />
-    <div className="mobile-cards">{r.data?.items.map(item => <Card key={item.id} className="small-card"><b>{item.action}</b><p>{dateLabel(item.created_at)} · {time(item.created_at)} · Người thực hiện #{item.actor_id}</p>
+    <div className="mobile-cards">{r.data?.items.map(item => <Card key={item.id} className="small-card"><b>{auditActionLabel(item.action)}</b><p>{dateLabel(item.created_at)} · {time(item.created_at)} · {item.actor_name || 'Người dùng không còn trong danh sách'} · NV #{item.actor_id}</p>
       <p>{item.reason}</p><Button onClick={() => setSelected(item)}>Xem thay đổi</Button></Card>)}</div>
     <Table className="desktop-table" rowKey="id" dataSource={r.data?.items} pagination={false} scroll={{ x: 640 }} columns={[
       { title: 'Thời điểm', render: (_, item) => `${dateLabel(item.created_at)} ${time(item.created_at)}` },
-      { title: 'Người thực hiện', dataIndex: 'actor_id' }, { title: 'Thao tác', dataIndex: 'action' }, { title: 'Lý do', dataIndex: 'reason' },
+      { title: 'Người thực hiện', render: (_, item) => <>{item.actor_name || 'Người dùng không còn trong danh sách'}<div className="muted">NV #{item.actor_id}</div></> }, { title: 'Thao tác', dataIndex: 'action', render: auditActionLabel }, { title: 'Lý do', dataIndex: 'reason' },
       { title: '', render: (_, item) => <Button onClick={() => setSelected(item)}>Xem thay đổi</Button> }
     ]} /><Pager data={r.data} setPage={setPage} />
     <Drawer title="Chi tiết nhật ký" width={620} open={!!selected} onClose={() => setSelected(undefined)}>
-      <Descriptions column={1} items={[{ key: 'actor', label: 'Người thực hiện', children: selected?.actor_id },
+      <Descriptions column={1} items={[{ key: 'actor', label: 'Người thực hiện', children: `${selected?.actor_name || 'Người dùng không còn trong danh sách'} · NV #${selected?.actor_id}` },
+        { key: 'action', label: 'Mã thao tác', children: selected?.action },
         { key: 'reason', label: 'Lý do', children: selected?.reason }]} /><h3>Trước thay đổi</h3><pre>{JSON.stringify(selected?.before, null, 2)}</pre>
       <h3>Sau thay đổi</h3><pre>{JSON.stringify(selected?.after, null, 2)}</pre>
     </Drawer>

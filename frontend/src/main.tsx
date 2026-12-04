@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, Badge, Button, ConfigProvider, Dropdown, Result } from 'antd';
-import viVN from 'antd/locale/vi_VN';
+import viVN from 'antd/es/locale/vi_VN';
 import { ResourceState, useResource } from './components';
 import type { Me } from './types';
 import './style.css';
 import { isPlainClick, navigate, useLocation } from './router';
 import { AdminShell } from './admin/AdminShell';
+import NavIcon from './admin/NavIcon';
 import { normalizePath } from './admin/navigation';
 import { useChatConversations } from './chat-state';
 import { expireSession, logout } from './session';
@@ -56,8 +57,8 @@ function adminScreen(me: Me, path: string): React.ReactNode {
   if (path.startsWith('/admin/operations/')) {
     if (!canManage) return <Result status="403" title="Không có quyền truy cập" subTitle="Màn này dành cho quản lý công và lương."
       extra={<Button href="/employee/attendance">Ca của tôi</Button>} />;
-    const screens: Record<string, React.ReactNode> = { dashboard: <Dashboard />, attendance: <ReviewAttendance />,
-      adjustments: <ReviewAdjustments />, payroll: <Payroll me={me} />, branches: <Branches me={me} />, audit: <Audit /> };
+    const screens: Record<string, React.ReactNode> = { dashboard: <Dashboard />, attendance: <ReviewAttendance me={me} />,
+      adjustments: <ReviewAdjustments me={me} />, payroll: <Payroll me={me} />, branches: <Branches me={me} />, audit: <Audit me={me} /> };
     return screens[path.slice('/admin/operations/'.length)];
   }
   if (me.features.admin_catalog && path.startsWith('/admin/packages/')) return <AdminPackagePage me={me} path={path} />;
@@ -80,7 +81,7 @@ function EmployeePortal({ me, path }: { me: Me; path: string }) {
     history: <History />, income: <Income />, account: <Account me={me} /> };
   const adminHome = me.features.business_portal ? '/admin/dashboard' : '/admin/operations';
   return <div className="portal employee-portal">
-    <header className="portal-header"><a className="brand" href="/employee/attendance"><span className="brand-mark">B</span><b>Bin Spa</b></a>
+    <header className="portal-header"><a className="brand" href="/employee/attendance"><span className="brand-mark"><NavIcon name="brand" /></span><b>Bin Spa</b></a>
       <div className="header-actions"><span className="user-name">{me.user.name}</span>
         {me.features.admin_care && <a className="chat-inbox-link" href="/admin/chat">Tin nhắn <Badge count={chat.totalUnread} overflowCount={99} /></a>}
         <a className="employee-profile-link" href="/admin/profile">Trang cá nhân</a>
@@ -151,6 +152,6 @@ class ScreenBoundary extends React.Component<{ children: React.ReactNode }, { fa
 createRoot(document.getElementById('root')!).render(<React.StrictMode><ConfigProvider locale={viVN} theme={{
   token: { colorPrimary: '#16675b', colorLink: '#16675b', colorText: '#20352f', colorBgLayout: '#f5f7f6', colorBorder: '#dbe3df',
     borderRadius: 10, fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif', fontSize: 15,
-    controlHeight: 44, colorError: '#b42318' }, components: { Button: { primaryShadow: 'none' }, Card: { boxShadow: 'none' },
-    Menu: { itemHeight: 44, itemSelectedBg: '#e9f3ef', itemSelectedColor: '#16675b', subMenuItemBg: '#fff' } }
+    colorTextSecondary: '#52645d', colorTextDescription: '#52645d', colorTextPlaceholder: '#697a72', controlHeight: 44, colorError: '#b42318' }, components: { Button: { primaryShadow: 'none' }, Card: { boxShadow: 'none' },
+    Statistic: { contentFontSize: 26 }, Table: { cellPaddingBlock: 12 }, Menu: { itemHeight: 44, itemSelectedBg: '#e9f3ef', itemSelectedColor: '#16675b', subMenuItemBg: '#fff' } }
 }}><App><ScreenBoundary><Root /></ScreenBoundary></App></ConfigProvider></React.StrictMode>);

@@ -1,3 +1,4 @@
+from ..services import branch_scope
 # app/routes/analytics_bp.py
 """
 Analytics Blueprint - Cung cấp API báo cáo, biểu đồ Chart.js và KPI cho Spa.
@@ -24,6 +25,8 @@ def get_revenue_timeseries():
     try:
         data = analytics_service.revenue_timeseries(from_date, to_date, group_by=group_by)
         return jsonify(data), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy revenue timeseries: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi lấy dữ liệu doanh thu"}), 500
@@ -39,6 +42,8 @@ def get_appointment_stats():
     try:
         data = analytics_service.appointment_stats(from_date, to_date)
         return jsonify(data), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy appointment stats: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi lấy thống kê lịch hẹn"}), 500
@@ -54,6 +59,8 @@ def get_average_invoice():
     try:
         data = analytics_service.average_invoice(from_date, to_date)
         return jsonify(data), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy average invoice: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi tính giá trị trung bình"}), 500
@@ -75,6 +82,8 @@ def get_top_services():
     try:
         data = analytics_service.top_services(from_date, to_date, limit=limit)
         return jsonify(data), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy top services: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi lấy top dịch vụ"}), 500
@@ -90,6 +99,8 @@ def get_new_customers():
     try:
         data = analytics_service.new_customers(from_date, to_date)
         return jsonify(data), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy new customers: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi lấy dữ liệu khách hàng mới"}), 500
@@ -104,6 +115,8 @@ def get_kpi_cards():
     try:
         data = analytics_service.get_kpi_cards(target_date)
         return jsonify(data), 200
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy KPI cards: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi tính toán chỉ số KPI"}), 500
@@ -118,6 +131,8 @@ def get_summary():
         return jsonify(data), 200
     except ValueError:
         return jsonify({"success": False, "msg": "Ngày không hợp lệ (YYYY-MM-DD)"}), 400
+    except branch_scope.BranchError:
+        raise
     except Exception as e:
         current_app.logger.error(f"Lỗi lấy analytics summary: {e}", exc_info=True)
         return jsonify({"success": False, "msg": "Lỗi tính toán chỉ số"}), 500

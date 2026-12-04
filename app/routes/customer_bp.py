@@ -16,13 +16,23 @@ from ..services.spa_information import public_locations
 customer_bp = Blueprint('customer', __name__)
 
 
+@customer_bp.get('/api/customer-language/en')
+def customer_english_catalog():
+    from ..services.customer_language import english_catalog
+    response = jsonify(english_catalog())
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @customer_bp.app_context_processor
 def customer_ui_context():
     # Package pages belong to a separate blueprint but share the customer layout.
     eligible = request.blueprint in ('customer', 'skin') or request.endpoint == 'packages.package_page'
     account = customer_account_assets() if request.endpoint == 'customer.profile' else None
     assets = account if request.endpoint == 'customer.profile' else customer_public_assets() if eligible else None
-    return {'customer_ui_assets': assets}
+    from ..time_utils import vn_now
+    return {'customer_ui_assets': assets, 'spa_contact_locations': public_locations(),
+            'spa_current_year': vn_now().year}
 
 @customer_bp.route('/')
 def index():

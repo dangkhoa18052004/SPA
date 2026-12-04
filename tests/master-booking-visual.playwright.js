@@ -10,7 +10,7 @@ async page=>{
     await page.screenshot({path:`output/refactor-2026-10-19/visual-before-after/${before?'before-head':'after-matched'}-booking-top-390.png`});
     if(!before)await page.getByTestId('booking-summary-open').click();
     const select=page.locator('[data-treatment-service="1"]');await select.scrollIntoViewIfNeeded();await page.screenshot({path:`output/refactor-2026-10-19/visual-before-after/${before?'before-head':'after-matched'}-booking-source-390.png`});
-    const value=await select.locator('option').nth(1).getAttribute('value');await select.selectOption(value);await select.selectOption('');
+    if(before){const value=await select.locator('option').nth(1).getAttribute('value');await select.selectOption(value);await select.selectOption('');}else{await select.getByRole('radio',{name:/Dùng buổi trong gói/}).first().check();await select.getByRole('radio',{name:/Thanh toán từng lần/}).check();}
     if(!before)await page.keyboard.press('Escape');checks.push({before,selectors:await select.count()});
   }
   return {checks,sameFixture:true,noMutation:true};

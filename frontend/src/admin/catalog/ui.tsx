@@ -10,7 +10,7 @@ export function DeleteCatalogButton({ url, name, description, onDeleted, size = 
   const { modal, message } = App.useApp();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  return <Button danger size={size} loading={busy} aria-label={`Xóa ${name}`} onClick={() => {
+  return <Button type="text" size={size} loading={busy} aria-label={`Xóa ${name}`} onClick={() => {
     const dialog = modal.confirm({
       title: `Xóa “${name}”?`, content: description, okText: 'Xóa', cancelText: 'Hủy', okButtonProps: { danger: true },
       onOk: async () => {

@@ -1,110 +1,15 @@
 {% extends "customer/layout.html" %}
-
-{% block title %}Bin Spa - Tìm về nhịp nghỉ vừa vặn{% endblock %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/customers/home-promotion.css', v='2.1') }}">
-{% endblock %}
-
-{% block body_class %}home-promotion-page{% endblock %}
-
+{% block title %}Bin Spa · Một khoảng nghỉ, dành riêng cho bạn{% endblock %}
+{% block body_class %}spa-home{% endblock %}
 {% block content %}
-    <!-- Homepage promotion -->
-    <section id="home" class="home-promotion" aria-label="Ưu đãi chăm sóc da Bin Spa">
-        <h1 class="home-promotion-title">Ưu đãi chăm sóc da tại Bin Spa</h1>
-        <div class="home-promotion-banner">
-            <img class="home-promotion-image" src="{{ url_for('static', filename='images/home-promotion.png', v='2') }}"
-                 alt="Bin Spa ưu đãi chăm sóc da giảm đến 30%, soi da miễn phí và tặng voucher cho khách hàng mới"
-                 width="1672" height="941" fetchpriority="high">
-            <div class="home-promotion-actions">
-                <a href="/services" class="home-promotion-button home-promotion-services">
-                    <i class="fas fa-globe" aria-hidden="true"></i><span>Xem tất cả dịch vụ</span>
-                </a>
-                <a href="/appointments/create" class="home-promotion-button home-promotion-booking">
-                    <span>Đặt lịch ngay</span><span class="home-promotion-arrow" aria-hidden="true"></span>
-                </a>
-            </div>
-        </div>
-    </section>
-
-    <!-- Section 2: Services -->
-    <section id="services" class="services-section">
-        <div class="container">
-            <h2 class="section-title" data-lang-vi="Dịch vụ của chúng tôi" data-lang-en="Our Services">
-                Dịch vụ của chúng tôi
-            </h2>
-            <div class="services-grid" id="servicesGrid">
-                <!-- Services will be loaded dynamically -->
-            </div>
-            <div class="text-center" style="text-align: center; margin-top: 40px;">
-                <a href="/services" class="btn btn-outline" data-lang-vi="Xem toàn bộ dịch vụ" data-lang-en="View All Services">
-                    XEM TOÀN BỘ DỊCH VỤ
-                </a>
-            </div>
-        </div>
-    </section>
-
-    {# Unverified statistics/testimonials withheld in both UI modes; see baseline audit. #}
-    <!-- Section 3: About -->
-    <section id="about" class="about-section">
-        <div class="about-background">
-            <img src="{{ url_for('static', filename='images/about-bg.jpg') }}" alt="Bin Spa">
-        </div>
-        <div class="about-overlay"></div>
-        <div class="about-content">
-            <h2 class="section-title" data-lang-vi="Về Bin Spa" data-lang-en="About Bin Spa">Về Bin Spa</h2>
-            <p class="about-text" data-lang-vi="Bin Spa là không gian thư giãn lý tưởng, nơi bạn có thể tạm dừng nhịp sống hối hả để tìm lại sự cân bằng. Với đội ngũ kỹ thuật viên chuyên nghiệp và các liệu pháp thiên nhiên, chúng tôi cam kết mang đến trải nghiệm chăm sóc sức khỏe và sắc đẹp tuyệt vời nhất." 
-                data-lang-en="Bin Spa is the ideal relaxation space where you can pause your hectic life to regain balance. With a team of professional therapists and natural therapies, we are committed to bringing you the best health and beauty care experience.">
-                Bin Spa là không gian thư giãn lý tưởng, nơi bạn có thể tạm dừng nhịp sống hối hả để tìm lại sự cân bằng. 
-                Với đội ngũ kỹ thuật viên chuyên nghiệp và các liệu pháp thiên nhiên, chúng tôi cam kết mang đến 
-                trải nghiệm chăm sóc sức khỏe và sắc đẹp tuyệt vời nhất.
-            </p>
-            <button class="btn btn-primary" onclick="openChat()" data-lang-vi="Liên hệ với Spa" data-lang-en="Contact Spa">
-                <i class="fas fa-comments"></i> LIÊN HỆ VỚI SPA
-            </button>
-        </div>
-    </section>
-
-    <!-- Section 4: Contact & Map -->
-    <section id="contact" class="contact-section">
-        <div class="container">
-            <h2 class="section-title" data-lang-vi="Địa chỉ & Liên hệ" data-lang-en="Address & Contact">Địa chỉ & Liên hệ</h2>
-            <div class="contact-grid">
-                <!-- Map Column -->
-                <div class="map-column">
-                        <iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3920.7322916210596!2d106.6897328745161!3d10.67787556100489!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3175312a5bbfb9e9%3A0x165e2992aab63bd!2zVHLGsOG7nW5nIMSQ4bqhaSBo4buNYyBUw6BpIG5ndXnDqm4gJiBNw7RpIHRyxrDhu51uZyBUUCBI4buTIENow60gTWluaCAtIEPGoSBz4bufIE5ow6AgQsOo!5e0!3m2!1svi!2s!4v1762569765778!5m2!1svi!2s" 
-                        width="600" 
-                        height="450" 
-                        style="border:0;" 
-                        allowfullscreen="" 
-                        loading="lazy" 
-                        referrerpolicy="no-referrer-when-downgrade">
-                    </iframe>
-                </div>
-
-                <!-- Info Column -->
-                <div class="info-column">
-                    {% for location in spa_locations %}
-                    <div class="location-card">
-                        <h3>{{ location.name }}</h3>
-                        <div class="info-item">
-                            <i class="fas fa-map-marker-alt"></i>
-                            <a href="{{ location.map_url }}" target="_blank" rel="noopener">{{ location.address }}</a>
-                        </div>
-                        <div class="info-item">
-                            <i class="fas fa-phone"></i>
-                            <a href="tel:{{ location.phone }}">{{ location.phone_display }}</a>
-                        </div>
-                        <div class="info-item"><i class="fas fa-clock"></i><span>{{ location.hours }}</span></div>
-                    </div>
-                    {% endfor %}
-
-                    <div class="social-links">
-                        <a href="https://www.facebook.com/dangkhoa.18052004/" target="_blank" rel="noopener" aria-label="Facebook của Bin Spa"><i class="fab fa-facebook" aria-hidden="true"></i></a>
-                        <a href="https://www.instagram.com/dangkhoa_bin/" target="_blank" rel="noopener" aria-label="Instagram của Bin Spa"><i class="fab fa-instagram" aria-hidden="true"></i></a>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
+<section class="spa-hero container" aria-labelledby="home-title">
+  <div class="spa-hero-copy"><p class="spa-kicker"><span class="spa-kicker-line"></span> CHĂM SÓC THEO NHỊP CỦA BẠN</p><h1 id="home-title">Một khoảng nghỉ,<br><em>dành riêng</em><br>cho bạn.</h1><p class="spa-hero-description">Tạm gác những bận rộn. Khám phá dịch vụ bạn yêu thích và dành một buổi để chăm sóc bản thân.</p><div class="spa-hero-actions"><a href="/appointments/create" class="btn btn-primary">Đặt lịch chăm sóc</a><a href="/services" class="btn btn-outline">Khám phá dịch vụ</a></div><div class="spa-hero-footnote">{% include 'customer/_brand_icon.html' %}<span>Xem giá, chọn dịch vụ và giờ hẹn phù hợp.</span></div></div>
+  <figure class="spa-hero-image"><img src="{{ url_for('static', filename='images/about-bg.jpg') }}" width="1024" height="1024" alt="Gợi cảm hứng thư giãn với ánh chiều, hoa và mặt nước" fetchpriority="high"><figcaption><span>BIN SPA</span><strong>Chăm sóc & thư giãn</strong><small>Hình minh họa không gian thư giãn</small></figcaption></figure>
+</section>
+<div class="container"><section class="spa-reassurance" aria-label="Trải nghiệm đặt lịch"><div><i class="fas fa-spa" aria-hidden="true"></i><p><strong>Chọn điều bạn cần</strong><span>Dịch vụ và liệu trình trong một nơi</span></p></div><div><i class="far fa-clock" aria-hidden="true"></i><p><strong>Chủ động thời gian</strong><span>Khung giờ trống được cập nhật</span></p></div><div><i class="far fa-calendar-check" aria-hidden="true"></i><p><strong>Dễ theo dõi lịch hẹn</strong><span>Thông tin ngay trong tài khoản</span></p></div></section></div>
+<section id="services" class="services-section spa-home-services"><div class="container"><div class="spa-section-heading"><div><p class="spa-kicker">BẮT ĐẦU TỪ ĐIỀU BẠN CẦN</p><h2 class="section-title">Dịch vụ và giá</h2></div></div><div class="services-grid" id="servicesGrid" aria-label="Dịch vụ tại Bin Spa"></div><div class="spa-section-actions"><a class="btn btn-primary" href="/services">Xem toàn bộ dịch vụ</a></div></div></section>
+<section id="about" class="spa-about"><div class="container spa-about-grid"><div class="spa-about-symbol" aria-hidden="true"><svg viewBox="0 0 300 310" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M150 285V70M150 225c-75 0-111-54-108-105 68-1 109 41 108 105ZM150 176c66 0 100-47 98-92-62 0-101 35-98 92ZM150 116c-42-16-58-49-44-82 42 12 58 46 44 82Z"/><circle cx="150" cy="155" r="135" stroke-opacity=".25"/></svg><span>BIN SPA · CHĂM SÓC & THƯ GIÃN</span></div><div><p class="spa-kicker">KHÔNG GIAN CHO MỘT NHỊP NGHỈ</p><h2>Theo dõi từng buổi chăm sóc</h2><p>Giá và thời lượng được hiển thị trước khi đặt. Với liệu trình đã mua, bạn có thể kiểm tra số buổi còn lại, đang giữ và đã dùng trong tài khoản. Điểm và voucher được kiểm tra ở bước thanh toán.</p><div class="spa-about-links"><a class="btn btn-primary" href="/packages">Tìm hiểu gói chăm sóc</a><a class="spa-text-link" href="#contact">Ghé thăm Bin Spa</a></div></div></div></section>
+<section class="spa-home-packages container"><div class="spa-section-heading"><div><p class="spa-kicker">GÓI CHĂM SÓC</p><h2>Dịch vụ và số buổi rõ ràng</h2></div></div><div id="home-packages" aria-live="polite">Đang tải gói chăm sóc…</div><div class="spa-section-actions"><a class="btn btn-primary" href="/packages">Xem các gói dịch vụ</a></div></section>
+<section class="spa-booking-guide container" aria-labelledby="guide-title"><div class="spa-section-heading"><div><p class="spa-kicker">DỄ DÀNG CHO MỖI CUỘC HẸN</p><h2 id="guide-title">Đặt lịch trong 3 bước</h2></div></div><div class="spa-guide-grid"><article><i class="fas fa-leaf" aria-hidden="true"></i><h3>Tìm dịch vụ phù hợp</h3><p>Xem mô tả, giá và thời lượng. Chọn một hoặc nhiều dịch vụ cho buổi hẹn.</p></article><article><i class="far fa-calendar" aria-hidden="true"></i><h3>Chọn thời gian của bạn</h3><p>Xem khung giờ còn trống và lựa chọn nhân viên nếu bạn có nhu cầu.</p></article><article><i class="far fa-check-circle" aria-hidden="true"></i><h3>Kiểm tra & xác nhận</h3><p>Xem lại lựa chọn trước khi đặt. Theo dõi lịch và liệu trình trong tài khoản.</p></article></div><div class="spa-section-actions"><a class="btn btn-primary" href="/appointments/create">Bắt đầu đặt lịch</a></div></section>
+<section id="contact" class="contact-section spa-contact"><div class="container"><div class="spa-section-heading"><div><p class="spa-kicker">HẸN GẶP BẠN TẠI BIN SPA</p><h2 class="section-title">Cơ sở Bin Spa</h2></div></div><div class="spa-location-grid">{% for location in spa_locations %}<article class="spa-location"><div class="spa-location-content"><div class="spa-location-title"><span class="spa-location-icon"><i class="fas fa-map-marker-alt" aria-hidden="true"></i></span><h3>{{ location.name }}</h3></div><p>{{ location.address }}</p><dl><div><dt>Giờ mở cửa</dt><dd>{{ location.hours }}</dd></div>{% if location.phone %}<div><dt>Liên hệ</dt><dd><a href="tel:{{ location.phone }}">{{ location.phone_display }}</a></dd></div>{% endif %}</dl><a class="btn btn-outline" href="{{ location.map_url }}" target="_blank" rel="noopener">Xem đường đi</a></div><div class="spa-location-map"><iframe src="{{ location.map_embed_url }}" title="Bản đồ {{ location.name }}" width="640" height="380" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div></article>{% endfor %}</div></div></section>
 {% endblock %}

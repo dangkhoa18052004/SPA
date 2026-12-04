@@ -1,5 +1,7 @@
 (() => {
     'use strict';
+    // Select the page's existing API family; a staff login never changes a customer page.
+    const isAdmin = () => document.querySelector('[data-package-page="admin"]') !== null;
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const price = value => new Intl.NumberFormat('vi-VN', {style:'currency',currency:'VND'}).format(Number(value));
     const date = value => value ? new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '';
@@ -30,7 +32,17 @@
     function message(text) { const el=document.getElementById('packageMessage'); if(el) el.textContent=text; }
     const validity = months => months == null ? 'Vô thời hạn' : `${months} tháng từ khi kích hoạt`;
     const cover = p => `<img class="package-cover" src="${esc(p.image_url || '/static/images/default-package.svg')}" alt="${esc(p.tengoi)}" loading="lazy" onerror="this.onerror=null;this.src='/static/images/default-package.svg'">`;
-    const packageHtml = (p, saleBadge = '') => `<article class="package-panel package-card">${cover(p)}<div class="package-card-body">${saleBadge}<span class="package-badge">${Number(p.savings)>0?'Tiết kiệm '+price(p.savings):validity(p.validity_months)}</span><h3>${esc(p.tengoi)}</h3><p class="package-description">${esc(p.mota)}</p><ul class="package-service-list">${p.items.map(i=>`<li><span>${esc(i.tendv)}</span><strong>${i.total_sessions} buổi</strong><small>${price(i.regular_unit_price_snapshot)}/buổi${i.package_unit_value!=null?` · Giá trong gói: ${price(i.package_unit_value)}/buổi`:""}</small></li>`).join('')}</ul><p class="package-retail">Giá lẻ tổng: ${price(p.regular_total)}</p><p class="package-price">${price(p.giagoi)}</p>${Number(p.savings)>0?`<p class="package-saving">Tiết kiệm: ${price(p.savings)}</p>`:''}<p class="package-validity">${validity(p.validity_months)}</p></div>`;
+    const isGift = item => item.is_gift === true || (item.package_unit_value != null && Number(item.package_unit_value) === 0);
+    const benefitLabel = p => p.items?.some(isGift) ? 'Tổng giá trị ưu đãi' : 'Tiết kiệm';
+    const packageHtml = (p, saleBadge = '') => {
+        const gifts = p.items.filter(isGift), giftValue = gifts.reduce((sum, item) => sum + Number(item.regular_unit_price_snapshot) * item.total_sessions, 0);
+        return `<article class="package-panel package-card">${cover(p)}<div class="package-card-body">${saleBadge}<span class="package-badge">${Number(p.savings)>0?benefitLabel(p)+' '+price(p.savings):validity(p.validity_months)}</span><h3>${esc(p.tengoi)}</h3><p class="package-description">${esc(p.mota)}</p>
+        <ul class="package-service-list">${p.items.map(item => `<li><span>${esc(item.tendv)}</span><strong>${item.total_sessions} buổi${isGift(item) ? ' · Quà tặng 0đ' : ''}</strong><small>Giá lẻ: ${price(item.regular_unit_price_snapshot)}/buổi${isGift(item) ? ' · Miễn phí trong gói' : item.package_unit_value != null ? ` · Giá trong gói: ${price(item.package_unit_value)}/buổi` : ''}</small></li>`).join('')}</ul>
+        <p class="package-retail">Giá lẻ ${gifts.length ? 'dịch vụ và quà tặng' : 'tổng'}: ${price(p.regular_total)}</p><p class="package-price">${price(p.giagoi)}</p>
+        ${Number(p.savings)>0?`<p class="package-saving">${benefitLabel(p)}: ${price(p.savings)}</p>`:''}
+        ${gifts.length ? `<p class="package-benefit-breakdown">Giảm giá dịch vụ: ${price(Math.max(0, Number(p.regular_total) - giftValue - Number(p.giagoi)))} · Giá trị quà tặng: ${price(giftValue)}. Quà tặng không được phân bổ vào số tiền phải trả.</p>` : ''}
+        <p class="package-validity">${validity(p.validity_months)}</p></div></article>`;
+    };
     let pollTimer, pollCount=0;
     async function showPayment(purchase) {
         const panel=document.getElementById('packagePayment');
@@ -130,7 +142,9 @@
             sessionStorage.setItem(key,JSON.stringify({before:before.purchases.map(p=>p.id)}));
             // Khách mua online chỉ thanh toán VietQR (bán tiền mặt do nhân viên tạo tại quầy).
             sent=true;
-            const result=await api(`/api/packages/${id}/purchase`,'POST',{payment_method:'vietqr'});
+            const branch=document.getElementById('packageBranch');
+            if(branch&&!branch.value){sessionStorage.removeItem(key);sent=false;message('Vui lòng chọn cơ sở mua gói.');branch.focus();return;}
+            const result=await api(`/api/packages/${id}/purchase`,'POST',{payment_method:'vietqr',...(branch?{branch_id:Number(branch.value)}:{})});
             await showPayment(result.purchase);
             sessionStorage.removeItem(key);
         } catch(e){
@@ -146,7 +160,7 @@
     // Short listing cards; the existing full renderer remains for detail/admin.
     function packageSummaryHtml(p) {
         const items=p.items||[], sessions=items.reduce((sum,i)=>sum+Number(i.total_sessions||0),0);
-        return `<article class="package-panel package-card">${cover(p)}<div class="package-card-body"><h3>${esc(p.tengoi)}</h3><p class="package-description">${esc(p.mota)}</p><p>${items.length} dịch vụ · ${sessions} lượt</p><ul class="package-preview">${items.slice(0,3).map(i=>`<li>${esc(i.tendv)}</li>`).join('')}${items.length>3?`<li>+${items.length-3} dịch vụ khác</li>`:''}</ul><p class="package-price">${price(p.giagoi)}</p>${Number(p.savings)>0?`<p class="package-saving">Tiết kiệm ${price(p.savings)}</p>`:''}<p class="package-validity">${validity(p.validity_months)}</p></div>`;
+        return `<article class="package-panel package-card">${cover(p)}<div class="package-card-body"><h3>${esc(p.tengoi)}</h3><p class="package-description">${esc(p.mota)}</p><p>${items.length} dịch vụ · ${sessions} lượt</p><ul class="package-preview">${items.slice(0,3).map(i=>`<li>${esc(i.tendv)}</li>`).join('')}${items.length>3?`<li>+${items.length-3} dịch vụ khác</li>`:''}</ul><p class="package-price">${price(p.giagoi)}</p>${Number(p.savings)>0?`<p class="package-saving">${benefitLabel(p)} ${price(p.savings)}</p>`:''}<p class="package-validity">${validity(p.validity_months)}</p></div>`;
     }
     let packageCatalogTimer;
     async function loadCustomerPackages() {
@@ -171,8 +185,10 @@
                 function sync(){const u=new URL(location.href);for(const [k,v,f] of [['search',search.value.trim(),''],['sort',sort.value,'default'],['page',String(current),'1']]){v===f?u.searchParams.delete(k):u.searchParams.set(k,v);}if(u.href!==location.href)history.pushState(null,'',u.pathname+u.search+u.hash);}
                 function render(){
                     const term=search.value.trim().toLocaleLowerCase('vi');
-                    const rows=packages.filter(p=>!term||[p.tengoi,p.mota,...p.items.map(i=>i.tendv)].join(' ').toLocaleLowerCase('vi').includes(term));
-                    const comparators={'price-asc':(a,b)=>Number(a.giagoi)-Number(b.giagoi)||a.magoi-b.magoi,'price-desc':(a,b)=>Number(b.giagoi)-Number(a.giagoi)||a.magoi-b.magoi,'name-asc':(a,b)=>a.tengoi.localeCompare(b.tengoi,'vi')||a.magoi-b.magoi,'name-desc':(a,b)=>b.tengoi.localeCompare(a.tengoi,'vi')||a.magoi-b.magoi};
+                    const text=value=>window.CustomerLanguage?.t(value||'')||value||'';
+                    const rows=packages.filter(p=>!term||[p.tengoi,p.mota,...p.items.map(i=>i.tendv)].flatMap(value=>[value,text(value)]).join(' ').toLocaleLowerCase('vi').includes(term));
+                    const locale=window.CustomerLanguage?.get()==='en'?'en':'vi';
+                    const comparators={'price-asc':(a,b)=>Number(a.giagoi)-Number(b.giagoi)||a.magoi-b.magoi,'price-desc':(a,b)=>Number(b.giagoi)-Number(a.giagoi)||a.magoi-b.magoi,'name-asc':(a,b)=>text(a.tengoi).localeCompare(text(b.tengoi),locale)||a.magoi-b.magoi,'name-desc':(a,b)=>text(b.tengoi).localeCompare(text(a.tengoi),locale)||a.magoi-b.magoi};
                     if(comparators[sort.value])rows.sort(comparators[sort.value]);
                     const total=rows.length,pages=Math.ceil(total/9);current=Math.min(current,pages||1);
                     root.innerHTML=total?rows.slice((current-1)*9,current*9).map(card).join(''):'<div class="package-empty" role="status">Không tìm thấy gói dịch vụ. Hãy thử xóa bộ lọc.</div>';bindBuy();
@@ -187,6 +203,7 @@
                 }
                 const update=()=>{current=1;render();sync();};
                 search.oninput=()=>{clearTimeout(packageCatalogTimer);packageCatalogTimer=setTimeout(update,300);};sort.onchange=update;
+                window.addEventListener('spa:languagechange',render);
                 document.getElementById('packageClear').onclick=()=>{clearTimeout(packageCatalogTimer);search.value='';sort.value='default';update();};
                 window.addEventListener('popstate',()=>{clearTimeout(packageCatalogTimer);restore();render();});restore();render();
             }

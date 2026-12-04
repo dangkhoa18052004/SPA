@@ -147,6 +147,10 @@ def create_app(config_overrides=None):
 
     app.register_blueprint(dashboard_api_bp, url_prefix='/api/dashboard')
     app.register_blueprint(customer_bp, url_prefix='/')
+    from .routes.ui_preview_bp import ui_preview_bp
+    app.register_blueprint(ui_preview_bp)
+    from .routes.ui_staff_preview_bp import ui_staff_preview_bp
+    app.register_blueprint(ui_staff_preview_bp)
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
     app.register_blueprint(profile_bp, url_prefix="/api/profile")
     app.register_blueprint(chat_bp, url_prefix="/api/chat")

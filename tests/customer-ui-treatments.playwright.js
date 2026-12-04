@@ -124,7 +124,7 @@ async page => {
   await page.locator('[data-treatment-detail="101"]').click();
   await page.locator('a[href="/appointments/create?treatment=101&service=1&item=9"]').click();
   await page.locator('[data-treatment-service="1"]').waitFor();
-  assert(await page.locator('[data-treatment-service="1"]').inputValue()==='9','Booking did not keep the gifted treatment item');
+  assert(await page.locator('[data-treatment-service="1"] input:checked').inputValue()==='9','Booking did not keep the gifted treatment item');
   checks.push('Gift booking deep link preserves treatment/service/item selection');
   await page.goto(base+'/profile?ui=legacy#treatments');
   await page.locator('#myTreatments .customer-treatment').first().waitFor();

@@ -6,7 +6,7 @@ export type Usage = { mathe: number; the_item_id: number; madv: number; quantity
 export type Slot = { time: string; available: boolean };
 export type Slots = { date: string; slots: Slot[]; suggestions?: { date: string; time: string }[]; duration_minutes: number; day_status: string };
 export type Staff = { manv: number; hoten: string; chucvu: string; available: boolean; message: string };
-export type Booking = { malh: number; ngaygio: string; trangthai: string; nhanvien: string | null; end_time?: string; invoice_id: number | null };
+export type Booking = { malh: number; branch_id?: number | null; ngaygio: string; trangthai: string; nhanvien: string | null; end_time?: string; invoice_id: number | null };
 
 export const localDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 export const money = (value: number | string) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(Number(value));

@@ -21,11 +21,18 @@
         const value = reward.reward_type === 'voucher_percent' ? pct(reward.percentage_value) + (reward.max_discount_amount ? ` (tối đa ${money(reward.max_discount_amount)})` : '') : money(reward.reward_value);
         return `Giảm ${value} · ${minimum ? 'Đơn từ '+money(minimum) : 'Không yêu cầu đơn tối thiểu'} · ${scopes[reward.apply_to || 'both']}`;
     }
+    function rewardTitle(reward) {
+        if (reward.reward_type === 'physical_gift') return reward.name;
+        return reward.reward_type === 'voucher_percent' ? `Giảm ${pct(reward.percentage_value)}` : `Giảm ${money(reward.reward_value)}`;
+    }
     function summary(data) {
+        const total=Number(data.payable_amount ?? data.tongtien ?? data.amount ?? 0);
+        const paid=['paid','Đã thanh toán'].includes(data.status ?? data.trangthai);
+        const cancelled=['cancelled','failed','Đã hủy'].includes(data.status ?? data.trangthai);
         return `<p>Tạm tính: ${money(data.original_total ?? data.tongtien ?? data.amount)}</p>`+
             (Number(data.reward_discount) ? `<p>Voucher: −${money(data.reward_discount)}</p>` : '')+
             (Number(data.loyalty_discount) ? `<p>Đang dùng ${esc(data.points_used)} điểm · Giảm bằng điểm: −${money(data.loyalty_discount)}</p>` : '')+
-            `<p><strong>Cần thanh toán: ${money(data.payable_amount ?? data.tongtien ?? data.amount)}</strong></p>`+
+            `<p>Tổng thanh toán: ${money(total)}</p><p>Đã trả: ${money(paid ? total : 0)}</p><p><strong>Còn phải trả: ${money(paid || cancelled ? 0 : total)}</strong></p>`+
             (data.points_earned ? `<p>Điểm tích được: +${esc(data.points_earned)}</p>` : '');
     }
     async function mount(root, base, makh, changed) {
@@ -109,9 +116,9 @@
             const total = Number(state.original_total);
             const option = v => {
                 const minimum = Number(v.reward.minimum_spend || 0), short = minimum > total;
-                return `<label class="loyalty-voucher-option"><input type="radio" name="voucher-${revision}-${esc(base)}" data-voucher value="${v.id}" ${short?'disabled':''}><span><strong>${esc(v.reward.name)}</strong><span>${esc(v.code)}</span><small>${esc(voucherTerms(v.reward))}${short?' · Chưa đạt đơn tối thiểu':''}</small></span></label>`;
+                return `<label class="loyalty-voucher-option"><input type="radio" name="voucher-${revision}-${esc(base)}" data-voucher value="${v.id}" ${short?'disabled':''}><span><strong>${esc(rewardTitle(v.reward))}</strong><span>${esc(v.code)}</span><small>${esc(voucherTerms(v.reward))}${short?' · Chưa đạt đơn tối thiểu':''}</small></span></label>`;
             };
-            section.innerHTML = state.reward_redemption_id ? `<p data-applied-voucher>Voucher đang áp dụng: ${esc(state.reward_name)} · ${esc(state.reward_code)}</p><button type="button" class="btn btn-secondary" data-remove-voucher>Bỏ voucher</button>` :
+            section.innerHTML = state.reward_redemption_id ? `<p data-applied-voucher>Voucher đang áp dụng: ${esc(state.reward_code)} · Giảm ${money(state.reward_discount || 0)}</p><button type="button" class="btn btn-secondary" data-remove-voucher>Bỏ voucher</button>` :
                 vouchers.length ? `<fieldset class="loyalty-voucher-list"><legend>Ưu đãi của khách</legend>${vouchers.map(option).join('')}</fieldset><button type="button" class="btn btn-secondary" data-apply-voucher>Áp dụng voucher</button>` : '';
             const apply = section.querySelector('[data-apply-voucher]');
             if (apply) apply.onclick=run(async()=>{
@@ -178,5 +185,5 @@
         };
         await mount(dialog.querySelector('[data-editor]'),base,null,refresh);
     }
-    window.LoyaltyPayment={api,mount,summary,money,esc,voucherTerms,openCustomerInvoice};
+    window.LoyaltyPayment={api,mount,summary,money,esc,voucherTerms,rewardTitle,openCustomerInvoice};
 })();

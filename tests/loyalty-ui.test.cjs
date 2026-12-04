@@ -53,12 +53,12 @@ test('voucher picker shows terms, disables vouchers under the minimum and hides 
         voucher(3,{name:'V-pkg',minimum_spend:'0.00',apply_to:'package_purchase'}),voucher(4,{name:'V-legacy'}),
         {id:5,code:'BIN-5',status:'available',reward:{reward_type:'physical_gift',name:'Khăn'}}];
     const {vouchersHtml}=await mountPayment('/api/payment/invoices/31',{vouchers});
-    assert.match(plainText(vouchersHtml),/V50.*BIN-1.*Giảm 50\.000\s₫ · Không yêu cầu đơn tối thiểu · Cả hai/);
+    assert.match(plainText(vouchersHtml),/Giảm 50\.000\s₫.*BIN-1.*Giảm 50\.000\s₫ · Không yêu cầu đơn tối thiểu · Cả hai/);
     assert.match(vouchersHtml,/data-voucher value="2" disabled/);
-    assert.match(plainText(vouchersHtml),/V-min.*BIN-2.*Giảm 50\.000\s₫ · Đơn từ 600\.000\s₫ · Hóa đơn dịch vụ · Chưa đạt đơn tối thiểu/);
-    assert.ok(vouchersHtml.includes('V-legacy')&&!vouchersHtml.includes('V-pkg')&&!vouchersHtml.includes('Khăn'),vouchersHtml);
+    assert.match(plainText(vouchersHtml),/Giảm 50\.000\s₫.*BIN-2.*Giảm 50\.000\s₫ · Đơn từ 600\.000\s₫ · Hóa đơn dịch vụ · Chưa đạt đơn tối thiểu/);
+    assert.ok(vouchersHtml.includes('BIN-4')&&!vouchersHtml.includes('BIN-3')&&!vouchersHtml.includes('Khăn'),vouchersHtml);
     const applied=await mountPayment('/api/payment/invoices/31',{vouchers,extra:{reward_redemption_id:1,reward_name:'V50',reward_code:'BIN-1'}});
-    assert.match(applied.vouchersHtml,/Voucher đang áp dụng: V50 · BIN-1/);
+    assert.match(applied.vouchersHtml,/Voucher đang áp dụng: BIN-1 · Giảm/);
     assert.ok(applied.vouchersHtml.includes('data-remove-voucher')&&!applied.vouchersHtml.includes('<select'));
 });
 
@@ -84,7 +84,7 @@ test('reward store card shows voucher value, scope, minimum, validity and stock'
     const {rewardCard}=customerRender();
     const voucher={id:1,name:'VOUCHER 50.000Đ',description:'Giảm trực tiếp',reward_type:'voucher_amount',points_cost:200,reward_value:'50000.00',apply_to:'both',minimum_spend:'200000.00',validity_days:30,stock:5};
     const text=plainText(rewardCard(voucher,500));
-    for(const expected of [/VOUCHER 50\.000Đ/,/Giảm trực tiếp/,/Điểm cần đổi 200 điểm/,/Giảm 50\.000\s₫/,/Áp dụng Dịch vụ và gói/,/Đơn tối thiểu 200\.000\s₫/,/Hạn 30 ngày sau khi đổi/,/Còn 5 quà/,/Đổi ngay/])assert.match(text,expected);
+    for(const expected of [/Giảm 50\.000\s₫/,/Giảm 50\.000\s₫ khi thanh toán/,/Điểm cần đổi 200 điểm/,/Giảm 50\.000\s₫/,/Áp dụng Dịch vụ và gói/,/Đơn tối thiểu 200\.000\s₫/,/Hạn 30 ngày sau khi đổi/,/Còn 5 quà/,/Đổi ngay/])assert.match(text,expected);
     const scoped=plainText(rewardCard({...voucher,apply_to:'service_invoice',minimum_spend:'0.00',validity_days:null,stock:null},500));
     assert.match(scoped,/Áp dụng Hóa đơn dịch vụ.*Đơn tối thiểu Không yêu cầu.*Hạn Không hết hạn.*Còn quà/);
     assert.match(plainText(rewardCard({...voucher,apply_to:'package_purchase'},500)),/Áp dụng Mua gói dịch vụ/);
@@ -101,7 +101,7 @@ test('my rewards card shows code, value, scope, minimum, dates and status labels
     const offer={id:9,code:'BIN-ABC',status:'available',points_spent:200,redeemed_at:'2026-10-04T03:00:00Z',expires_at:'2026-11-03T03:00:00Z',
         reward:{name:'Voucher 50k',reward_type:'voucher_amount',reward_value:'50000.00',apply_to:'service_invoice',minimum_spend:'300000.00'}};
     const text=plainText(offerCard(offer));
-    for(const expected of [/Voucher 50k/,/Có thể sử dụng/,/Mã ưu đãi: BIN-ABC/,/Giảm 50\.000\s₫/,/Áp dụng Hóa đơn dịch vụ/,/Đơn tối thiểu 300\.000\s₫/,/Ngày đổi 10:00:00 4\/10\/2026/,/Hạn dùng 10:00:00 3\/11\/2026/,/thanh toán hóa đơn dịch vụ từ 300\.000\s₫/])assert.match(text,expected);
+    for(const expected of [/Giảm 50\.000\s₫/,/Có thể sử dụng/,/Mã ưu đãi: BIN-ABC/,/Giảm 50\.000\s₫/,/Áp dụng Hóa đơn dịch vụ/,/Đơn tối thiểu 300\.000\s₫/,/Ngày đổi 10:00:00 4\/10\/2026/,/Hạn dùng 10:00:00 3\/11\/2026/,/thanh toán hóa đơn dịch vụ từ 300\.000\s₫/])assert.match(text,expected);
     assert.ok(!/cần nhập|Mã giảm giá/i.test(text),text);
     // Legacy snapshot without terms is usable everywhere with no minimum.
     assert.match(plainText(offerCard({...offer,reward:{name:'Cũ',reward_type:'voucher_amount',reward_value:'20000.00'}})),/Áp dụng Dịch vụ và gói.*Đơn tối thiểu Không yêu cầu/);
@@ -139,13 +139,30 @@ test('percent voucher card, offer and payment picker show percent, cap, scope an
     const {rewardCard,offerCard}=customerRender();
     const reward={id:7,name:'GIẢM 10%',description:'',reward_type:'voucher_percent',points_cost:300,reward_value:'0.00',percentage_value:'10.00',max_discount_amount:'100000.00',apply_to:'both',minimum_spend:'300000.00',validity_days:30,stock:null};
     const card=plainText(rewardCard(reward,500));
-    for(const expected of [/GIẢM 10%/,/Điểm cần đổi 300 điểm/,/Giảm 10%/,/Tối đa 100\.000\s₫/,/Áp dụng Dịch vụ và gói/,/Đơn tối thiểu 300\.000\s₫/,/Hạn 30 ngày sau khi đổi/])assert.match(card,expected);
+    for(const expected of [/Giảm 10%/,/Điểm cần đổi 300 điểm/,/Giảm 10%/,/Tối đa 100\.000\s₫/,/Áp dụng Dịch vụ và gói/,/Đơn tối thiểu 300\.000\s₫/,/Hạn 30 ngày sau khi đổi/])assert.match(card,expected);
     assert.ok(!/Giảm 0/.test(card),card);
     assert.match(plainText(rewardCard({...reward,percentage_value:'12.50',max_discount_amount:null},500)),/Giảm 12,5%.*Tối đa Không giới hạn/);
     const offer=plainText(offerCard({id:1,code:'BIN-P',status:'available',points_spent:300,redeemed_at:'2026-10-04T03:00:00Z',expires_at:null,reward}));
     assert.match(offer,/Giảm 10%.*Tối đa 100\.000\s₫.*Áp dụng Dịch vụ và gói.*Đơn tối thiểu 300\.000\s₫/);
     const vouchers=[{id:11,code:'BIN-P',status:'available',reward},{id:12,code:'BIN-Q',status:'available',reward:{...reward,name:'Giảm 5%',percentage_value:'5.00',max_discount_amount:null,minimum_spend:'0.00'}}];
     const {vouchersHtml}=await mountPayment('/api/payment/invoices/31',{vouchers});
-    assert.match(plainText(vouchersHtml),/GIẢM 10%.*BIN-P.*Giảm 10% \(tối đa 100\.000\s₫\) · Đơn từ 300\.000\s₫ · Cả hai/);
+    assert.match(plainText(vouchersHtml),/Giảm 10%.*BIN-P.*Giảm 10% \(tối đa 100\.000\s₫\) · Đơn từ 300\.000\s₫ · Cả hai/);
     assert.match(plainText(vouchersHtml),/Giảm 5%.*BIN-Q.*Giảm 5% · Không yêu cầu đơn tối thiểu · Cả hai/);
+});
+
+test('legacy voucher names cannot contradict their actual financial terms',()=>{
+    const {rewardCard,offerCard}=customerRender();
+    const reward={id:99,name:'Giảm 20%',description:'Giảm 20% giá dịch vụ',reward_type:'voucher_amount',reward_value:200000,points_cost:100};
+    for(const html of [rewardCard(reward,500),offerCard({id:99,code:'BIN-OLD',status:'available',reward})]){
+        assert.ok(!html.includes('20%'));
+        assert.match(plainText(html),/Giảm 200\.000\s₫/);
+    }
+});
+test('settled invoices and packages show zero remaining balance',()=>{
+    const context={window:{},document:{},Intl};
+    vm.runInNewContext(fs.readFileSync('app/static/js/loyalty-payment.js','utf8'),context);
+    for(const status of [{trangthai:'Đã thanh toán'},{status:'paid'}]){
+        const html=plainText(context.window.LoyaltyPayment.summary({...status,original_total:300000,payable_amount:200000}));
+        assert.match(html,/Tổng thanh toán: 200\.000\s₫.*Đã trả: 200\.000\s₫.*Còn phải trả: 0\s₫/);
+    }
 });

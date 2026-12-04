@@ -8,10 +8,10 @@ async page=>{
     if(width<768)await page.getByTestId('booking-summary-open').click();
     const select=page.locator('.booking-summary [data-treatment-service="1"]');await select.waitFor({state:'visible'});
     assert(await page.locator('[data-treatment-service="1"]').count()===1,'One selector owner');
-    const item=await select.locator('option').nth(1).getAttribute('value');await select.selectOption(item);
+    await select.getByRole('radio',{name:/Dùng buổi trong gói/}).first().check();
     assert((await page.getByTestId('booking-total').textContent()).replace(/\D/g,'')==='0','Treatment updates total');
     await page.screenshot({path:`output/refactor-2026-10-19/visual-before-after/after-booking-${width}.png`,fullPage:width>=768});
-    await select.selectOption('');assert((await page.getByTestId('booking-total').textContent()).includes('100'),'Normal payment restored');
+    await select.getByRole('radio',{name:/Thanh toán từng lần/}).check();assert((await page.getByTestId('booking-total').textContent()).includes('100'),'Normal payment restored');
     if(width<768){await page.keyboard.press('Escape');assert(await page.getByTestId('booking-summary-open').evaluate(b=>document.activeElement===b),'Focus return');}
     await page.getByRole('button',{name:'Trang dịch vụ sau'}).click();assert(await page.locator('#booking-service-list article').count()===6,'Next page');
     if(width<768)await page.getByTestId('booking-summary-open').click();assert(await select.count()===1,'Selection persists');
@@ -30,7 +30,7 @@ async page=>{
     });
     try {
       await page.getByTestId('booking-next').click();
-      await page.getByRole('button',{name:'07/01/2099 · 10:30'}).click();
+      await page.getByRole('button',{name:'Ngày 07 tháng 01 năm 2099 · 10:30'}).click();
       assert(await page.getByTestId('booking-date').inputValue()===suggestedDate,'Suggestion selects the date');
       if (available) {
         await page.locator('[data-slot="10:30"][aria-pressed="true"]').waitFor();

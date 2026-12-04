@@ -1,4 +1,4 @@
-export type PublicService = { madv: number; tendv: string; mota?: string; gia: number | string | null; thoiluong?: number; anhdichvu?: string; image_url?: string | null; category_name?: string | null;
+export type PublicService = { madv: number; tendv: string; mota?: string; gia: number | string | null; thoiluong?: number; anhdichvu?: string | null; image_url?: string | null; category_name?: string | null;
   regular_price?: number | string; discount_percent?: number | string; discount_ends_at?: string | null; discount_label?: string };
 export const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 export function price(value: PublicService['gia'] | undefined) {
@@ -7,9 +7,9 @@ export function price(value: PublicService['gia'] | undefined) {
 }
 export function serviceCard(service: PublicService, category = service.category_name || 'Chưa phân loại') {
   const id = Number(service.madv), name = escapeHtml(service.tendv);
-  const image = service.image_url ? escapeHtml(service.image_url) : service.anhdichvu ? `data:image/jpeg;base64,${escapeHtml(service.anhdichvu)}` : '/static/images/default-service.jpg';
+  const image = escapeHtml(serviceImage(service));
   return `<article class="service-card" data-service-id="${id}">
-    <a href="/services/${id}" class="service-image-container" tabindex="-1" aria-hidden="true"><img class="service-image" src="${image}" alt="" width="640" height="480" loading="lazy" onerror="this.onerror=null;this.src='/static/images/default-service.jpg'"></a>
+    <a href="/services/${id}" class="service-image-container" tabindex="-1" aria-hidden="true"><img class="service-image" src="${image}" alt="" width="640" height="480" loading="lazy" onerror="this.onerror=null;this.src='/static/images/service-placeholder.svg'"></a>
     <div class="service-content">${category ? `<span class="service-category">${escapeHtml(category)}</span>` : ''}
     <h3 class="service-name"><a href="/services/${id}">${name}</a></h3>
     <p class="service-description">${escapeHtml(service.mota || '')}</p>
@@ -24,5 +24,17 @@ export function servicePrice(service: PublicService) {
 }
 
 declare global {
-  interface Window { CustomerCatalog?: { serviceCard: typeof serviceCard; servicePrice: typeof servicePrice; escapeHtml: typeof escapeHtml; price: typeof price } }
+  interface Window { CustomerCatalog?: { serviceCard: typeof serviceCard; servicePrice: typeof servicePrice; escapeHtml: typeof escapeHtml; price: typeof price; serviceImage: typeof serviceImage } }
+}
+
+/** Show the catalogue photo; an illustration is only a missing-photo fallback. */
+export function serviceImage(service: Pick<PublicService,'tendv'|'category_name'|'image_url'|'anhdichvu'>) {
+  if (service.image_url?.trim()) return service.image_url.trim();
+  if (service.anhdichvu?.trim()) {
+    const image = service.anhdichvu.trim();
+    return image.startsWith('data:image/') ? image : `data:image/jpeg;base64,${image}`;
+  }
+  const text = `${service.category_name || ''} ${service.tendv}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const kind = /nail|mong|tay/.test(text) ? 'hands' : /chan/.test(text) ? 'feet' : /toc|goi dau/.test(text) ? 'hair' : /da|mun|mat|facial/.test(text) ? 'face' : /body|co the/.test(text) ? 'body' : 'relax';
+  return `/static/images/services/${kind}.svg`;
 }

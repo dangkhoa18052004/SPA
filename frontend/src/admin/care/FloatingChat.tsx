@@ -20,9 +20,15 @@ export default function FloatingChat({ me, path }: { me: Me; path: string }) {
   const selected = chat.data?.conversations.find(row => row.maht === selectedId);
   const rows = (chat.data?.conversations || []).filter(row => fold(row.customer_name + ' ' + row.last_message).includes(fold(search)));
   function close() { setOpen(false); trigger.current?.focus({ preventScroll: true }); }
+  useEffect(() => {
+    try { sessionStorage.removeItem('binspa_hide_quick_chat'); } catch { /* Old hide preference is no longer used. */ }
+    const show = () => setOpen(true);
+    window.addEventListener('staff-chat-show', show);
+    return () => window.removeEventListener('staff-chat-show', show);
+  }, []);
   useEffect(() => { if (open && !selectedId) searchInput.current?.focus({ preventScroll: true }); }, [open, selectedId]);
   useEffect(() => { if (selectedId && chat.data && !selected) setSelectedId(undefined); }, [selectedId, selected, chat.data]);
-  if (!enabled) return null;
+  if (!enabled || path === '/admin/chat') return null;
   return <div className="staff-chat-widget">
     {open && <section id="staff-chat-panel" className="staff-chat-panel" role="dialog" aria-label="Tin nhắn khách hàng" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>
       <header className="staff-chat-heading"><div><h2>Tin nhắn khách hàng</h2><p>{chat.unreadConversations ? `${chat.unreadConversations} hội thoại chưa đọc` : 'Hộp thư chăm sóc khách hàng'}</p></div><Button type="text" onClick={close} aria-label="Đóng hộp chat">✕</Button></header>
@@ -49,7 +55,7 @@ export default function FloatingChat({ me, path }: { me: Me; path: string }) {
       </>}
     </section>}
     <Badge count={chat.unreadConversations} overflowCount={99} className="staff-chat-badge">
-      <button ref={trigger} className="staff-chat-trigger" type="button" aria-label={`Tin nhắn khách hàng, ${chat.unreadConversations} hội thoại chưa đọc`} aria-expanded={open} aria-controls="staff-chat-panel" onClick={() => { if (open) close(); else { setOpen(true); chat.reload(); } }}>
+      <button ref={trigger} className="staff-chat-trigger" type="button" title="Chat nhanh · Hộp thư trên thanh điều hướng mở toàn màn hình" aria-label={`Chat nhanh, ${chat.unreadConversations} hội thoại chưa đọc`} aria-expanded={open} aria-controls="staff-chat-panel" onClick={() => { if (open) close(); else { setOpen(true); chat.reload(); } }}>
         <svg viewBox="0 0 24 24" width="25" height="25" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.2 1.1 4.2 3 5.7L4 21l5-2.3c1 .2 2 .3 3 .3 5.5 0 10-3.6 10-8s-4.5-8-10-8ZM7 12a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm5 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm5 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" /></svg>
       </button>
     </Badge>

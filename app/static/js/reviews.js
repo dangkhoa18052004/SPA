@@ -141,7 +141,7 @@
         try{
             const r=await api(`/api/services/${id}/reviews?page=${publicPage}`);
             if(token!==publicVersion)return;
-            root.querySelector('[data-stats]').innerHTML=`<strong>${r.stats.average_rating}/5</strong> · ${r.stats.total_reviews} đánh giá<div class="review-muted">${[5,4,3,2,1].map(n=>`${n}★: ${r.stats.distribution[String(n)]}`).join(' · ')}</div>`;
+            root.querySelector('[data-stats]').innerHTML=Number(r.stats.total_reviews) === 0 ? '<strong>Chưa có đánh giá</strong><p class="review-muted">Đánh giá sẽ xuất hiện sau khi khách hoàn thành dịch vụ và chia sẻ trải nghiệm.</p>' : `<strong>${r.stats.average_rating}/5</strong> · ${r.stats.total_reviews} đánh giá<div class="review-muted">${[5,4,3,2,1].map(n=>`${n}★: ${r.stats.distribution[String(n)]}`).join(' · ')}</div>`;
             root.querySelector('[data-list]').innerHTML=r.reviews.length?r.reviews.map(item=>`<article class="review-card"><strong>${esc(item.customer_name)}</strong><p class="review-muted">✓ Đã sử dụng dịch vụ</p>${cardHtml(item)}</article>`).join(''):'Chưa có đánh giá cho dịch vụ này.';
             pagination(root.querySelector('[data-pages]'),r.page,r.total,r.per_page,page=>{publicPage=page;loadPublic();});
         }catch(error){

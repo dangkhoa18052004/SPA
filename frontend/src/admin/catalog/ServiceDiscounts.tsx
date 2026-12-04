@@ -1,5 +1,6 @@
 import { Alert, Button, Card, Form, Input, InputNumber, Select, Space, Switch } from 'antd';
 import { useResource, ResourceState } from '../../components';
+import DateInput from '../../DateInput';
 
 export type DiscountRule = { percent: string | number; starts_at: string; ends_at: string | null; tier_codes: string[] | null };
 export type DiscountFormRule = DiscountRule & { audience: 'all' | 'tiers'; has_end?: boolean; duration_days?: number };
@@ -37,7 +38,7 @@ export function ServiceDiscounts() {
             extra="Chỉ đúng hạng này được thấy và hưởng ưu đãi; hạng cao hơn không tự được áp dụng.">
             <Select mode="multiple" loading={tiers.loading} options={(tiers.data?.policy.tiers || []).map(t => ({value:t.code,label:t.name}))} /></Form.Item>
         </>}</Form.Item>
-        <Form.Item name={[name, 'starts_at']} label="Bắt đầu" rules={[{required:true}]}><Input type="datetime-local" onChange={() => recalculate(name)} /></Form.Item>
+        <Form.Item name={[name, 'starts_at']} label="Bắt đầu" rules={[{required:true}]}><DateInput type="datetime-local" onChange={() => recalculate(name)} /></Form.Item>
         <Form.Item name={[name,'has_end']} label="Có ngày kết thúc" valuePropName="checked"
           extra="Tắt để giảm giá không giới hạn thời gian, cho đến khi bạn bỏ chương trình.">
           <Switch onChange={enabled => {
@@ -49,7 +50,7 @@ export function ServiceDiscounts() {
           }} /></Form.Item>
         <Form.Item noStyle shouldUpdate>{() => form.getFieldValue(['discount_rules',name,'has_end']) !== false && <Space align="start" wrap>
           <Form.Item name={[name,'duration_days']} label="Giảm trong bao nhiêu ngày"><InputNumber min={1} max={3650} precision={0} onChange={() => recalculate(name)} /></Form.Item>
-          <Form.Item name={[name,'ends_at']} label="Kết thúc" rules={[{required:true}]}><Input type="datetime-local" onChange={() => form.setFieldValue(['discount_rules',name,'duration_days'],undefined)} /></Form.Item>
+          <Form.Item name={[name,'ends_at']} label="Kết thúc" rules={[{required:true}]}><DateInput type="datetime-local" onChange={() => form.setFieldValue(['discount_rules',name,'duration_days'],undefined)} /></Form.Item>
         </Space>}</Form.Item>
       </Card>)}
       <Button onClick={() => {const start = vietnamNow(); add({percent:10,audience:'all',tier_codes:null,starts_at:start,has_end:true,duration_days:10,ends_at:afterDays(start,10)});}}>Thêm chương trình giảm giá</Button>

@@ -14,7 +14,7 @@ from ..operations_models import (Branch, BranchMembership, BranchGeoPolicy, Atte
 
 UTC = timezone.utc
 LOCAL = timezone(timedelta(hours=7))
-DEFAULT_POLICY = dict(latitude=10.78686228650495, longitude=106.5794979291708, radius_m=500,
+DEFAULT_POLICY = dict(latitude=10.787001153946369, longitude=106.57964577987936, radius_m=500,
     max_accuracy_m=150, max_age_seconds=30, checkin_early_minutes=30,
     checkout_late_minutes=120, unpaid_break_minutes=0, retention_days=90,
     enabled=False, payroll_model='hourly-approved-v1')
@@ -90,8 +90,6 @@ def allowed_branches(actor, manage=False):
         return []
     query = BranchMembership.query.join(Branch, BranchMembership.branch_id == Branch.id).filter(
         BranchMembership.staff_id == actor.manv, Branch.active.is_(True))
-    if manage:
-        query = query.filter(BranchMembership.can_manage.is_(True))
     return [m.branch_id for m in query.all()]
 
 
@@ -143,11 +141,21 @@ def audit(actor, branch_id, action, entity, before, after, reason):
 
 
 def validate_policy(data):
+    # Older open browser tabs still submit the retired, separate map fields.
+    # GPS is the single canonical map point; do not persist those old overrides.
+    if isinstance(data, dict):
+        data = {key: value for key, value in data.items()
+                if key not in {'public_latitude', 'public_longitude'}}
     if not isinstance(data, dict) or set(data) - set(DEFAULT_POLICY):
         raise OperationsError('Trường chính sách không hợp lệ')
     result = dict(DEFAULT_POLICY, **data)
     for name, low, high in [('latitude', -90, 90), ('longitude', -180, 180),
             ('radius_m', 1, 2000), ('max_accuracy_m', 1, 1000)]:
+        if name in {'latitude', 'longitude'} and isinstance(result[name], str):
+            try:
+                result[name] = float(result[name])
+            except ValueError:
+                raise OperationsError(f'{name} không hợp lệ') from None
         result[name] = number(result[name], name, low, high)
     for name, low, high in [('max_age_seconds', 1, 120), ('checkin_early_minutes', 0, 180),
             ('checkout_late_minutes', 0, 720), ('unpaid_break_minutes', 0, 480), ('retention_days', 1, 365)]:
@@ -160,16 +168,17 @@ def validate_policy(data):
 def save_policy(actor, branch_id, data, reason):
     if actor.role != 'admin':
         raise OperationsError('Chỉ admin được thay đổi chính sách', 403)
+    if not isinstance(data, dict):
+        raise OperationsError('Chính sách không hợp lệ')
+    settings = validate_policy(data)
     if simple_mode() and branch_id == fixed_branch_id():
-        if not isinstance(data, dict):
-            raise OperationsError('Chính sách không hợp lệ')
-        if any(data.get(key, DEFAULT_POLICY[key]) != DEFAULT_POLICY[key]
+        if any(settings[key] != DEFAULT_POLICY[key]
                 for key in ('latitude', 'longitude', 'radius_m', 'max_accuracy_m')):
             raise OperationsError('Địa điểm chấm công cố định theo cấu hình của cơ sở')
     lock_branch(branch_id)
     previous = policy_for(branch_id)
     policy = BranchGeoPolicy(branch_id=branch_id, version=(previous.version + 1 if previous else 1),
-        settings=validate_policy(data), created_by=actor.manv)
+        settings=settings, created_by=actor.manv)
     db.session.add(policy)
     db.session.flush()
     audit(actor, branch_id, 'policy_created', policy,

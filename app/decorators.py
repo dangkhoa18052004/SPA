@@ -79,6 +79,8 @@ def roles_required(*roles):
             # Nếu là staff, kiểm tra role
             if not user:
                 return jsonify({"msg": "Không tìm thấy thông tin nhân viên"}), 403
+            from .services.branch_scope import guard_record_request
+            guard_record_request(kwargs)
             
             # ADMIN LUÔN ĐƯỢC PHÉP (quan trọng!)
             if hasattr(user, 'role') and user.role == 'admin':

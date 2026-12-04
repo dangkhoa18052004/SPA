@@ -9,7 +9,9 @@ function setup(fetcher){
         nodes[id]={value:id==='sortSelect'?'default':'',innerHTML:'',textContent:'',setAttribute(){},replaceChildren(){},append(){},focus(){},scrollIntoView(){}};
     nodes.sortSelect.options=[{value:'default'},{value:'price-desc'},{value:'discount'}];
     const location={href:'http://localhost/services',search:''};
+    const storage=new Map();
     const context={console,Map,Number,Intl,URL,URLSearchParams,AbortController,CSS:{escape:v=>v},location,
+        localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},
         history:{pushState(_a,_b,path){location.href='http://localhost'+path;location.search=new URL(location.href).search;}},
         document:{getElementById:id=>nodes[id],addEventListener(){},querySelectorAll:()=>[],querySelector:()=>null},
         window:{addEventListener(){},CustomerAuth:{fetch:async(url,options)=>{calls.push(url);return fetcher?fetcher(url,options):{ok:true,json:async()=>({success:true,services:[],total:0,total_pages:0})};}}}};

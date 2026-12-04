@@ -1,7 +1,7 @@
 /* Customer loyalty: wallet, catalog (Đổi thưởng) and redeemed offers (Ưu đãi của tôi).
    Reserved points are internal to payments and are never shown here. */
 (() => {
-    const {api,esc,money}=window.LoyaltyPayment;
+    const {api,esc,money,rewardTitle}=window.LoyaltyPayment;
     const walletLabels={available_points:'Điểm khả dụng',lifetime_earned:'Tổng điểm đã tích',lifetime_redeemed:'Tổng điểm đã dùng'};
     const points=value=>value===null||value===undefined||!Number.isFinite(Number(value))?'Chưa cập nhật':new Intl.NumberFormat('vi-VN').format(Number(value));
     const views=['history','rewards','mine'];
@@ -77,7 +77,7 @@
         if(!retry&&(available===null||available===undefined)){notify('Chưa tải được số điểm. Vui lòng tải lại trước khi đổi thưởng.');return;}
         dialogTrigger=document.activeElement;
         const key=retry?pending.key:newKey();
-        d.innerHTML=`<h3 id="loyaltyDialogTitle">Xác nhận đổi thưởng</h3><span class="loyalty-badge">${isGift(reward)?'Quà tặng':'Voucher'}</span><h4>${esc(reward.name)}</h4>${reward.description?`<p class="loyalty-muted">${esc(reward.description)}</p>`:''}`+
+        d.innerHTML=`<h3 id="loyaltyDialogTitle">Xác nhận đổi thưởng</h3><span class="loyalty-badge">${isGift(reward)?'Quà tặng':'Voucher'}</span><h4>${esc(rewardTitle(reward))}</h4>${reward.description?`<p class="loyalty-muted">${esc(isGift(reward) ? reward.description : benefit(reward))}</p>`:''}`+
             facts([['Điểm hiện có',`${points(available)}${available==null?'':' điểm'}`],['Điểm dùng',`${points(reward.points_cost)} điểm`],!retry&&['Điểm còn lại',`${points(available-reward.points_cost)} điểm`],...terms(reward),['Hạn sử dụng',validity(reward)]])+
             `<p>${isGift(reward)?'Sau khi đổi, mang mã ưu đãi tới Bin Spa để nhận quà.':'Sau khi đổi, chọn voucher ở bước thanh toán hóa đơn hoặc mua gói.'}</p>`+
             (retry?'<p class="loyalty-warn">Yêu cầu đổi trước đó chưa xác nhận được kết quả. Xác nhận lần này chỉ kiểm tra lại, không trừ điểm hai lần.</p>':'')+
@@ -115,7 +115,7 @@
     function showSuccess(redemption){
         const d=dialog(),r=redemption.reward;
         d.innerHTML=`<h3 id="loyaltyDialogTitle">Đổi thưởng thành công</h3><div role="status" data-success><span class="loyalty-badge">${isGift(r)?'Quà tặng':'Voucher'}</span>`+
-            facts([[isGift(r)?'Quà':'Voucher',esc(r.name)],['Mã ưu đãi',`<code>${esc(redemption.code)}</code>`],['Điểm đã dùng',`${points(redemption.points_spent)} điểm`],
+            facts([[isGift(r)?'Quà':'Voucher',esc(rewardTitle(r))],['Mã ưu đãi',`<code>${esc(redemption.code)}</code>`],['Điểm đã dùng',`${points(redemption.points_spent)} điểm`],
                 state.balance&&['Điểm còn lại',`${points(state.balance.available_points)} điểm`],...terms(r),['Hạn sử dụng',date(redemption.expires_at)]])+
             `<p>${esc(guide(redemption))}</p></div><div class="loyalty-actions"><button type="button" class="btn btn-primary" data-view-offers>Xem ưu đãi của tôi</button></div>`;
         const open=d.querySelector('[data-view-offers]');
@@ -131,7 +131,7 @@
     function openDetail(offer){
         const d=dialog(),r=offer.reward;
         dialogTrigger=document.activeElement;
-        d.innerHTML=`<h3 id="loyaltyDialogTitle">${esc(r.name)}</h3><span class="loyalty-badge">${isGift(offer)?'Quà tặng':'Voucher'}</span> <span class="loyalty-status loyalty-status--${esc(offer.status)}">${esc(statusLabel(offer))}</span>${r.description?`<p class="loyalty-muted">${esc(r.description)}</p>`:''}`+
+        d.innerHTML=`<h3 id="loyaltyDialogTitle">${esc(rewardTitle(r))}</h3><span class="loyalty-badge">${isGift(offer)?'Quà tặng':'Voucher'}</span> <span class="loyalty-status loyalty-status--${esc(offer.status)}">${esc(statusLabel(offer))}</span>${r.description?`<p class="loyalty-muted">${esc(isGift(r) ? r.description : benefit(r))}</p>`:''}`+
             facts([...terms(r),['Mã ưu đãi',`<code>${esc(offer.code)}</code>`],['Nguồn nhận',issuanceLabel(offer)],offer.points_spent>0&&['Điểm đã đổi',`${points(offer.points_spent)} điểm`],['Ngày nhận',date(offer.issued_at||offer.redeemed_at)],['Hạn sử dụng',date(offer.expires_at)],
                 offer.used_at&&['Đã sử dụng',date(offer.used_at)],offer.fulfilled_at&&['Đã nhận quà',date(offer.fulfilled_at)],offer.status==='reserved'&&['Đang áp dụng cho',esc(targetRef(offer))]])+
             `${offer.customer_message?`<p class="loyalty-muted">${esc(offer.customer_message)}</p>`:''}<p>${esc(guide(offer))}</p><p data-copy-feedback class="loyalty-copy-feedback" role="status"></p><div class="loyalty-actions">${['available','reserved'].includes(offer.status)?`<button type="button" class="btn btn-outline" data-copy="${esc(offer.code)}">Sao chép mã</button>`:''}<button type="button" class="btn btn-primary" data-close>Đóng</button></div>`;
@@ -200,7 +200,7 @@
     function rewardCard(r,available=state.balance?.available_points){
         const unknown=available===undefined||available===null;
         const missing=Math.max(0,r.points_cost-available),soldOut=r.stock===0;
-        return `<article class="loyalty-card loyalty-reward"><span class="loyalty-badge">${isGift(r)?'Quà tặng':'Voucher'}</span><h3>${esc(r.name)}</h3>${r.description?`<p class="loyalty-muted">${esc(r.description)}</p>`:''}`+
+        return `<article class="loyalty-card loyalty-reward"><span class="loyalty-badge">${isGift(r)?'Quà tặng':'Voucher'}</span><h3>${esc(rewardTitle(r))}</h3>${r.description?`<p class="loyalty-muted">${esc(isGift(r) ? r.description : benefit(r))}</p>`:''}`+
             `<p class="loyalty-reward-cost"><span>Điểm cần đổi</span><strong>${points(r.points_cost)} điểm</strong></p>`+facts([...terms(r),['Hạn',validity(r)],['Tình trạng',soldOut?'Hết quà':r.stock==null?'Còn quà':`Còn ${r.stock} quà`]])+
             (!unknown&&missing&&!soldOut?`<p class="loyalty-warn">Cần thêm ${points(missing)} điểm</p>`:'')+
             `<button type="button" class="btn btn-primary" data-redeem="${r.id}" ${unknown||missing||soldOut?'disabled':''}>${soldOut?'Hết quà':unknown?'Chưa tải được điểm':missing?'Chưa đủ điểm':'Đổi ngay'}</button></article>`;
@@ -210,7 +210,7 @@
         const active=['available','reserved'].includes(o.status);
         const resume=o.status==='reserved'?(o.target_type==='service_invoice'?`<button type="button" class="btn btn-outline" data-resume-invoice="${o.target_id}">Tiếp tục thanh toán</button>`:o.target_type==='package_purchase'?`<a class="btn btn-outline" href="/packages?purchase=${o.target_id}">Tiếp tục thanh toán</a>`:''):'';
         return `<article class="loyalty-card loyalty-offer${o.id===state.highlight?' is-new':''}" data-offer="${o.id}" tabindex="-1"><div class="loyalty-offer-head"><span class="loyalty-badge">${isGift(o)?'Quà tặng':'Voucher'}</span><span class="loyalty-status loyalty-status--${esc(o.status)}">${esc(statusLabel(o))}</span></div>`+
-            `<h3>${esc(o.reward.name)}</h3><p>${issuanceLabel(o)}</p>${o.customer_message?`<p class="loyalty-muted">${esc(o.customer_message)}</p>`:''}<p class="loyalty-code">Mã ưu đãi: <code>${esc(o.code)}</code>${active?` <button type="button" class="btn btn-outline btn-sm" data-copy="${esc(o.code)}">Sao chép</button>`:''}</p>`+
+            `<h3>${esc(rewardTitle(o.reward))}</h3><p>${issuanceLabel(o)}</p>${o.customer_message?`<p class="loyalty-muted">${esc(o.customer_message)}</p>`:''}<p class="loyalty-code">Mã ưu đãi: <code>${esc(o.code)}</code>${active?` <button type="button" class="btn btn-outline btn-sm" data-copy="${esc(o.code)}">Sao chép</button>`:''}</p>`+
             facts([...terms(o.reward),[o.issuance_source&&o.issuance_source!=='points_redemption'?'Ngày nhận':'Ngày đổi',date(o.issued_at||o.redeemed_at)],['Hạn dùng',date(o.expires_at)],o.used_at&&['Ngày sử dụng',date(o.used_at)],o.fulfilled_at&&['Ngày nhận quà',date(o.fulfilled_at)]])+`<p>${esc(guide(o))}</p><div class="loyalty-actions"><button type="button" class="btn btn-outline" data-detail="${o.id}">Chi tiết</button>${resume}</div></article>`;
     }
 
