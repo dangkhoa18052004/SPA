@@ -70,6 +70,7 @@ jobs:
         if: always()
         with:
           name: ui-browser-screenshots
+          include-hidden-files: true
           path: |
             .test-tmp/ui-check-*/**/*.log
             .test-tmp/ui-check-*/**/*.png

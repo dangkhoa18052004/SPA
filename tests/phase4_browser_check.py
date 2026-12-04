@@ -204,11 +204,19 @@ try:
                 browser.screenshot(f'{width}-dashboard-finance')
         browser.navigate(f'/appointments/create?treatment={treatment_id}&service={facial_id}&item={gift_item}')
         browser.wait('document.querySelector("[data-service-id]")')
-        assert browser.js(f'document.querySelector(`[data-treatment-service="{facial_id}"]`).value==="{gift_item}"')
+        if width < 768:
+            browser.click('[data-testid=booking-summary-open]')
+        assert browser.js(f'document.querySelector(`[data-treatment-service="{facial_id}"] input[value="{gift_item}"]`).checked')
+        if width < 768:
+            browser.click('.booking-summary-close')
         browser.click(f'[data-service-id="{massage_id}"]')
-        browser.set_value(f'[data-treatment-service="{massage_id}"]', str(package_item), 'select')
+        if width < 768:
+            browser.click('[data-testid=booking-summary-open]')
+        browser.click(f'[data-treatment-service="{massage_id}"] input[value="{package_item}"]')
         browser.wait('document.querySelector("[data-testid=booking-total]").textContent.startsWith("0")')
         browser.screenshot(f'{width}-booking-services')
+        if width < 768:
+            browser.click('.booking-summary-close')
         browser.click('[data-testid=booking-next]')
         browser.set_value('[data-testid=booking-date]', day.isoformat())
         browser.wait('document.querySelector(`[data-slot="09:00"]:not([disabled])`)')
