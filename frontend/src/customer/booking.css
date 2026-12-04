@@ -31,6 +31,7 @@
    padding to width:100% even with border-box (WebKit issue 301648). */
 .booking-date-control { box-sizing:border-box; min-width:0; }
 .booking-date-input { display:block; box-sizing:border-box; min-width:0; max-width:100%; padding-inline:0; -webkit-appearance:none; appearance:none; }
+.booking-date-control .booking-date-input:focus-visible { outline:none; outline-offset:0; box-shadow:none; }
 .booking-date-input::-webkit-date-and-time-value { min-width:0; text-align:left; }
 .booking-date-input::-webkit-datetime-edit { padding:0; }
 @media(max-width:767px) {
