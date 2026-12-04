@@ -67,6 +67,7 @@ try:
     browser.type('.ant-drawer-open input#gia', '250000')
     browser.type('.ant-drawer-open input#thoiluong', '45')
     browser.choose('Danh mục dịch vụ', 'Chăm sóc da', search='da')
+    browser.click('.ant-drawer-open details:has(#post_care_instructions) summary')
     browser.type('.ant-drawer-open textarea#post_care_instructions', 'Tránh gội lại trong 6 giờ.')
     browser.upload('.ant-drawer-open input[aria-label="Ảnh dịch vụ"]', image)
     browser.wait("document.querySelector('.ant-drawer-open .catalog-image-field img').src.startsWith('blob:')", 'image preview')

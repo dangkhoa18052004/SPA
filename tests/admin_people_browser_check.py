@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 from flask_jwt_extended import create_access_token
 from app import create_app
 from app.extensions import db
-from app.models import ChucVu, NhanVien, CaLam, DangKyCaLam
+from app.models import ChucVu, NhanVien, CaLam, DangKyCaLam, Branch, BranchMembership
 from app.admin import shift_manage_bp
 from app.services import email_service, package_service as ps
 from admin_browser import Harness
@@ -39,9 +39,12 @@ with app.app_context():
     actors = {role: NhanVien(hoten=f'Kiểm thử {role}', taikhoan=role, matkhau='hash', macv=technician.macv, role=role, trangthai=True)
               for role in ('staff', 'manager', 'admin', 'letan')}
     db.session.add_all(actors.values()); db.session.flush()
+    branch = Branch(name='Cơ sở kiểm thử')
+    db.session.add(branch); db.session.flush()
+    db.session.add_all([BranchMembership(branch_id=branch.id, staff_id=person.manv) for person in actors.values()])
     today = ps.local_now().date()
     monday = today - timedelta(days=today.weekday()) + timedelta(days=7)  # next week: every shift is in the future
-    open_shift = CaLam(ngay=monday + timedelta(days=2), giobatdau=time(13), gioketthuc=time(17), sogio=4, hesoluong=1)
+    open_shift = CaLam(ngay=monday + timedelta(days=2), giobatdau=time(13), gioketthuc=time(17), sogio=4, hesoluong=1, branch_id=branch.id)
     db.session.add(open_shift); db.session.flush()
     db.session.commit()
     ids = dict(open_shift=open_shift.maca, staff=actors['staff'].manv, technician=technician.macv, desk=desk.macv)
@@ -65,23 +68,24 @@ try:
     browser.type('.ant-drawer-open input#matkhau', 'matkhau-12345')
     browser.type('.ant-drawer-open input#sdt', '0905556677')
     browser.choose('Chức vụ', 'Kỹ thuật viên', search='kỹ')
+    browser.choose('Cơ sở của nhân viên', 'Cơ sở kiểm thử')
     browser.screenshot('staff-form-1440')
     browser.click('[data-testid="staff-save"]')
     browser.wait("!document.querySelector('.ant-drawer-open input#hoten') && document.body.textContent.includes('Trần Thị Mai')", 'staff added')
     mai = h.query(lambda: (lambda s: (s.manv, s.role, s.trangthai, s.macv))(NhanVien.query.filter_by(taikhoan='mai.tran').one()))
     assert mai[1:] == ('staff', True, ids['technician']), mai
-    browser.button('Sửa', f"document.querySelector(\"tr[data-row-key='{mai[0]}']\")")
+    browser.menu_action(f'tr[data-row-key="{mai[0]}"] button[aria-label^="Thao tác khác"]', 'Sửa thông tin')
     browser.wait("document.querySelector('.ant-drawer-open input#hoten')?.value==='Trần Thị Mai'")
     browser.choose('Vai trò', 'Lễ tân')
     browser.choose('Chức vụ', 'Lễ tân ·', search='lễ')
     browser.click('[data-testid="staff-save"]')
     browser.wait("!document.querySelector('.ant-drawer-open input#hoten')")
     got = h.query(lambda: (lambda s: (s.role, s.macv))(db.session.get(NhanVien, mai[0]))); assert got == ('letan', ids['desk']), (got, ids)
-    browser.button('Vô hiệu hóa', f"document.querySelector(\"tr[data-row-key='{mai[0]}']\")")
+    browser.menu_action(f'tr[data-row-key="{mai[0]}"] button[aria-label^="Thao tác khác"]', 'Vô hiệu hóa')
     browser.confirm_modal('Vô hiệu hóa')
     browser.wait(f"document.querySelector(\"tr[data-row-key='{mai[0]}']\")?.textContent.includes('Đã vô hiệu')")
     assert h.query(lambda: db.session.get(NhanVien, mai[0]).trangthai) is False
-    browser.button('Kích hoạt', f"document.querySelector(\"tr[data-row-key='{mai[0]}']\")")
+    browser.menu_action(f'tr[data-row-key="{mai[0]}"] button[aria-label^="Thao tác khác"]', 'Kích hoạt')
     browser.confirm_modal('Kích hoạt')
     browser.wait(f"document.querySelector(\"tr[data-row-key='{mai[0]}']\")?.textContent.includes('Đang hoạt động')")
 
@@ -114,6 +118,7 @@ try:
     browser.click('[data-testid="shift-new"]')
     browser.wait("document.querySelector('.ant-modal input[aria-label=\"Ngày ca\"]')")
     browser.date('Ngày ca', (monday + timedelta(days=1)).isoformat())
+    browser.choose('Cơ sở của ca', 'Cơ sở kiểm thử')
     browser.wait("document.querySelector('.ant-modal')?.textContent.includes('9 giờ')", 'hours preview')
     browser.click('[data-testid="shift-save"]')
     browser.wait("!document.querySelector('.ant-modal input[aria-label=\"Ngày ca\"]')")

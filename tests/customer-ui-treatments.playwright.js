@@ -34,7 +34,9 @@ async page => {
   await page.request.get(base+'/__preview/session?customer=1');
   await page.goto(base+'/profile#info');
   await page.waitForFunction(()=>document.querySelector('#userName')?.textContent!=='Đang tải…');
-  assert(listCalls===0&&purchaseCalls===0,'Treatments were fetched before the tab became active');
+  await page.waitForFunction(()=>document.querySelector('#accountAvailableSessions')?.textContent?.includes('buổi'));
+  assert(listCalls===1&&purchaseCalls===0,'Account summary should fetch availability once without loading purchase history');
+  assert(await page.locator('#myTreatments .customer-treatment').count()===0,'Treatment cards rendered before the tab became active');
   listMode='delayed';
   await page.locator('.menu-link[data-section=treatments]').click();
   await page.getByText('Đang tải liệu trình…',{exact:true}).waitFor();

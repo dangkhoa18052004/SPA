@@ -63,7 +63,9 @@ async page => {
   reset();await page.goto(base+'/');
   await page.goto(base+'/profile'+(mode==='legacy'?'?ui=legacy':'')+'#info');
   await page.waitForFunction(()=>document.querySelector('#userName')?.textContent!=='Đang tải…');
-  assert(loyaltyGets===0,'Rewards fetched while its section is hidden');
+  await page.waitForFunction(()=>document.querySelector('#accountAvailableOffers')?.textContent?.includes('ưu đãi'));
+  assert(loyaltyGets===1,'Account summary should fetch usable offer count once without loading the rewards panel');
+  assert(await page.locator('#customerLoyaltyContent .loyalty-reward').count()===0,'Reward cards rendered while their section is hidden');
   await page.locator('.menu-link[data-section=loyalty]').click();
   await page.locator('#loyaltyBalance .loyalty-wallet-available').waitFor();
   assert(await page.locator('#loyaltyBalance .loyalty-card').count()===4,'Wallet/tier cards missing');

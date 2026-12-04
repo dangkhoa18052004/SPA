@@ -5,6 +5,7 @@ safely (a lock serialises requests and the script's own DB checks), and injects 
 app.config['BROWSER_ROLE'] into every HTML page.
 """
 import base64
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -143,6 +144,15 @@ class Browser:
         self.js(f"document.querySelector({json.dumps(selector)}).select?.()")
         self.call('Input.insertText', dict(text=value))
 
+    def menu_action(self, trigger, text):
+        """Choose a secondary row action through its visible dropdown menu."""
+        self.click(trigger)
+        menu = '.ant-dropdown:not(.ant-dropdown-hidden) [role=menuitem]'
+        self.wait(f"[...document.querySelectorAll({json.dumps(menu)})].some(e=>e.textContent.trim()==={json.dumps(text)})", text)
+        self.js(f"[...document.querySelectorAll({json.dumps(menu)})].find(e=>e.textContent.trim()==={json.dumps(text)}).setAttribute('data-menu-target','1')")
+        self.click('[data-menu-target="1"]')
+        self.js("document.querySelector('[data-menu-target]')?.removeAttribute('data-menu-target')")
+
     def key(self, name, code):
         for kind in ['keyDown', 'keyUp']:
             self.call('Input.dispatchKeyEvent', dict(type=kind, key=name, code=name, windowsVirtualKeyCode=code))
@@ -163,10 +173,14 @@ class Browser:
         time.sleep(.2)
 
     def date(self, aria, value):
-        """Set a native date input the way React notices (value setter + input/change events)."""
-        self.js(f"""(()=>{{const i=document.querySelector('input[aria-label="{aria}"]');
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,{json.dumps(value)});
-            i.dispatchEvent(new Event('input',{{bubbles:true}}));i.dispatchEvent(new Event('change',{{bubbles:true}}));}})()""")
+        """Commit the displayed date through the DatePicker's keyboard interaction."""
+        self.click(f'input[aria-label="{aria}"]')
+        for kind in ('keyDown', 'keyUp'):
+            self.call('Input.dispatchKeyEvent', dict(type=kind, key='a', code='KeyA', modifiers=2, windowsVirtualKeyCode=65))
+        self.call('Input.insertText', dict(text=datetime.fromisoformat(value).strftime('%d/%m/%Y')))
+        for kind in ('keyDown', 'keyUp'):
+            self.call('Input.dispatchKeyEvent', dict(type=kind, key='Enter', code='Enter', windowsVirtualKeyCode=13))
+        self.js('document.activeElement?.blur?.()')
 
     def confirm_modal(self, text):
         self.wait("document.querySelector('.ant-modal-confirm')", 'confirm dialog')
