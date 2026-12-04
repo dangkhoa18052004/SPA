@@ -55,6 +55,9 @@ uploads/**/*
 *.bak
 *.dump
 *.sql.gz
+*.sql
+*.backup
+*.har
 
 # IDE & Editor files
 .vscode/
@@ -79,6 +82,19 @@ iot/**/include/secrets.h
 
 # Local QA evidence, screenshots and probe logs (may contain real data or tokens)
 output/
+/artifacts/
+/playwright/.auth/
+/.playwright/
+/playwright-report/
+/test-results/
+/traces/
+/auth.json
+/*storage-state*.json
+.pypirc
+id_rsa
+id_ed25519
+/CUSTOMER_UI_*.txt
+/UI_*PREVIEW.txt
 plans/2026-11-01 → 2026-11-07
 .agent/
 plans/
@@ -86,4 +102,8 @@ AGENTS.md
 docs/customer-ui/
 docs/refactor-2026-10-19/
 CSDL.sql
-docs/
+# Keep local reports private; publish only the reviewed README gallery.
+docs/*
+!docs/images/
+docs/images/*
+!docs/images/readme/

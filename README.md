@@ -1,112 +1,112 @@
 <div align="center">
 
-<img src="app/static/images/logo.jpg" alt="Biểu trưng Bin Spa" width="88" />
+<img src="app/static/images/logo.jpg" alt="Logo Bin Spa" width="88" />
 
 # Bin Spa
 
-**Đặt lịch thuận tiện cho khách hàng. Vận hành tập trung cho spa.**
+**Đặt lịch, chăm sóc khách hàng và quản lý spa theo từng cơ sở.**
 
-Ứng dụng web kết nối lịch hẹn, dịch vụ, liệu trình, thanh toán và nhân sự trong cùng một hệ thống.
+[Website](https://binspa.id.vn) · [Giao diện](#giao-diện) · [Tính năng](#tính-năng) · [Chạy local](#chạy-local) · [Kiểm thử](#kiểm-thử)
 
-![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
-![Flask](https://img.shields.io/badge/Flask-3.1-173F35?style=flat-square&logo=flask&logoColor=white)
-![React](https://img.shields.io/badge/React-18-087EA4?style=flat-square&logo=react&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
-
-[Giao diện](#giao-diện) · [Tính năng](#tính-năng) · [Cài đặt](#cài-đặt-và-chạy-local) · [Kiến trúc](#kiến-trúc) · [Tài liệu](#tài-liệu)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![Flask](https://img.shields.io/badge/Flask-3.1-173F35?logo=flask&logoColor=white)
+![React](https://img.shields.io/badge/React-18-087EA4?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+[![Quality checks](https://github.com/dangkhoa18052004/SPA/actions/workflows/quality.yml/badge.svg)](https://github.com/dangkhoa18052004/SPA/actions/workflows/quality.yml)
 
 </div>
 
-![Trang chủ Bin Spa với tông xanh và giao diện giới thiệu dịch vụ](docs/images/readme/01-customer-home.png)
+![Trang chủ Bin Spa](docs/images/readme/01-customer-home.png)
 
-## Giới thiệu
+Ứng dụng web phục vụ đồ án tốt nghiệp, kết nối website khách hàng, cổng nhân viên và trang quản trị. Backend Flask xử lý nghiệp vụ và phân quyền; React/TypeScript cùng Jinja cung cấp giao diện; PostgreSQL lưu dữ liệu.
 
-Bin Spa là sản phẩm **demo phục vụ đồ án tốt nghiệp**, mô phỏng quy trình từ khi khách tìm hiểu dịch vụ, đặt lịch và mua gói đến khi nhân viên phục vụ, thu tiền và quản lý theo dõi hoạt động.
-
-Dự án có ba không gian làm việc: website khách hàng, cổng nhân viên và trang quản trị theo vai trò. Giao diện kết hợp **React + TypeScript** cho các luồng tương tác với **Jinja** cho các trang nội dung; Flask cung cấp API và xử lý nghiệp vụ, PostgreSQL lưu dữ liệu.
-
-> Bộ ảnh giới thiệu được chụp từ bản phát triển ngày **08/11/2026**, bằng dữ liệu minh họa trong môi trường riêng. Một số màn hình phản ánh thay đổi ở nhánh phát triển và có thể chưa có trong nhánh `main`. Xem [ghi chú bộ ảnh](docs/images/readme/README.md).
+Bộ ảnh được chụp lại ngày **04/12/2026** từ giao diện hiện tại. Tài khoản khách hàng, nhân viên, lịch hẹn và số liệu trong ảnh là **dữ liệu demo trong SQLite riêng**, không lấy từ database vận hành. Logo và tài nguyên thương hiệu dùng tài sản có sẵn của dự án. [Chi tiết bộ ảnh](docs/images/readme/README.md).
 
 ## Giao diện
 
-### Trải nghiệm khách hàng
+### Khách hàng
 
-Khách xem giá và thời lượng dịch vụ, nhận ưu đãi phù hợp với hạng thành viên, sau đó chọn dịch vụ để đặt lịch.
-
-| Danh mục dịch vụ | Đặt lịch trực tuyến |
+| Dịch vụ và giá | Chọn ngày hẹn |
 | :---: | :---: |
-| [![Danh mục dịch vụ với giá gốc và giá ưu đãi](docs/images/readme/02-service-catalog.png)](docs/images/readme/02-service-catalog.png) | [![Khách chọn dịch vụ và xem tóm tắt lịch hẹn](docs/images/readme/03-customer-booking.png)](docs/images/readme/03-customer-booking.png) |
-| Tìm kiếm, phân loại và xem giá dịch vụ. | Chọn dịch vụ → chọn giờ/nhân viên → kiểm tra và xác nhận. |
+| [![Tìm dịch vụ và xem giá](docs/images/readme/02-service-catalog.png)](docs/images/readme/02-service-catalog.png) | [![Chọn ngày giờ và xem tóm tắt lịch hẹn](docs/images/readme/03-customer-booking.png)](docs/images/readme/03-customer-booking.png) |
+| Tìm kiếm, lọc nhóm dịch vụ và xem thời lượng. | Chọn cơ sở, dịch vụ, ngày giờ và nhân viên phù hợp. |
 
-### Điều hành spa
+### Vận hành và phân quyền theo cơ sở
 
-Trang quản trị tập trung các công việc hằng ngày, từ tiếp nhận lịch hẹn đến theo dõi kết quả kinh doanh.
+![Tổng quan công việc và kinh doanh](docs/images/readme/04-admin-dashboard.png)
 
-![Tổng quan công việc với các lịch hẹn và trạng thái phục vụ trong ngày](docs/images/readme/04-admin-dashboard.png)
-
-| Quản lý lịch hẹn | Cấu hình ưu đãi dịch vụ |
+| Lịch hẹn | Nhân viên và cơ sở |
 | :---: | :---: |
-| [![Danh sách lịch hẹn theo khách hàng, nhân viên và trạng thái](docs/images/readme/05-admin-appointments.png)](docs/images/readme/05-admin-appointments.png) | [![Thiết lập mức giảm, hạng thành viên và ngày kết thúc tùy chọn](docs/images/readme/06-service-discounts.png)](docs/images/readme/06-service-discounts.png) |
-| Tra cứu, phân công và theo dõi tiến trình phục vụ. | Giảm theo phần trăm, theo thời gian hoặc đúng hạng được chọn. |
+| [![Lịch hẹn có thông tin cơ sở](docs/images/readme/05-admin-appointments.png)](docs/images/readme/05-admin-appointments.png) | [![Nhân viên được phân về từng cơ sở](docs/images/readme/06-branches-and-staff.png)](docs/images/readme/06-branches-and-staff.png) |
+| Xem khách, dịch vụ, người phục vụ và trạng thái. | Mỗi nhân viên thuộc một cơ sở; quản lý nhận quyền theo nơi được phân. |
 
-### Chấm công và đối chiếu
-
-Giờ nhân viên đề nghị, giờ vào/ra đã ghi nhận và giờ ca được xếp hiển thị cạnh nhau để quản lý có cơ sở xử lý yêu cầu.
-
-| Yêu cầu chỉnh công | Bảng công |
+| Gói và liệu trình | Báo cáo kinh doanh |
 | :---: | :---: |
-| [![Đối chiếu giờ đề nghị, giờ thực tế và giờ ca làm](docs/images/readme/07-attendance-requests.png)](docs/images/readme/07-attendance-requests.png) | [![Bảng công với giờ vào ra, thời lượng và trạng thái phê duyệt](docs/images/readme/08-attendance-review.png)](docs/images/readme/08-attendance-review.png) |
+| [![Thông tin gói và khu vực mua gói](docs/images/readme/07-package-detail.png)](docs/images/readme/07-package-detail.png) | [![Báo cáo theo ngày và cơ sở](docs/images/readme/08-business-reports.png)](docs/images/readme/08-business-reports.png) |
+| Theo dõi giá, số buổi, hạn dùng và thanh toán VietQR. | Phân biệt thực thu dịch vụ, bán gói, khách hàng và công lương. |
 
 <details>
-<summary><strong>Xem giao diện trên điện thoại</strong></summary>
+<summary><strong>Giao diện điện thoại</strong></summary>
 
 <p align="center">
-  <img src="docs/images/readme/09-mobile-booking.png" alt="Chọn dịch vụ và đặt lịch trên điện thoại" width="280" />
+  <img src="docs/images/readme/09-mobile-booking.png" alt="Chọn ngày hẹn trên điện thoại" width="280" />
   &nbsp;&nbsp;
-  <img src="docs/images/readme/10-mobile-attendance.png" alt="Đối chiếu yêu cầu chấm công trên điện thoại" width="280" />
+  <img src="docs/images/readme/10-mobile-navigation.png" alt="Menu mở tại vị trí đang cuộn" width="280" />
 </p>
+
+Menu mở ngay dưới navbar và giữ vị trí cuộn. Ô ngày hẹn có một viền focus; các bảng chuyển sang thẻ trên màn hình nhỏ.
 
 </details>
 
-*Bấm vào ảnh để xem kích thước đầy đủ.*
-
 ## Tính năng
 
-| Nhóm | Chức năng tiêu biểu |
+| Không gian | Chức năng |
 | --- | --- |
-| **Khách hàng** | Đăng ký/đăng nhập, quản lý hồ sơ, tìm dịch vụ, đặt và theo dõi lịch hẹn, xem gói/liệu trình đã mua, đánh giá và nhắn tin. |
-| **Lễ tân** | Tiếp nhận lịch, quản lý khách hàng, bán dịch vụ/gói, thu tiền, theo dõi hóa đơn và chăm sóc khách hàng theo quyền. |
-| **Kỹ thuật viên** | Xem lịch được phân công, thông tin phục vụ và gói dịch vụ được phép xem; theo dõi lịch ca, chấm công và thu nhập. |
-| **Quản lý / quản trị** | Điều phối lịch, quản lý nhân sự và danh mục theo quyền, duyệt công, xử lý kỳ lương, xem doanh thu và báo cáo. |
-| **Gói và liệu trình** | Quản lý số buổi, thời hạn, lịch sử sử dụng và dịch vụ tặng; quyền tặng dành cho lễ tân/quản lý/quản trị. |
-| **Ưu đãi và thành viên** | Điểm thưởng, voucher, hạng thành viên; giảm giá dịch vụ công khai hoặc chỉ dành cho hạng được chọn. |
-| **Thanh toán** | Thu tiền mặt, tạo VietQR và tiếp nhận xác nhận qua SePay khi đã cấu hình. Tích hợp MoMo Sandbox được giữ cho luồng thử nghiệm. |
-| **Chăm sóc và AI** | Chat, email xác nhận/dặn dò, gợi ý dịch vụ, trợ lý đặt lịch và phân tích da khi bật các tích hợp tương ứng. |
+| **Khách hàng** | Đăng ký, xác minh OTP, đăng nhập, khôi phục mật khẩu, hồ sơ, đặt/đổi/hủy lịch theo điều kiện, liệu trình, đánh giá và nhắn tin. |
+| **Lễ tân** | Tiếp nhận lịch, quản lý hồ sơ khách, phân công phục vụ, bán gói, thu tiền và xem chứng từ theo quyền. |
+| **Nhân viên** | Lịch khách và ca làm được phân công, chấm công GPS, yêu cầu chỉnh công, theo dõi thu nhập và phiếu lương. |
+| **Quản lý** | Điều phối và quản lý hoạt động tại cơ sở được phân, duyệt công, xử lý lương, chăm sóc khách hàng và báo cáo theo quyền. |
+| **Admin** | Quản lý toàn hệ thống, cơ sở, nhân viên, danh mục, chính sách GPS và bộ lọc/báo cáo liên cơ sở. |
 
-### Quy tắc nghiệp vụ nổi bật
+### Nhiều cơ sở
 
-- **Chốt giá tại lúc đặt lịch:** thay đổi chương trình giảm giá sau đó không tự đổi giá dịch vụ đã đặt. Voucher và điểm thưởng được áp dụng tiếp trên số tiền sau giảm, theo điều kiện sử dụng.
-- **Ưu đãi đúng đối tượng:** chương trình chỉ chọn hạng Vàng thì các hạng khác không được hưởng hoặc thấy ưu đãi riêng đó. Có thể chọn ngày dừng hoặc để chương trình không giới hạn thời gian.
-- **Đối chiếu trước khi duyệt công:** phân biệt giờ đề nghị, giờ đã ghi nhận và giờ ca; ghi rõ trường hợp thiếu giờ vào/ra. Duyệt yêu cầu sửa giờ và duyệt công trả lương là hai bước riêng.
-- **Phân quyền tại API:** giao diện hiển thị theo vai trò và server tiếp tục kiểm tra quyền khi đọc/ghi dữ liệu.
+- Khách chọn cơ sở khi đặt lịch nếu có nhiều địa điểm. Địa chỉ liên kết tới bản đồ dùng tọa độ được cấu hình trong admin.
+- Khách có thể đổi cơ sở cho lịch tương lai chưa bắt đầu, theo kiểm tra giờ trống và nhân viên của cơ sở mới.
+- Mỗi nhân viên thuộc **một cơ sở**. Nhân viên có vai trò **Quản lý** tự nhận quyền quản lý cơ sở được phân; không cần duyệt quyền lần nữa.
+- Lịch hẹn, ca làm và các nghiệp vụ có kiểm tra phạm vi cơ sở tại API. Admin có bộ lọc theo cơ sở; nhân viên sử dụng phạm vi được cấp.
+- Lịch hẹn, hóa đơn và giao dịch bán gói lưu liên kết cơ sở. Dữ liệu lịch sử chưa được phân bổ hiển thị **Chưa gắn cơ sở**, không tự gán lại doanh thu cũ.
 
-## Công nghệ
+### Thanh toán, chăm sóc và ngôn ngữ
+
+- Giá dịch vụ được chốt khi đặt lịch; điểm thưởng/voucher áp dụng theo điều kiện. Gói có số buổi, hạn dùng và dịch vụ tặng 0đ.
+- Hỗ trợ thu tiền mặt và VietQR/SePay khi được cấu hình. Liệu trình mua mới kích hoạt sau khi thanh toán được xác nhận. MoMo Sandbox phục vụ thử nghiệm.
+- Chat, email, gợi ý dịch vụ, trợ lý AI và phân tích da được bật theo cấu hình; không mặc định gọi các dịch vụ bên ngoài khi chạy fixture.
+- Chọn **Tiếng Việt/English** trên navbar. Lựa chọn được giữ khi sang trang đăng nhập, đăng ký hoặc tải lại; form tài khoản không có bộ chọn ngôn ngữ lặp.
+
+## Công nghệ và cấu trúc
 
 | Thành phần | Công nghệ |
 | --- | --- |
-| Backend | Python 3.12, Flask 3.1, SQLAlchemy, Flask-Migrate / Alembic |
+| Backend | Python 3.12, Flask, SQLAlchemy, Flask-Migrate/Alembic, Gunicorn |
 | Frontend | React 18, TypeScript, Vite, Ant Design, Tailwind CSS, Jinja |
-| Dữ liệu | PostgreSQL; SQLite dùng cho các fixture kiểm thử độc lập |
-| Xác thực | JWT, mật khẩu băm và kiểm quyền theo vai trò |
-| Tích hợp | VietQR / SePay, MoMo Sandbox, Resend / SMTP, Gemini, ESP32 / RFID tùy cấu hình |
-| Kiểm thử | pytest, Vitest, Node test runner, Playwright CLI và các bộ kiểm tra trình duyệt |
+| Dữ liệu | PostgreSQL; SQLite cho fixture kiểm thử độc lập |
+| Xác thực | Mật khẩu băm, JWT/cookie phiên, thu hồi phiên bằng phiên bản tài khoản, kiểm quyền tại API |
+| Tích hợp tùy chọn | VietQR/SePay, Resend/SMTP, Gemini, AI phân tích da, ESP32/RFID |
 
-## Cài đặt và chạy local
+```text
+app/                 Route, API, nghiệp vụ, model và giao diện Jinja
+frontend/src/        Giao diện React/TypeScript và CSS
+migrations/          Lịch sử schema database
+tests/               Kiểm thử và fixture demo độc lập
+scripts/             Kiểm tra, migration, backup/restore và công cụ vận hành
+docs/images/readme/  Bộ ảnh demo đã kiểm tra để công khai
+iot/                 Firmware ESP32/RFID và mẫu cấu hình
+```
 
-### 1. Chuẩn bị
+## Chạy local
 
-Cài **Python 3.12**, **Node.js 22.12 trở lên trong nhánh 22**, **npm**, **PostgreSQL** và **Git**. Tạo một database riêng cho bản demo trước khi chạy migration.
+Cần Python 3.12, Node.js **22.12+**, npm, Git và PostgreSQL. Dùng một database riêng cho môi trường phát triển.
 
 ```bash
 git clone https://github.com/dangkhoa18052004/SPA.git
@@ -114,19 +114,7 @@ cd SPA
 python -m venv .venv
 ```
 
-Kích hoạt môi trường ảo:
-
-```powershell
-# Windows PowerShell
-.\.venv\Scripts\Activate.ps1
-```
-
-```bash
-# macOS / Linux
-source .venv/bin/activate
-```
-
-### 2. Cài thư viện và build giao diện
+Kích hoạt môi trường: `.\.venv\Scripts\Activate.ps1` trên PowerShell, hoặc `source .venv/bin/activate` trên macOS/Linux.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -134,177 +122,84 @@ npm --prefix frontend ci
 npm --prefix frontend run build
 ```
 
-Giao diện React được build vào `app/static/portal/`. Cần build lại sau khi sửa mã trong `frontend/src/`.
+Sao chép `.env.example` thành `.env` và điền cấu hình local. Bắt đầu với `APP_ENV=development`, database riêng, `SECRET_KEY` và `JWT_SECRET_KEY` ngẫu nhiên. Đặt `SEPAY_POLL_ENABLED=false` khi chưa cấu hình ngân hàng.
 
-### 3. Cấu hình môi trường
+- Thông tin tạo admin nằm ở nhóm `ADMIN_INITIAL_*`; mật khẩu mới có 12–128 ký tự.
+- Chấm công, công/lương và báo cáo có các cờ `ATTENDANCE_ENABLED`, `EMPLOYEE_PORTAL_ENABLED`, `PAYROLL_V2_ENABLED`, `CRM_ENABLED`, `BI_REPORTS_ENABLED`. Chỉ bật nghiệp vụ đã cấu hình.
+- Ảnh local dùng `uploads/`. Môi trường có filesystem tạm có thể dùng `UPLOAD_STORAGE=database` theo cấu hình hỗ trợ.
 
-Sao chép `.env.example` thành `.env`, rồi điền cấu hình của máy đang chạy. Các giá trị dưới đây chỉ là mẫu:
+Với database mới, sau khi xác nhận đúng tên database:
 
-```dotenv
-APP_ENV=development
-DATABASE_URL=postgresql://DB_USER:DB_PASSWORD@localhost:5432/binspa_demo
-SECRET_KEY=replace-with-a-random-secret
-JWT_SECRET_KEY=replace-with-another-random-secret
-ADMIN_INITIAL_USERNAME=admin
-ADMIN_INITIAL_PASSWORD=replace-with-your-own-password
-
-# Tắt các tích hợp nền khi chỉ xem giao diện local.
-SEPAY_POLL_ENABLED=false
-AI_CHAT_JOBS_ENABLED=false
-```
-
-Mật khẩu quản trị khởi tạo cần ít nhất **12 ký tự**. Không đưa `.env`, khóa API hoặc bản sao dữ liệu cá nhân vào Git. Email, ngân hàng và AI cần cấu hình riêng khi muốn thử các luồng tương ứng.
-
-Git chỉ lưu `.env.example` với giá trị mẫu. Các file `.env.*`, khóa riêng, bản sao cơ sở dữ liệu và `uploads/` được loại khỏi các commit mới; ảnh tải lên vẫn giữ trên máy đang chạy. Firmware dùng `include/secrets.h` riêng, sao chép từ `secrets.example.h`. Cấu hình trên Render được quản lý trong Environment của dịch vụ, không upload `.env` lên GitHub.
-
-Lịch sử Git trước đây từng chứa `.env` và ảnh tải lên. `.gitignore` không xóa các phiên bản đó: cần thu hồi hoặc thay các khóa cũ nếu còn hiệu lực. Việc viết lại lịch sử phải được thực hiện riêng và phối hợp với các máy đã clone repo.
-
-Khi triển khai trên Render Free, đặt `UPLOAD_STORAGE=database` sau migration `20261129_0033` để lưu ảnh đại diện và ảnh phân tích da trong Neon. Ảnh dịch vụ vẫn dùng cột ảnh hiện có. Việc đọc ảnh da tiếp tục yêu cầu đúng quyền; đường dẫn avatar công khai không phục vụ thư mục `skin/`. Với local, mặc định `filesystem` giữ cách lưu ảnh trong `uploads/`.
-
-Model C3 chạy trên máy cá nhân qua cổng loopback 8012. Cloudflare Tunnel chỉ trỏ tới gateway có xác thực ở cổng 8016, được cấu hình bằng `python scripts/setup_ai_tunnel.py`. Khóa triển khai nằm trong `.env.deploy.local`, khóa gateway trong `.env.ai-bridge.local`, còn token tunnel và nhật ký nằm trong `.local/`; tất cả đều được Git bỏ qua. Không công khai trực tiếp cổng model.
-
-Trên máy đã cấu hình model và tunnel, chạy `python scripts/start_local_services.py` để mở lại các tiến trình AI khi cần. Thêm `--notifications` để chạy worker xử lý thông báo, tự hủy lịch quá hạn và đối soát SePay thật; chỉ dùng khi đã duyệt xử lý dữ liệu tồn đọng. Đặt `RENDER_SERVICE_ID` của web đang hoạt động trong `.env.deploy.local` để worker lấy đúng cấu hình sau khi chuyển máy chủ. Gemini chạy hàng đợi theo yêu cầu trên web với `AI_CHAT_JOBS_ENABLED=true` và `AI_CHAT_INLINE_WORKER_ENABLED=true`, không phụ thuộc máy chạy C3.
-
-Firmware dùng `API_BASE_URL=https://binspa.id.vn` và chứng chỉ CA hợp lệ trong `secrets.h` khi chạy production. ESP32 đồng bộ giờ qua NTP trước khi gửi HTTPS; thiếu CA hoặc chưa có giờ thì yêu cầu sẽ chờ gửi lại, không bỏ qua kiểm tra TLS.
-
-### 4. Khởi tạo database và quản trị viên
-
-Build và vận hành database là hai bước riêng. `build.sh` chỉ cài dependency và build frontend; không chạy migration hoặc tạo admin.
-
-Sau khi xác nhận đúng database và có bản sao lưu, chạy migration riêng với revision hiện tại chính xác (database mới dùng `empty`):
-
-```powershell
+```bash
 python scripts/upgrade_database.py --database-name binspa_demo --expected-revision empty
-```
-
-Tên database ở ví dụ là dữ liệu giả. Runner dừng nếu sai tên, revision không khớp, schema chưa được quản lý hoặc đang có runner khác giữ khóa PostgreSQL. Bootstrap admin vẫn là lệnh riêng; không chạy tự động trong build. Khi áp dụng cho môi trường vận hành cần duyệt schema/config/deploy theo `AGENTS.md`.
-
-Với **database mới** đã tạo ở bước chuẩn bị:
-
-```bash
-python -m flask --app wsgi:app db upgrade
 python create_admin.py
-```
-
-Nếu dùng database đã có dữ liệu, xem [hướng dẫn migration](docs/DATABASE_MIGRATIONS.md) và sao lưu trước khi nâng cấp. Không dùng `db.create_all()` thay cho lịch sử migration.
-
-Các thay đổi bảo mật và vận hành trong đợt 01/12/2026:
-
-- Mật khẩu mới có 12–128 ký tự, giữ nguyên khoảng trắng. Đăng nhập vẫn hỗ trợ mật khẩu cũ; không tự khóa người dùng chỉ vì độ dài cũ.
-- Hồ sơ tạo nhanh mang trạng thái `offline`, dùng cho nghiệp vụ tại quầy. Không có mật khẩu mặc định từ số điện thoại. Khách liên hệ spa xác minh trước khi được admin thiết lập quyền online; tự đăng ký lại số điện thoại không nhận được hồ sơ cũ. Mật khẩu mặc định cũ cũng bị chặn đăng nhập ngay trước backfill; email liên hệ chưa được xác minh của nhóm này không nhận challenge khôi phục. Admin kích hoạt qua form sửa hồ sơ cần mật khẩu mới và xác nhận đã xác minh; khóa/mở khóa hồ sơ tại quầy giữ trạng thái chưa kích hoạt (`offline_blocked`/`offline`).
-- Verify OTP nhận `{email, otp_code}`. Reset nhận `{identifier, reset_code, matkhau}`; identifier là email hoặc số điện thoại đã yêu cầu mã. Không còn reset chỉ bằng mã toàn cục.
-- JWT/cookie chứa `auth_version`. Reset, đổi mật khẩu, admin đặt mật khẩu hoặc khóa tài khoản thu hồi phiên cũ. Token/cookie trước đợt chuyển đổi phải đăng nhập lại. Web/worker phải dùng cùng artifact/schema; không hạ code về bản bỏ qua version sau khi đã thu hồi phiên.
-- `AUTH_RATE_LIMIT_ENABLED` mặc định bật; production từ chối khởi động nếu tắt. Giới hạn IP và tài khoản lưu trong DB, trả `429`/`Retry-After`, lỗi kho đếm trả `503`. Chỉ cấu hình `TRUSTED_PROXY_HOPS` theo số proxy tin cậy thực tế.
-- `notification-worker` chạy độc lập các nhánh email, tự hủy no-show, dọn bucket và SePay. Thiếu Resend key không dừng tác vụ khác; `--email-only` hoặc `--appointment-id` yêu cầu có key. Mỗi nhánh có heartbeat riêng khi bật observability.
-- GET hóa đơn/trạng thái gói chỉ đọc DB. Cần chạy worker để đối soát SePay nếu webhook chưa tới; local không chạy worker sẽ chờ webhook hoặc lệnh đối soát chủ đích. SePay v1 chia cửa sổ theo thời gian, lưu checkpoint/lease và quét chồng lặp 48 giờ. Backlog sau lần khởi tạo tiếp tục được đọc kể cả downtime dài; dữ liệu trước mốc khởi tạo cần backfill được duyệt riêng. Một giây chạm 5.000 giao dịch dừng với mã cần đối soát, không bỏ qua.
-- Các request SePay được giãn cách 0,4 giây để tránh vượt [giới hạn API v1](https://developer.sepay.vn/vi/sepay-api/v1/gioi-thieu). Khi nhận 429, worker giữ checkpoint và dùng lease hiện có để chia sẻ thời gian chờ từ `x-sepay-userapi-retry-after` giữa các process; các tác vụ khác tiếp tục chạy. Khởi động lại worker sau khi thay code để nạp cơ chế này.
-- Billing và lịch cá nhân nhận `page`, `page_size` (1–100, mặc định 20), trả `page`, `page_size`, `total`. Billing giữ `stats` trên toàn tập đã lọc. Lịch cá nhân thêm `status` và `date=YYYY-MM-DD`. Thứ tự có ID để giữ ổn định khi thời điểm trùng.
-
-Rà mật khẩu mặc định cũ bằng dry run theo batch (không gửi email, chỉ in ID nội bộ và số lượng):
-
-```powershell
-python -m flask --app wsgi:app retire-default-passwords --batch-size 20 --after-id 0
-```
-
-Lưu `next_after_id` để tiếp tục batch. Chỉ sau khi đã duyệt danh sách đích, thêm `--apply --customer-id <ID>` cho từng ID được chọn; chạy lại không đổi tài khoản đã xử lý. Chế độ apply thay mật khẩu mặc định đã xác minh bằng hash, chuyển hồ sơ về `offline` và thu hồi phiên, giữ ID cùng dữ liệu nghiệp vụ. Chưa chạy công cụ này trên dữ liệu vận hành trong đợt sửa code.
-
-Workflow hoàn tiền H04 được hoãn theo quyết định chủ dự án. Ghi chú cần hoàn/đối soát hiện có vẫn cần xử lý thủ công; không xem đây là workflow hoàn tiền đã hoàn tất.
-
-### 5. Chạy ứng dụng
-
-```bash
-# Chỉ chạy website để xem demo local.
 python run.py --web-only
 ```
 
-Mở `http://127.0.0.1:5000`. Đăng nhập quản trị ở `/admin/login`; khách đặt lịch tại `/appointments/create`.
+Thay `binspa_demo` bằng tên database local. Runner dừng nếu tên hoặc revision không khớp. Database đã có dữ liệu cần backup và truyền revision hiện tại, không dùng `empty`. Revision mới nhất là **20261204_0037**; xem [migration](docs/DATABASE_MIGRATIONS.md).
 
-| Nhu cầu | Lệnh / tài liệu |
-| --- | --- |
-| Chạy web cùng notification worker và AI chat worker | `python run.py` — xem [hướng dẫn worker](docs/NOTIFICATION_WORKER.md). |
-| Thử GPS qua mạng LAN | `python run.py --web-only --https` — dùng HTTPS và cấp quyền vị trí trên thiết bị. |
-| Bật cổng nhân viên, GPS và quy trình công/lương | [Cấu hình chấm công và bảng lương](docs/GPS_ATTENDANCE_PAYROLL.md). |
-| Chạy qua WSGI | Entry point `wsgi:app`; tham khảo `render.yaml` cho web và worker riêng. |
+Mở `http://127.0.0.1:5000`. Đăng nhập nhân viên/admin tại `/admin/login`; đặt lịch tại `/appointments/create`. GPS trên điện thoại qua LAN cần HTTPS: `python run.py --web-only --https`.
 
-Sau khi khởi tạo, thêm nhân viên, dịch vụ và ca làm qua giao diện quản trị. Bộ dữ liệu dùng chụp ảnh không phải dữ liệu mặc định của ứng dụng.
-
-Nếu log xuất hiện `400 Bad request version` hoặc `Bad HTTP/0.9 request type` kèm
-`\x16\x03\x01`, thiết bị đang gửi HTTPS vào cổng HTTP. Dừng server cũ bằng Ctrl+C,
-rồi chạy `python run.py --https` (web cùng các worker) hoặc
-`python run_dev.py --https`. Nếu chỉ cần web, dùng `python run.py --web-only --https`.
-Mở `https://<IP-máy-chạy-server>:5000` (thay `5000` nếu đã đặt `PORT`) và chấp nhận
-chứng chỉ tự ký khi thử trên mạng LAN. Chế độ này cũng chuyển truy cập HTTP sang HTTPS.
-Có thể đặt `DEV_HTTPS=1` trong `.env` để các lần chạy local sau tiếp tục dùng HTTPS.
-Nếu giữ chế độ HTTP mặc định, mở đúng `http://`; GPS trên điện thoại qua LAN cần HTTPS.
-Các phản hồi `200` và `304` trong log là bình thường.
-
-## Kiến trúc
-
-```mermaid
-flowchart LR
-    C[Website khách hàng] --> F[Flask · API và nghiệp vụ]
-    E[Cổng nhân viên] --> F
-    A[Trang quản trị] --> F
-    F --> DB[(PostgreSQL)]
-    W[Worker thông báo và AI] --> DB
-    W -. tích hợp tùy chọn .-> P[Email · Gemini]
-    F -. tích hợp tùy chọn .-> Q[VietQR · SePay · MoMo Sandbox]
-```
-
-```text
-SPA/
-├── app/
-│   ├── admin/               # Route quản trị
-│   ├── routes/              # API, khách hàng và tích hợp
-│   ├── services/            # Xử lý nghiệp vụ
-│   ├── templates/           # Trang Jinja và shell React
-│   ├── static/              # Ảnh, CSS, JS và frontend đã build
-│   ├── models.py            # Model nghiệp vụ chính
-│   └── operations_models.py # Model chấm công và lương
-├── frontend/src/            # React, TypeScript và các entry frontend
-├── migrations/              # Lịch sử thay đổi schema
-├── tests/                   # Kiểm thử backend, frontend và browser
-├── scripts/                 # Công cụ kiểm thử và vận hành
-├── docs/                    # Tài liệu và bộ ảnh giao diện
-├── iot/                     # Firmware ESP32 / RFID
-├── run.py                   # Chạy local
-├── wsgi.py                  # Entry WSGI
-└── .env.example             # Mẫu cấu hình, không chứa khóa thật
-```
+`python run.py` khởi chạy thêm các worker local; chỉ dùng khi đã cấu hình email, AI và đối soát ngân hàng cần thiết. [Hướng dẫn worker](docs/NOTIFICATION_WORKER.md).
 
 ## Kiểm thử
 
-Cài thêm công cụ bằng `python -m pip install -r requirements-dev.txt`, sau đó chọn phạm vi cần kiểm tra:
+```bash
+python -m pip install -r requirements-dev.txt
+python scripts/check_repository_hygiene.py
+python -m pytest tests -q
+npm --prefix frontend test
+npm --prefix frontend run build
+node --test tests/*.test.cjs
+```
 
-| Phạm vi | Lệnh |
-| --- | --- |
-| Backend | `python -m pytest -q` |
-| Frontend | `npm --prefix frontend test` |
-| Kiểm tra TypeScript và build | `npm --prefix frontend run build` |
-| Bộ test JavaScript | `node --test tests/*.test.cjs` |
-| Backend với PostgreSQL kiểm thử riêng | `python scripts/test_with_postgres.py -- -q` |
-| Hành trình nhân viên, công và lương trên browser | `python tests/operations_browser_check.py` |
+Kiểm tra migration và đồng thời trên PostgreSQL riêng, không dùng database vận hành:
 
-Các bộ browser có yêu cầu công cụ riêng; xem hướng dẫn trong runner trước khi chạy. Việc gửi email, nhận webhook ngân hàng và sử dụng AI thật cần được kiểm chứng riêng với cấu hình của môi trường đó.
+```bash
+python scripts/test_with_postgres.py -- tests -q --disable-warnings
+```
 
-## Tài liệu
+Browser dùng Chromium/Chrome và Playwright CLI. Có thể chạy `python scripts/check_ui.py --list` để xem các suite; `--suite ci`, `--suite admin` và `--suite customer` chạy các nhóm hiện có. Kiểm tra menu điện thoại nằm ở `tests/mobile-menu-scroll.playwright.js`.
 
-| Chủ đề | Hướng dẫn |
-| --- | --- |
-| Database | [Migration và database cũ](docs/DATABASE_MIGRATIONS.md) |
-| Nhân sự | [Chấm công GPS và bảng lương](docs/GPS_ATTENDANCE_PAYROLL.md) |
-| Gói và chăm sóc | [Đặt lịch, tặng dịch vụ và đánh giá](docs/BOOKING_GIFTS_REVIEWS.md) |
-| Thành viên | [Điểm thưởng và đổi thưởng](docs/LOYALTY_REWARDS_3A.md) · [Voucher](docs/VOUCHER_ISSUANCE.md) |
-| Thông báo | [Notification worker](docs/NOTIFICATION_WORKER.md) |
-| AI | [Trợ lý đặt lịch](docs/AI_BOOKING_AGENT.md) · [Chat xử lý nền](docs/AI_CHAT_NAVIGATION.md) · [Phân tích da](docs/SKIN_ANALYSIS_AI.md) |
-| Hình ảnh | [Nguồn ảnh, môi trường chụp và danh mục màn hình](docs/images/readme/README.md) |
+### Chụp lại ảnh README
 
----
+```bash
+python tests/readme_ui_preview.py --port 5098 --all-ui
+```
 
-<div align="center">
+Trong terminal khác, sau khi cài Playwright CLI:
 
-**Bin Spa · Đồ án tốt nghiệp**
+```bash
+playwright-cli -s=readme-gallery open http://127.0.0.1:5098/
+playwright-cli -s=readme-gallery run-code --filename=tests/readme-gallery.playwright.js
+playwright-cli -s=readme-gallery close
+```
 
-Thiết kế trải nghiệm khách hàng gắn liền với quy trình vận hành spa.
+Fixture dùng SQLite riêng, tài khoản demo và số tài khoản ngân hàng giả. Công cụ chụp không đặt lịch, mua gói, gửi email hoặc thanh toán thật.
 
-</div>
+## Git và dữ liệu riêng tư
+
+- Chỉ đưa mẫu cấu hình `.env.example` và `secrets.example.h` vào Git. File `.env*`, khóa riêng, firmware `secrets.h`, dump SQL, upload, log, báo cáo có dữ liệu thật và trạng thái đăng nhập trình duyệt đều được bỏ qua.
+- `artifacts/`, `output/`, `backups/`, `.test-tmp/`, `.playwright-cli/`, `.local/` và build frontend không phải mã nguồn để push. Gallery README là bộ ảnh demo được duyệt riêng.
+- CI chạy `check_repository_hygiene.py` để phát hiện file riêng tư bị ép thêm vào Git và một số dạng khóa phổ biến. Đây không phải công cụ bảo đảm phát hiện mọi loại bí mật; có thể dùng thêm `gitleaks` với chế độ `--redact`.
+- **Lịch sử cũ từng chứa `.env`.** `.gitignore` chỉ bảo vệ các commit mới, không xóa bí mật khỏi lịch sử. Cần thay các khóa cũ nếu còn hiệu lực; viết lại lịch sử Git là thao tác riêng cần phối hợp với các máy đã clone.
+
+## Triển khai
+
+Website hiện tại: **https://binspa.id.vn**. Build: `bash build.sh`; chạy web: `gunicorn --bind 0.0.0.0:$PORT wsgi:app`. `build.sh` không migration hoặc tạo admin tự động.
+
+Lưu secret trong môi trường dịch vụ, không commit `.env` hoặc đưa giá trị thật vào README. Sao lưu và chạy migration riêng khi có thay đổi schema. `/health/live` kiểm tra tiến trình; `/health/ready` kiểm tra kết nối database, revision và tài nguyên frontend.
+
+`render.yaml` là mẫu web + notification worker, dùng env group riêng; không tạo database mới. Bật worker, đối soát ngân hàng và AI theo cấu hình thực tế của môi trường triển khai.
+
+## Tài liệu nghiệp vụ
+
+- [Database và migration](docs/DATABASE_MIGRATIONS.md)
+- [Chấm công GPS và bảng lương](docs/GPS_ATTENDANCE_PAYROLL.md)
+- [Gói dịch vụ và liệu trình](docs/PHASE4_PACKAGES_AND_CARE.md)
+- [Kênh bán gói](docs/PACKAGE_SALE_CHANNELS.md)
+- [Ưu đãi dịch vụ](docs/service-discounts.md)
+- [Thông báo và worker](docs/NOTIFICATION_WORKER.md)
+- [Trợ lý đặt lịch](docs/AI_BOOKING_AGENT.md)
+
+Các tài liệu có ngày/giai đoạn cũ được giữ làm lịch sử thiết kế; giao diện và quy tắc cập nhật được mô tả ở README này và mã nguồn hiện tại.
