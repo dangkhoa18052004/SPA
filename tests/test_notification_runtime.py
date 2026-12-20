@@ -2,6 +2,10 @@
 from app.time_utils import vn_now
 from datetime import datetime, timedelta
 import logging
+from pathlib import Path
+import runpy
+from threading import Event
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -10,6 +14,60 @@ from app.extensions import db
 from app.models import HoaDon, KhachHang, LichHen, NotificationJob
 from app.services import email_service, notification_service as notifications
 from test_appointment_completion_flow import appointment, complete
+
+
+@pytest.fixture
+def web_worker(app):
+    hooks = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'gunicorn.conf.py'))
+    worker = SimpleNamespace(wsgi=app, cfg=SimpleNamespace(workers=1), log=app.logger, alive=True)
+    yield hooks, worker
+    hooks['worker_exit'](None, worker)
+
+
+def test_inline_email_is_opt_in_and_single_worker(web_worker, monkeypatch):
+    hooks, worker = web_worker
+    monkeypatch.delenv('NOTIFICATION_EMAIL_INLINE', raising=False)
+    hooks['post_worker_init'](worker)
+    assert not hasattr(worker, 'email_poller')
+    monkeypatch.setenv('NOTIFICATION_EMAIL_INLINE', 'true')
+    worker.cfg.workers = 2
+    hooks['post_worker_init'](worker)
+    assert not hasattr(worker, 'email_poller')
+
+
+def test_inline_email_processes_booking_once_and_stops(app, web_worker, monkeypatch):
+    hooks, worker = web_worker
+    monkeypatch.setenv('NOTIFICATION_EMAIL_INLINE', 'true')
+    monkeypatch.setenv('RESEND_API_KEY', 'mock-key')
+    calls = []
+    monkeypatch.setattr(email_service, 'send_email',
+                        lambda *a, **kw: calls.append(kw['idempotency_key']) or True)
+    monkeypatch.setattr('app.services.appointment_service.auto_cancel_no_shows',
+                        lambda: pytest.fail('The web email poller must not cancel appointments'))
+    apt_id = appointment(app)
+    with app.app_context():
+        apt = db.session.get(LichHen, apt_id)
+        notifications.enqueue(apt, 'booking_confirmation', vn_now(), 'Test', 'Test', 'confirmation')
+        db.session.commit()
+
+    finished = Event()
+    cycle = notifications.run_worker_cycle
+
+    def observe(**kwargs):
+        result = cycle(**kwargs)
+        assert result == {'email': 'ok'}
+        finished.set()
+        return result
+
+    monkeypatch.setattr(notifications, 'run_worker_cycle', observe)
+    hooks['post_worker_init'](worker)
+    assert finished.wait(5)
+    hooks['worker_exit'](None, worker)
+    assert not worker.email_poller[1].is_alive()
+    with app.app_context():
+        assert NotificationJob.query.filter_by(malh=apt_id).one().status == 'sent'
+        assert notifications.process_jobs()['sent'] == 0
+    assert calls == [f'appointment:{apt_id}:confirmation']
 
 
 class ProviderResponse:
