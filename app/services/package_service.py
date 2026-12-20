@@ -148,7 +148,10 @@ def create_purchase(package_id, customer_id, method, *, sale_channel='customer',
     if not snapshot['items'] or any(not i.service.active for i in package.items):
         raise AppointmentValidationError('Gói chứa dịch vụ đã ngừng cung cấp')
     from . import branch_scope
-    branch_id = branch_scope.for_new(branch_id)
+    # Only counter sales belong to a physical branch. Session balances belong
+    # to the customer and are shared across all appointment locations.
+    branch_id = branch_scope.for_new(branch_id) if sale_channel == 'staff' else None
+    snapshot['sale_channel'] = sale_channel
     purchase = GoiDichVuPurchase(makh=customer_id, magoi=package_id, amount=package.giagoi, branch_id=branch_id,
         payment_method=method, status='pending', snapshot_json=snapshot, created_at=local_now())
     db.session.add(purchase)

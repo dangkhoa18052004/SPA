@@ -142,9 +142,7 @@
             sessionStorage.setItem(key,JSON.stringify({before:before.purchases.map(p=>p.id)}));
             // Khách mua online chỉ thanh toán VietQR (bán tiền mặt do nhân viên tạo tại quầy).
             sent=true;
-            const branch=document.getElementById('packageBranch');
-            if(branch&&!branch.value){sessionStorage.removeItem(key);sent=false;message('Vui lòng chọn cơ sở mua gói.');branch.focus();return;}
-            const result=await api(`/api/packages/${id}/purchase`,'POST',{payment_method:'vietqr',...(branch?{branch_id:Number(branch.value)}:{})});
+            const result=await api(`/api/packages/${id}/purchase`,'POST',{payment_method:'vietqr'});
             await showPayment(result.purchase);
             sessionStorage.removeItem(key);
         } catch(e){

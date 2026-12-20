@@ -13,7 +13,7 @@ from sqlalchemy import func, and_, or_, text
 
 from ..extensions import db
 from . import branch_scope
-from ..operations_models import BranchMembership
+from ..operations_models import BranchMembership, SupportShift
 from ..time_utils import vn_now, vn_naive
 from ..models import (
     LichHen,
@@ -173,6 +173,15 @@ def is_technician(staff):
     return bool(staff) and (staff.role == 'staff' or bool(staff.chucvu and staff.chucvu.tencv == TECHNICIAN_POSITION))
 
 
+def _branch_shifts(query, branch_id):
+    from .attendance_service import shifts_in_branches
+    member = NhanVien.manv.in_(db.session.query(BranchMembership.staff_id).filter_by(branch_id=branch_id))
+    supporting = db.session.query(SupportShift.id).filter(
+        SupportShift.shift_id == CaLam.maca, SupportShift.staff_id == NhanVien.manv,
+        SupportShift.branch_id == branch_id).exists()
+    return shifts_in_branches(query, [branch_id]).filter(or_(member, supporting))
+
+
 def get_staff_working_at(start_dt, duration_minutes, branch_id=None):
     """
     Lấy danh sách kỹ thuật viên đang hoạt động (role 'staff' hoặc chức vụ Kỹ thuật viên)
@@ -201,9 +210,7 @@ def get_staff_working_at(start_dt, duration_minutes, branch_id=None):
         CaLam.gioketthuc >= end_time
     )
     if branch_id:
-        from .attendance_service import shifts_in_branches
-        staff_query = shifts_in_branches(staff_query, [branch_id]).filter(NhanVien.manv.in_(
-            db.session.query(BranchMembership.staff_id).filter_by(branch_id=branch_id)))
+        staff_query = _branch_shifts(staff_query, branch_id)
     staff_list = staff_query.distinct().order_by(NhanVien.manv.asc()).all()
 
     return staff_list
@@ -574,7 +581,7 @@ def create_appointment(customer_id, madv_list, start_dt, manv=None, note=None, s
         from .package_service import reserve_usages
         from .notification_service import sync_appointment_jobs
         reserve_usages(new_appointment, [] if package_usages is None else package_usages,
-                       require_item_id=booking_source == 'admin')
+                       require_item_id=booking_source in ('admin', 'ai'))
         sync_appointment_jobs(new_appointment)
         from .recommendation_service import record_business_event
         for madv in madv_ids:
@@ -1121,7 +1128,7 @@ def assign_staff_to_appointment(appointment_id, manv, actor_name=None):
 SLOT_STEP_MINUTES = 30
 
 
-def technician_shifts(target_date, manv=None):
+def technician_shifts(target_date, manv=None, branch_id=None):
     """Ca làm trong ngày của kỹ thuật viên đang hoạt động – chỉ họ nhận khách (xem technician_clause)."""
     query = db.session.query(CaLam.giobatdau, CaLam.gioketthuc).join(
         nhanvien_calam, CaLam.maca == nhanvien_calam.c.maca
@@ -1129,18 +1136,17 @@ def technician_shifts(target_date, manv=None):
         CaLam.ngay == target_date, technician_clause(), NhanVien.trangthai.is_(True))
     if manv:
         query = query.filter(NhanVien.manv == manv)
-    branch_id = branch_scope.selected()
+    branch_id = branch_scope.selected(branch_id)
     if branch_id:
-        from .attendance_service import shifts_in_branches
-        query = shifts_in_branches(query, [branch_id])
+        query = _branch_shifts(query, branch_id)
     return query.all()
 
 
-def slot_times(target_date=None, duration=60, manv=None):
+def slot_times(target_date=None, duration=60, manv=None, branch_id=None):
     """Giờ bắt đầu hợp lệ trong ngày, bước 30 phút, nằm trọn trong ca làm của kỹ thuật viên.
     Không có ca nào → danh sách rỗng (spa chưa mở lịch ngày đó)."""
     times = set()
-    for start, end in technician_shifts(target_date, manv) if target_date else []:
+    for start, end in technician_shifts(target_date, manv, branch_id) if target_date else []:
         current = datetime.combine(target_date, start)
         if current.minute % SLOT_STEP_MINUTES:  # làm tròn lên mốc :00/:30
             current += timedelta(minutes=SLOT_STEP_MINUTES - current.minute % SLOT_STEP_MINUTES)
@@ -1152,14 +1158,14 @@ def slot_times(target_date=None, duration=60, manv=None):
     return sorted(times)
 
 
-def _slot_available(slot_dt, duration, manv=None):
+def _slot_available(slot_dt, duration, manv=None, branch_id=None):
     if manv:
-        return check_staff_availability(manv, slot_dt, duration)[0]
+        return check_staff_availability(manv, slot_dt, duration, branch_id=branch_id)[0]
     return any(check_staff_availability(staff.manv, slot_dt, duration)[0]
-               for staff in get_staff_working_at(slot_dt, duration))
+               for staff in get_staff_working_at(slot_dt, duration, branch_id))
 
 
-def day_availability(target_date, madv=None, manv=None, madv_list=None):
+def day_availability(target_date, madv=None, manv=None, madv_list=None, branch_id=None):
     """
     Khung giờ trong ngày cho tổng thời lượng các dịch vụ đã chọn, theo ca làm thật của kỹ thuật viên.
     - slot.reason: 'past' | 'full' (KTV có ca nhưng kín lịch) | 'available'.
@@ -1177,18 +1183,18 @@ def day_availability(target_date, madv=None, manv=None, madv_list=None):
 
     now = vn_now()
     slots = []
-    for slot_time in slot_times(target_date, duration, manv_int):
+    for slot_time in slot_times(target_date, duration, manv_int, branch_id):
         slot_dt = datetime.combine(target_date, slot_time)
         if slot_dt < now:
             available, reason = False, "past"
         else:
-            available = _slot_available(slot_dt, duration, manv_int)
+            available = _slot_available(slot_dt, duration, manv_int, branch_id)
             reason = "available" if available else "full"
         slots.append({"time": slot_time.strftime("%H:%M"), "available": available, "reason": reason})
 
     if not slots:
         # Có ca nhưng không ca nào đủ dài cho tổng thời lượng → 'too_long'; không có ca → 'no_technician'.
-        status = "too_long" if technician_shifts(target_date, manv_int) else "no_technician"
+        status = "too_long" if technician_shifts(target_date, manv_int, branch_id) else "no_technician"
     elif any(s["available"] for s in slots):
         status = "ok"
     elif all(s["reason"] == "past" for s in slots):
@@ -1198,9 +1204,9 @@ def day_availability(target_date, madv=None, manv=None, madv_list=None):
     return {"slots": slots, "status": status, "duration": duration}
 
 
-def get_available_slots(target_date, madv=None, manv=None, madv_list=None):
+def get_available_slots(target_date, madv=None, manv=None, madv_list=None, branch_id=None):
     """Danh sách khung giờ (giữ tương thích): xem day_availability để biết lý do theo ngày."""
-    return day_availability(target_date, madv=madv, manv=manv, madv_list=madv_list)["slots"]
+    return day_availability(target_date, madv=madv, manv=manv, madv_list=madv_list, branch_id=branch_id)["slots"]
 
 
 def suggest_next_slots(after_date, madv_list=None, manv=None, days=14, limit=3):

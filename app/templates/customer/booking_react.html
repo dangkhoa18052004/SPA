@@ -8,7 +8,7 @@
   {% for stylesheet in portal_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='portal/' + stylesheet) }}">{% endfor %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/loyalty.css', v='2.3') }}">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-chat.css', v='1.5') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-chat.css', v='1.6') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/customers/redesign.css', v='20261204.5') }}">
 </head><body class="customer-booking customer-redesign">
 <a class="spa-skip" href="#booking-content">Đến nội dung đặt lịch</a>
@@ -21,6 +21,6 @@
 <script src="{{ url_for('static', filename='js/customers/recommendations.js', v='20261203.4') }}"></script>
 {% if config.get('RECOMMENDATION_METRICS_ENABLED') %}<script src="{{ url_for('static', filename='js/customers/recommendation-metrics.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/loyalty-payment.js', v='20261203.4') }}"></script>
-<script src="{{ url_for('static', filename='js/ai_chat.js', v='20261203.4') }}"></script>
+<script src="{{ url_for('static', filename='js/ai_chat.js', v='20261219.3') }}"></script>
 <script type="module" src="{{ url_for('static', filename='portal/' + portal_entry) }}"></script>
 </body></html>

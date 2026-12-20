@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     {% block extra_css %}{% endblock %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/customers/responsive.css', v='1.1') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-chat.css', v='1.5') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-chat.css', v='1.6') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/customers/catalog.css', v='1.4') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chat-theme.css', v='1.1') }}">
     {% if customer_ui_assets %}
@@ -193,7 +193,7 @@
     <script src="{{ url_for('static', filename='js/customers/recommendations.js', v='20261203.4') }}"></script>
     <script src="{{ url_for('static', filename='js/loyalty-payment.js', v='20261203.4') }}"></script>
     <script src="{{ url_for('static', filename='js/customers/main.js', v='20261204.6') }}"></script>
-    <script src="{{ url_for('static', filename='js/ai_chat.js', v='20261203.4') }}"></script>
+    <script src="{{ url_for('static', filename='js/ai_chat.js', v='20261219.3') }}"></script>
     <script src="{{ url_for('static', filename='js/customers/support-menu.js', v='20261204.1') }}"></script>
     {% block extra_js %}{% endblock %}
     {% if customer_ui_assets %}<script type="module" src="{{ url_for('static', filename='portal/' + customer_ui_assets.entry) }}"></script>{% endif %}

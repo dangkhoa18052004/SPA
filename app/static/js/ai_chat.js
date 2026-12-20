@@ -208,15 +208,18 @@
         const card = message(log, 'model', `
             <div class="ai-draft">
                 <p class="ai-draft-title"><i class="fas fa-calendar-check" aria-hidden="true"></i> Bản nháp đặt lịch (chưa đặt)</p>
+                ${draft.branch_name ? `<p><i class="fas fa-map-marker-alt" aria-hidden="true"></i> <strong>${esc(draft.branch_name)}</strong>${draft.branch_address ? `<br>${esc(draft.branch_address)}` : ''}</p>` : ''}
                 <ul>${draft.dich_vu.map(s => `<li><span>${esc(s.tendv)}</span><span>${money(s.gia_vnd)}</span></li>`).join('')}</ul>
+                ${(draft.package_usages || []).map(item => `<p><strong>${esc(item.tengoi)}</strong><br>Thẻ #${esc(item.mathe)} · Dùng 1 buổi${item.source_type === 'gift' ? ' quà tặng' : ''} · Còn ${esc(item.available_sessions)} buổi trước khi đặt</p>`).join('')}
                 <p>🕒 ${esc(draft.ngaygio.replace('T', ' '))} → ${esc(draft.ket_thuc)} · ${esc(draft.ky_thuat_vien)}</p>
-                <p class="ai-draft-total">Tổng: <strong>${money(draft.tong_tien_vnd)}</strong></p>
+                <p class="ai-draft-total">${draft.package_usages?.length ? 'Cần trả thêm' : 'Tổng'}: <strong>${money(draft.tong_tien_vnd)}</strong></p>
                 <div class="ai-draft-actions">
                     <button type="button" class="ai-btn ai-btn-primary" data-confirm>Xác nhận đặt lịch</button>
                     <button type="button" class="ai-btn" data-dismiss>Không đặt</button>
                 </div>
                 <p class="ai-draft-status" role="status"></p>
             </div>`);
+        card.dataset.draftId = draft.draft_id;
         const confirm = card.querySelector('[data-confirm]');
         const status = card.querySelector('.ai-draft-status');
         confirm.onclick = async () => {
@@ -308,12 +311,37 @@
             }
         };
 
+        function bookingOptions(el, reply, {branches, staff_options, treatment_options}) {
+            const choices = treatment_options || staff_options || branches;
+            if (!Array.isArray(choices) || !choices.length) return;
+            el.innerHTML = format(reply.split('\n')[0]);
+            choices.forEach((choice, i) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'ai-btn ai-branch';
+                button.dataset.choice = 'open';
+                if (treatment_options) {
+                    const label = choice.source_type === 'gift' ? 'Buổi quà tặng' : choice.tengoi;
+                    button.innerHTML = `<strong>${esc(label)}</strong><small>${esc(choice.tendv)} · Thẻ #${esc(choice.mathe)} · Còn ${esc(choice.available_sessions)} buổi${choice.expires_on ? ' · Hạn ' + esc(choice.expires_on) : ''}</small>`;
+                    button.onclick = () => send(`Tôi chọn liệu trình ${choice.tengoi}, dịch vụ ${choice.tendv} (mã lượt #${choice.the_item_id}).`);
+                } else if (staff_options) {
+                    button.textContent = `${i + 1}. ${choice.hoten}`;
+                    button.onclick = () => send(`Tôi chọn kỹ thuật viên ${choice.hoten} (#${choice.manv}).`);
+                } else {
+                    button.innerHTML = `<strong>${i + 1}. ${esc(choice.name)}</strong>${choice.address ? `<small>${esc(choice.address)}</small>` : ''}`;
+                    button.onclick = () => send(`Tôi chọn cơ sở #${choice.id} (${choice.name}).`);
+                }
+                el.appendChild(button);
+            });
+        }
+
         const greet = () => {
             root.querySelector('[data-thread-title]').textContent = store.current().title;
             log.innerHTML = '';
             message(log, 'model', 'Xin chào! Mình có thể giúp bạn chọn dịch vụ, xem ưu đãi đang áp dụng, so sánh gói liệu trình và đặt lịch tại Bin Spa. Bạn đang muốn chăm sóc gì và dự kiến ngân sách bao nhiêu ạ?');
             history.forEach(h => {
-                message(log, h.role, h.role === 'user' ? esc(h.text) : format(h.text));
+                const el = message(log, h.role, h.role === 'user' ? esc(h.text) : format(h.text));
+                if (h.role === 'model' && h === history.at(-1)) bookingOptions(el, h.text, h);
                 if (h.role === 'model' && h.draft && token()) draftCard(log, h.draft);
             });
         };
@@ -346,7 +374,7 @@
         root.querySelectorAll('[data-quick] button').forEach(b => b.onclick = () => send(b.dataset.question || b.textContent));
 
         function controls(disabled) {
-            root.querySelectorAll('[data-quick] button, [data-reset], [data-history], [data-form] button').forEach(b => { b.disabled = disabled; });
+            root.querySelectorAll('[data-quick] button, [data-reset], [data-history], [data-form] button, [data-choice="open"]').forEach(b => { b.disabled = disabled; });
         }
         function fail(typing, text, error, pending) {
             if (pending) { pending.failed = true; pending.error = error.message; savePending(pending); }
@@ -356,9 +384,21 @@
             busy = false; controls(false);
         }
         function completed(data, text, requestId, typing) {
+            log.querySelectorAll('[data-choice="open"]').forEach(b => { b.disabled = true; delete b.dataset.choice; });
             typing.innerHTML = format(data.reply);
+            bookingOptions(typing, data.reply, data);
             if (!requestId || !history.some(h => h.role === 'model' && h.request_id === requestId)) {
-                history.push({ role: 'user', text, request_id: requestId }, { role: 'model', text: data.reply, request_id: requestId, ...(data.draft ? { draft: data.draft } : {}) });
+                if (data.draft) {
+                    // An updated draft keeps its ID. Show a single confirmation card.
+                    history.forEach(h => { if (h.draft?.draft_id === data.draft.draft_id) delete h.draft; });
+                    log.querySelectorAll('[data-draft-id]').forEach(card => {
+                        if (card.dataset.draftId === data.draft.draft_id) card.remove();
+                    });
+                }
+                history.push({ role: 'user', text, request_id: requestId }, { role: 'model', text: data.reply, request_id: requestId,
+                    ...(data.draft ? { draft: data.draft } : {}), ...(data.branches ? { branches: data.branches } : {}),
+                    ...(data.staff_options ? {staff_options: data.staff_options} : {}),
+                    ...(data.treatment_options ? {treatment_options: data.treatment_options} : {}) });
                 store.save(history);
                 root.querySelector('[data-thread-title]').textContent = store.current().title;
             }
@@ -404,14 +444,19 @@
             const typing = retryMessage || message(log, 'model', '');
             typing.innerHTML = '<span class="ai-typing"><i></i><i></i><i></i></span>';
             controls(true);
+            const context = history.slice(-10).map(h => {
+                const item = { role: h.role, text: h.text.slice(0, 1000) };
+                if (h.draft && !h.draft.confirmed_appointment_id && !h.draft.dismissed) item.draft_id = h.draft.draft_id;
+                return item;
+            });
             if (status.chat_jobs) {
-                const pending = { id: newRequestId(), conversationId: store.current().id, text, history: history.slice(-10).map(h => ({ role: h.role, text: h.text.slice(0, 1000) })), accepted: false };
+                const pending = { id: newRequestId(), conversationId: store.current().id, text, history: context, accepted: false };
                 savePending(pending);
                 await resume(pending, typing);
                 return;
             }
             try {
-                const data = await post('/api/ai/chat', { message: text, history: history.slice(-10) });
+                const data = await post('/api/ai/chat', { message: text, history: context });
                 completed(data, text, null, typing);
             } catch (error) {
                 fail(typing, text, error);

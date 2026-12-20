@@ -5,6 +5,7 @@ import { ResourceState, useResource } from '../../components';
 import { useQuery } from '../../router';
 import type { Me } from '../../types';
 import './staff.css';
+import SupportShifts from './SupportShifts';
 import { BranchFilter, BranchLabel } from '../../BranchSelect';
 import { fold, vnd } from '../booking/model';
 import { imageError } from '../catalog/model';
@@ -94,6 +95,7 @@ function StaffList({ me }: { me: Me }) {
   useEffect(() => setDraft(search), [search]);
   const [editing, setEditing] = useState<StaffMember | 'new' | null>(null);
   const [viewing, setViewing] = useState<StaffMember | null>(null);
+  const [support, setSupport] = useState<StaffMember>();
   const all = resource.data || [];
   const tokens = fold(search).split(/\s+/).filter(Boolean);
   const rows = all.filter(s => (!role || s.role === role) && (!status || String(s.trangthai) === status)
@@ -113,7 +115,8 @@ function StaffList({ me }: { me: Me }) {
       } });
   }
   const actions = (s: StaffMember) => <Space className="staff-actions" wrap size={8}><Button size="small" onClick={() => setViewing(s)}>Hồ sơ nhân viên</Button>
-    <Dropdown trigger={['click']} menu={{ items: [{ key: 'edit', label: 'Sửa thông tin', onClick: () => setEditing(s) }, { type: 'divider' },
+    <Dropdown trigger={['click']} menu={{ items: [{ key: 'edit', label: 'Sửa thông tin', onClick: () => setEditing(s) },
+      { key: 'support', label: 'Điều động hỗ trợ', onClick: () => setSupport(s) }, { type: 'divider' },
       { key: 'status', label: s.trangthai ? 'Vô hiệu hóa' : 'Kích hoạt', danger: s.trangthai, onClick: () => toggle(s) }] }}><Button size="small" aria-label={`Thao tác khác cho ${s.hoten}`}>Thêm ▾</Button></Dropdown></Space>;
   const rating = (s: StaffMember) => s.rating_count ? <span aria-label={`Điểm ${s.rating_average} trên 5 từ ${s.rating_count} đánh giá`}>★ {s.rating_average} <small className="muted">({s.rating_count})</small></span> : <span className="muted">Chưa có</span>;
   const branchLabels = (s: StaffMember) => s.branches?.length ? <Space wrap size={4}>{s.branches.map(b => <Tag className="branch-label" title={b.name} key={b.id} color={b.can_manage ? 'blue' : 'cyan'}>{b.name}{b.can_manage ? ' · Quản lý' : ''}</Tag>)}</Space> : <BranchLabel />;
@@ -149,6 +152,7 @@ function StaffList({ me }: { me: Me }) {
           <p>{roleTag(s.role)} {s.chucvu} · {rating(s)}</p><p>{branchLabels(s)}</p><p className="muted">{s.sdt || ''} {s.email || ''}</p>{actions(s)}</Card>)}</div>
       </>)}
     </Card>
+    {support && <SupportShifts me={me} staff={support} close={() => setSupport(undefined)} />}
     <Drawer open={!!viewing} onClose={() => setViewing(null)} width={480} title={viewing?.hoten} destroyOnHidden extra={viewing && <Button onClick={() => { setEditing(viewing); setViewing(null); }}>Sửa</Button>}>
       {viewing && <><div className="profile-head"><img className="profile-avatar" src={avatarUrl(viewing.anhnhanvien)} alt="" /><div><h2>{viewing.hoten}</h2>{roleTag(viewing.role)}{statusTag(viewing.trangthai)}</div></div>
         <Descriptions className="profile-details" column={1} size="small" items={[{ key: 'id', label: 'Mã', children: `#${viewing.manv}` }, { key: 'acc', label: 'Tài khoản', children: viewing.taikhoan },

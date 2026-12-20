@@ -91,9 +91,16 @@ def submit(data, actor, owner):
         raise ai_service.AIError('Vui lòng nhập câu hỏi từ 1 đến 1000 ký tự.')
     history = data.get('history', [])
     if not isinstance(history, list): raise ai_service.AIError('Lịch sử hội thoại không hợp lệ.')
-    history = [dict(role=h['role'], text=str(h.get('text') or '')[:1000]) for h in history[-10:]
-        if isinstance(h, dict) and h.get('role') in ('user', 'model')]
-    payload = dict(message=message.strip(), history=history)
+    context = []
+    for item in history[-ai_service.MAX_HISTORY:]:
+        if not isinstance(item, dict) or item.get('role') not in ('user', 'model'):
+            continue
+        entry = dict(role=item['role'], text=str(item.get('text') or '')[:1000])
+        draft_id = item.get('draft_id')
+        if item['role'] == 'model' and isinstance(draft_id, str) and len(draft_id) == 36:
+            entry['draft_id'] = draft_id
+        context.append(entry)
+    payload = dict(message=message.strip(), history=context)
     try: digest = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     except UnicodeError: raise ai_service.AIError('Câu hỏi chứa ký tự không hợp lệ.')
     def existing():
@@ -112,10 +119,18 @@ def submit(data, actor, owner):
         actor_id=actor.get('makh') if actor['kind'] == 'customer' else actor.get('manv'),
         payload_hash=digest, payload_json=payload, expires_at=vn_now() + TTL)
     db.session.add(job)
-    try: db.session.commit()
+    try:
+        db.session.flush()
     except IntegrityError:
         db.session.rollback()
         return existing()
+    # Staff choices and simple prepaid bookings use local data. Save draft changes
+    # together so a repeated request ID cannot apply a selection twice.
+    result = ai_service.draft_followup(message.strip(), context, actor)
+    if result:
+        job.status, job.result_json, job.completed_at = 'SUCCEEDED', result, vn_now()
+        job.started_at = job.completed_at
+    db.session.commit()
     return job
 
 
@@ -156,7 +171,9 @@ def process_next():
     previous_provider_state = {key: g.pop(key, None) for key in ('ai_preferred_model', 'ai_failed_models')}
     try:
         actor = actor_for(job)
-        g.ai_deadline = time.monotonic() + 22
+        # A queued conversation may need several provider calls. It is independent
+        # of the HTTP request deadline and remains well inside the five-minute lease.
+        g.ai_deadline = time.monotonic() + 75
         result = ai_service.chat(job.payload_json['message'], history=job.payload_json['history'], actor=actor)
         db.session.execute(update(AIChatJob).where(AIChatJob.id == request_id, AIChatJob.status == 'PROCESSING', AIChatJob.started_at == lease).values(
             status='SUCCEEDED', result_json=result, completed_at=vn_now()), execution_options={'synchronize_session': False})

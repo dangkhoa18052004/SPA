@@ -8,13 +8,7 @@
          data-login-url="{{ url_for('customer.login_page') }}">
     <p class="spa-kicker">GÓI CHĂM SÓC BIN SPA</p>
     <h1>{{ 'Chi tiết gói chăm sóc' if package_id else 'Gói chăm sóc' }}</h1>
-    <p>Chọn gói và theo dõi từng buổi trong liệu trình. Gói được kích hoạt sau khi thanh toán được xác nhận.</p>
-    {% if package_locations %}<label class="package-search">Cơ sở mua gói
-        <select id="packageBranch" aria-label="Cơ sở mua gói" required>
-            {% if package_locations|length > 1 %}<option value="">Chọn cơ sở</option>{% endif %}
-            {% for branch in package_locations %}<option value="{{ branch.id }}">{{ branch.name }} · {{ branch.address }}</option>{% endfor %}
-        </select>
-    </label>{% endif %}
+    <p>Gói được kích hoạt sau khi thanh toán được xác nhận. Bạn có thể sử dụng gói tại mọi cơ sở của Bin Spa và chọn cơ sở khi đặt từng buổi.</p>
     <p><a href="/profile#treatments">Liệu trình của tôi</a></p>
     <p id="packageMessage" class="package-message" role="status"></p>
     {% if not package_id %}
@@ -46,4 +40,4 @@
     </dialog>
 </section>
 {% endblock %}
-{% block extra_js %}<script src="{{ url_for('static', filename='js/packages.js', v='20261204.4') }}"></script>{% endblock %}
+{% block extra_js %}<script src="{{ url_for('static', filename='js/packages.js', v='20261219.1') }}"></script>{% endblock %}

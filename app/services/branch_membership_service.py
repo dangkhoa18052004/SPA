@@ -1,7 +1,7 @@
 """Assign a staff member to one branch; manager access follows the account role."""
 from ..extensions import db
 from ..models import NhanVien
-from ..operations_models import BranchMembership
+from ..operations_models import BranchMembership, SupportShift
 from . import attendance_service as attendance
 
 
@@ -19,6 +19,11 @@ def assign_staff(actor, branch_id, staff_ids, reason, *, allow_inactive=False):
     branch_ids = sorted({branch_id, *(row.branch_id for row in memberships)})
     branches = {key: attendance.lock_branch(key) for key in branch_ids if key == branch_id or _active(key)}
     target = branches[branch_id]
+    now = attendance.now_utc().astimezone(attendance.LOCAL)
+    if SupportShift.query.filter(SupportShift.staff_id.in_(ids), SupportShift.shift_id.isnot(None),
+            SupportShift.home_id != branch_id, db.or_(SupportShift.work_date > now.date(),
+                db.and_(SupportShift.work_date == now.date(), SupportShift.end_time > now.time()))).first():
+        raise attendance.OperationsError('Cần hoàn tất hoặc hủy ca hỗ trợ trước khi chuyển cơ sở chính', 409)
     moved, added = [], []
     for person in staff:
         previous = [row for row in memberships if row.staff_id == person.manv]

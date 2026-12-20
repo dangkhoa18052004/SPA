@@ -16,7 +16,7 @@ from ..extensions import db
 from ..models import NhanVien, CaLam, LichHen, ChiTietLichHen, KhachHang, AppointmentStatus
 from ..operations_models import (Branch, BranchMembership, BranchGeoPolicy, AttendanceEvent,
     AttendanceSession, AttendanceAdjustment, AttendancePeriod, PayrollPeriod, PayrollLine, OperationsAudit)
-from ..services import attendance_service as att, payroll_service as payroll
+from ..services import attendance_service as att, payroll_service as payroll, support_service
 
 operations_bp = Blueprint('operations', __name__)
 
@@ -129,7 +129,8 @@ def employee_appointment_data(item):
 @staff_api()
 def employee_appointments():
     # Always scope by the authenticated staff record, including admin/manager.
-    own = branch_scope.scope(LichHen.query, LichHen.branch_id, manage=False).filter(LichHen.manv == g.current_user.manv)
+    own = LichHen.query.filter(LichHen.manv == g.current_user.manv,
+        branch_scope.own_appointments(g.current_user))
     now = att.now_utc().astimezone(att.LOCAL).replace(tzinfo=None)
     today_start = datetime.combine(now.date(), time.min)
     summary = dict(total=own.count(), today=own.filter(LichHen.ngaygio >= today_start,
@@ -289,6 +290,24 @@ def branches():
     att.save_policy(actor, branch.id, data.get('policy', {}), data.get('reason', 'Khởi tạo cơ sở'))
     db.session.commit()
     return jsonify(branch_data(branch, True)), 201
+
+
+@operations_bp.route('/api/admin/staff/<int:staff_id>/support', methods=['GET', 'POST'])
+@staff_api(admin=True)
+def support_shifts(staff_id):
+    if request.method == 'GET':
+        return jsonify(items=support_service.history(staff_id))
+    ids = support_service.create(g.current_user, staff_id, body())
+    db.session.commit()
+    return jsonify(ids=ids), 201
+
+
+@operations_bp.delete('/api/admin/staff/<int:staff_id>/support/<int:row_id>')
+@staff_api(admin=True)
+def cancel_support(staff_id, row_id):
+    support_service.cancel(g.current_user, staff_id, row_id)
+    db.session.commit()
+    return jsonify(success=True)
 
 
 @operations_bp.delete('/api/admin/branches/<int:branch_id>')
@@ -530,6 +549,7 @@ def payroll_detail(period_id):
     period = get_item(PayrollPeriod, period_id)
     att.require_branch(g.current_user, period.branch_id, True)
     return jsonify(**payroll.period_data(period), warnings=payroll.commission_warnings(period) if period.status == 'DRAFT' else [],
+        branch_commissions=payroll.branch_commissions(period),
         lines=[payroll.line_data(line) for line in PayrollLine.query.filter_by(period_id=period.id).order_by(PayrollLine.staff_id)])
 
 

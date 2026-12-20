@@ -16,12 +16,18 @@ shift_manage_bp = Blueprint("shift_manage", __name__)
 
 from ..services import attendance_service as attendance
 from ..services import branch_scope
+from ..operations_models import SupportShift
 
 
 @shift_manage_bp.errorhandler(attendance.OperationsError)
 def operations_error(error):
     db.session.rollback()
     return jsonify(msg=str(error), code=error.code), error.status
+
+
+def support_ids(shifts):
+    return {row.shift_id for row in SupportShift.query.with_entities(SupportShift.shift_id).filter(
+        SupportShift.shift_id.in_([s.maca for s in shifts]))} if shifts else set()
 
 
 def scope_shifts(query):
@@ -179,6 +185,7 @@ def get_shifts():
 
         
         shifts = query.all()
+        support = support_ids(shifts)
         
         # Phần vòng lặp này sẽ tự động kích hoạt lazy loading và hoạt động bình thường
         result = []
@@ -196,6 +203,7 @@ def get_shifts():
             
             result.append({
                 "maca": s.maca, 
+                "support": s.maca in support,
                 "branch_id": s.branch_id,
                 "ngay": s.ngay.isoformat(), 
                 "start_time": s.giobatdau.strftime('%H:%M'), 
@@ -309,6 +317,8 @@ def update_shift(maca):
         attendance_branch = attendance.shift_branch_id(shift)
         if attendance_branch:
             attendance.ensure_unlocked(attendance_branch, shift.ngay)
+        for person in shift.nhanvien:
+            attendance.check_support_overlap(person, shift)
         # 4. Lưu thay đổi
         db.session.commit()
         return jsonify({"msg": "Cập nhật ca làm thành công"}), 200
@@ -447,6 +457,7 @@ def assign_staff_to_shift():
     attendance.protect_shift(shift, g.current_user)
     if shift.branch_id:
         attendance.require_branch(staff, shift.branch_id)
+    attendance.check_support_overlap(staff, shift)
     
     try:
         staff.calam.append(shift)
@@ -486,6 +497,7 @@ def approve_shift_registration(reg_id):
         attendance.protect_shift(shift, g.current_user)
         if shift.branch_id:
             attendance.require_branch(staff, shift.branch_id)
+        attendance.check_support_overlap(staff, shift)
         reg.trangthai = 'approved'
         if shift not in staff.calam:
              staff.calam.append(shift)
@@ -521,6 +533,7 @@ def get_all_schedules():
         start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date(); end_date = datetime.strptime(end_date_str, "%Y-%m-%d").date()
         
         all_shifts = scope_shifts(CaLam.query.filter(CaLam.ngay.between(start_date, end_date))).order_by(CaLam.ngay, CaLam.giobatdau).all()
+        support = support_ids(all_shifts)
         
         schedule_by_date = {}
         for shift in all_shifts:
@@ -530,6 +543,7 @@ def get_all_schedules():
             assigned_staff = [{"manv": s.manv, "hoten": s.hoten} for s in shift.nhanvien]
             
             schedule_by_date[date_str].append({
+                "support": shift.maca in support,
                 "maca": shift.maca, **branch_scope.info(attendance.shift_branch_id(shift)),
                 "start_time": shift.giobatdau.strftime('%H:%M'), 
                 "end_time": shift.gioketthuc.strftime('%H:%M'), 
@@ -560,6 +574,8 @@ def register_for_shift():
             if not maca: raise ValueError("Thiếu mã ca (maca).")
             shift = db.session.get(CaLam, maca)
             if not shift: continue
+            if SupportShift.query.filter_by(shift_id=maca).first():
+                raise branch_scope.BranchError('Không thể đăng ký ca điều động riêng.', 409)
             if current_app.config.get('ATTENDANCE_ENABLED'):
                 branch_id = attendance.shift_branch_id(shift)
                 if branch_id is None:
@@ -628,6 +644,7 @@ def get_my_schedule_list():
             CaLam.ngay.between(start_date, end_date)
         ).all()
 
+        support = support_ids(approved_shifts)
         for ca in approved_shifts:
             colleagues = []
             for nv in ca.nhanvien:
@@ -639,7 +656,8 @@ def get_my_schedule_list():
 
             results.append({
                 "ngay": ca.ngay.isoformat(),
-                "ten_ca": f"Ca #{ca.maca}", **branch_scope.info(attendance.shift_branch_id(ca)), "maca": ca.maca,
+                "ten_ca": f"Ca hỗ trợ #{ca.maca}" if ca.maca in support else f"Ca #{ca.maca}",
+                **branch_scope.info(attendance.shift_branch_id(ca)), "maca": ca.maca,
                 "giobatdau": ca.giobatdau.strftime('%H:%M'),
                 "gioketthuc": ca.gioketthuc.strftime('%H:%M'),
                 "trangthai_code": "approved",

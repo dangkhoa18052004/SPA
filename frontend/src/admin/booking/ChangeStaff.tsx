@@ -29,6 +29,7 @@ export function ChangeStaff({ malh, onClose, onSaved }: { malh: number | null; o
         if (!active) return;
         setDetail(apt);
         const query = new URLSearchParams({ ngaygio: apt.ngaygio.slice(0, 16), madv_list: apt.services.map(s => s.madv).join(',') });
+        if (apt.branch_id) query.set('branch_id', String(apt.branch_id));
         const r = await api<{ available_staff: Candidate[] }>(`/api/admin/staff/available?${query}`);
         if (active) setCandidates(r.available_staff.filter(s => s.manv !== apt.nhanvien?.manv));
       } catch (e) { if (active) setError((e as Error).message); }

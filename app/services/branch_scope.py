@@ -1,10 +1,10 @@
 """Shared branch selection, attribution and authorization for business screens."""
 import re
-from sqlalchemy import and_, true
+from sqlalchemy import and_, or_, true, func, cast, Time
 from flask import g, has_request_context, request
 from werkzeug.exceptions import HTTPException
 from ..extensions import db
-from ..operations_models import Branch, BranchMembership
+from ..operations_models import Branch, BranchMembership, SupportShift
 from . import attendance_service as attendance
 
 
@@ -67,6 +67,28 @@ def clause(column, raw=None, user=None, manage=None):
     return and_(*conditions) if conditions else true()
 
 
+def support_match(staff_id):
+    from ..models import LichHen
+    # SQLite's time() normalizes the fractional seconds on both sides.
+    clock = func.time if db.engine.dialect.name == 'sqlite' else lambda value: cast(value, Time)
+    return and_(SupportShift.staff_id == staff_id, SupportShift.shift_id.isnot(None),
+        SupportShift.branch_id == LichHen.branch_id, SupportShift.work_date == func.date(LichHen.ngaygio),
+        clock(SupportShift.start_time) <= clock(LichHen.ngaygio),
+        clock(SupportShift.end_time) > clock(LichHen.ngaygio))
+
+
+def support_appointment(user):
+    from ..models import LichHen
+    return and_(LichHen.manv == user.manv,
+                db.session.query(SupportShift.id).filter(support_match(user.manv)).exists())
+
+
+def own_appointments(user):
+    from ..models import LichHen
+    normal = clause(LichHen.branch_id, user=user, manage=False)
+    return normal if request.args.get('branch_id') else or_(normal, support_appointment(user))
+
+
 def customer_clause(column):
     from ..models import LichHen
     user = actor()
@@ -111,6 +133,12 @@ def info(branch_id):
     return dict(branch_id=branch_id, branch_name=branch.name if branch else 'Chưa gắn cơ sở')
 
 
+def package_sale_info(purchase):
+    if purchase.branch_id is None and (purchase.snapshot_json or {}).get('sale_channel') == 'customer':
+        return dict(branch_id=None, branch_name='Trực tuyến toàn hệ thống')
+    return info(purchase.branch_id)
+
+
 def staff_branches(staff_ids):
     from ..models import NhanVien
     result = {staff_id: [] for staff_id in staff_ids}
@@ -144,4 +172,9 @@ def guard_record_request(values):
     if model is not None and record_id is not None:
         record = db.session.get(model, record_id)
         if record is not None:
+            user = actor()
+            if (endpoint.startswith('appointment_manage.') and user and user.role == 'staff'
+                    and record.manv == user.manv and LichHen.query.filter(
+                        LichHen.malh == record_id, support_appointment(user)).first()):
+                return
             require(record.branch_id)

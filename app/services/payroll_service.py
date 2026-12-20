@@ -3,14 +3,14 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from flask import current_app
-from sqlalchemy import and_, or_, false
+from sqlalchemy import and_, or_, false, func
 
 from ..extensions import db
-from ..models import CaLam, NhanVien, CommissionEntry, nhanvien_calam, Luong
+from ..models import CaLam, NhanVien, CommissionEntry, nhanvien_calam, Luong, LichHen
 from ..operations_models import (AttendanceSession, AttendanceAdjustment, AttendancePeriod,
     PayrollPeriod, PayrollLine, PayrollAdjustment, PayrollCommissionClaim, PayrollCommissionDelta,
-    BranchMembership, Branch, OperationsAudit)
-from . import attendance_service as att, commission_service
+    BranchMembership, Branch, OperationsAudit, SupportShift)
+from . import attendance_service as att, commission_service, branch_scope
 
 
 def money(value):
@@ -115,19 +115,89 @@ def create_attendance_period(actor, data):
     return period
 
 
+def _home_shifts(period):
+    return db.session.query(SupportShift.shift_id).filter(SupportShift.home_id == period.branch_id,
+        SupportShift.work_date.between(period.from_date, period.to_date), SupportShift.shift_id.isnot(None))
+
+
+def _payable_sessions(period):
+    # The host reviews the hours. Only the home payroll pays them.
+    shifts = SupportShift.query.filter(SupportShift.work_date.between(period.from_date, period.to_date),
+        SupportShift.shift_id.isnot(None), or_(SupportShift.home_id == period.branch_id,
+                                              SupportShift.branch_id == period.branch_id)).all()
+    support = {s.shift_id: s for s in shifts}
+    sessions = AttendanceSession.query.filter(
+        or_(AttendanceSession.branch_id == period.branch_id, AttendanceSession.shift_id.in_(_home_shifts(period))),
+        AttendanceSession.work_date.between(period.from_date, period.to_date),
+        AttendanceSession.approval_status.in_(['APPROVED', 'LOCKED'])).all()
+    grouped = defaultdict(list)
+    for session in sessions:
+        row = support.get(session.shift_id)
+        if not row or row.home_id == period.branch_id:
+            grouped[session.staff_id].append(session)
+    return grouped, support
+
+
+def _work_snapshot(rows, support):
+    details = []
+    total = 0
+    for session in rows:
+        item = att.session_data(session)
+        row = support.get(session.shift_id)
+        if row:
+            amount = row.allowance if session.paid_minutes or session.overtime_minutes else 0
+            item.update(support_branch=db.session.get(Branch, row.branch_id).name, support_allowance=amount)
+            total += amount
+        details.append(item)
+    return dict(attendance=details, support_allowance=total)
+
+
+def _commission_sources(period):
+    entries = CommissionEntry.query.filter(
+        CommissionEntry.earned_at >= datetime.combine(period.from_date, datetime.min.time()),
+        CommissionEntry.earned_at < datetime.combine(period.to_date + timedelta(days=1), datetime.min.time()),
+        CommissionEntry.status == 'active').order_by(CommissionEntry.id)
+    if att.simple_mode():
+        return entries.filter(CommissionEntry.manv.in_(db.session.query(NhanVien.manv).filter(
+            NhanVien.role.in_(['staff', 'letan', 'manager', 'admin'])))).all()
+    # Use the home recorded on the support date even after a permanent transfer.
+    members = db.session.query(BranchMembership.staff_id).filter_by(branch_id=period.branch_id)
+    return entries.join(LichHen, LichHen.malh == CommissionEntry.malh).outerjoin(
+        SupportShift, branch_scope.support_match(CommissionEntry.manv)).filter(or_(
+        SupportShift.home_id == period.branch_id,
+        and_(SupportShift.id.is_(None), CommissionEntry.manv.in_(members)))).all()
+
+
+def branch_commissions(period):
+    """Current expense at the service site, separate from the frozen payslips."""
+    totals = db.session.query(NhanVien.hoten, func.sum(CommissionEntry.amount)).select_from(
+        CommissionEntry).join(LichHen, CommissionEntry.malh == LichHen.malh).join(
+        NhanVien, CommissionEntry.manv == NhanVien.manv).filter(
+        LichHen.branch_id == period.branch_id, CommissionEntry.status == 'active',
+        CommissionEntry.earned_at >= datetime.combine(period.from_date, datetime.min.time()),
+        CommissionEntry.earned_at < datetime.combine(period.to_date + timedelta(days=1), datetime.min.time())
+    ).group_by(NhanVien.manv, NhanVien.hoten).order_by(NhanVien.hoten)
+    return [dict(name=name, amount=str(amount)) for name, amount in totals]
+
+
 def attendance_readiness(actor, period):
     att.require_branch(actor, period.branch_id, True)
-    sessions = AttendanceSession.query.filter(AttendanceSession.branch_id == period.branch_id,
+    home_shifts = _home_shifts(period)
+    sessions = AttendanceSession.query.filter(or_(AttendanceSession.branch_id == period.branch_id,
+        AttendanceSession.shift_id.in_(home_shifts)),
         AttendanceSession.work_date.between(period.from_date, period.to_date)).all()
     missing = 0
     if not att.simple_mode():
         shifts = att.shifts_in_branches(CaLam.query, [period.branch_id]).filter(
             CaLam.ngay.between(period.from_date, period.to_date)).all()
         expected = {(staff.manv, shift.maca) for shift in shifts for staff in shift.nhanvien}
+        expected.update(db.session.query(SupportShift.staff_id, SupportShift.shift_id).filter(
+            SupportShift.shift_id.in_(home_shifts)).all())
         resolved = {(session.staff_id, session.shift_id) for session in sessions}
         missing = len(expected - resolved)
     pending = AttendanceAdjustment.query.join(CaLam, AttendanceAdjustment.shift_id == CaLam.maca).filter(
-        AttendanceAdjustment.branch_id == period.branch_id, AttendanceAdjustment.status == 'PENDING',
+        or_(AttendanceAdjustment.branch_id == period.branch_id, AttendanceAdjustment.shift_id.in_(home_shifts)),
+        AttendanceAdjustment.status == 'PENDING',
         CaLam.ngay.between(period.from_date, period.to_date)).count()
     opened = sum(session.approval_status == 'OPEN' for session in sessions)
     submitted = sum(session.approval_status == 'SUBMITTED' for session in sessions)
@@ -218,22 +288,9 @@ def build_payroll(actor, attendance_period, monthly=False):
     existing = PayrollPeriod.query.filter_by(attendance_period_id=attendance_period.id).first()
     if existing:
         return existing
-    sessions = AttendanceSession.query.filter(AttendanceSession.branch_id == attendance_period.branch_id,
-        AttendanceSession.work_date.between(attendance_period.from_date, attendance_period.to_date),
-        AttendanceSession.approval_status.in_(['APPROVED', 'LOCKED'])).all()
-    grouped = defaultdict(list)
-    for session in sessions:
-        grouped[session.staff_id].append(session)
-    member_ids = [m.staff_id for m in BranchMembership.query.filter_by(branch_id=attendance_period.branch_id).all()]
-    if att.simple_mode():
-        member_ids = [staff.manv for staff in NhanVien.query.filter(
-            NhanVien.role.in_(['staff', 'letan', 'manager', 'admin'])).all()]
-    start = datetime.combine(attendance_period.from_date, datetime.min.time())
-    end = datetime.combine(attendance_period.to_date + timedelta(days=1), datetime.min.time())
+    grouped, support = _payable_sessions(attendance_period)
     # Legacy commission timestamps are local Saigon. Claims serialize on the original row.
-    entries = CommissionEntry.query.filter(CommissionEntry.manv.in_(member_ids),
-        CommissionEntry.earned_at >= start, CommissionEntry.earned_at < end,
-        CommissionEntry.status == 'active').order_by(CommissionEntry.id).all()
+    entries = _commission_sources(attendance_period)
     commission_rows = defaultdict(list)
     deltas = defaultdict(list)
     for entry in entries:
@@ -270,13 +327,15 @@ def build_payroll(actor, attendance_period, monthly=False):
         commissions = commission_rows[staff_id]
         adjustments = deltas[staff_id]
         total_commission = sum((e.amount for e in commissions), Decimal(0)) + sum((d for _, _, d in adjustments), Decimal(0))
+        work = _work_snapshot(rows, support)
+        allowance = work['support_allowance']
         staff = db.session.get(NhanVien, staff_id)
         line = PayrollLine(period_id=period.id, staff_id=staff_id, paid_minutes=sum(s.paid_minutes for s in rows),
-            base=base, overtime=overtime, commission=total_commission, allowance=0, deduction=0,
-            net=base + overtime + total_commission,
-            source_snapshot=dict(staff_name=staff.hoten, attendance=[att.session_data(s) for s in rows],
+            base=base, overtime=overtime, commission=total_commission, allowance=allowance, deduction=0,
+            net=base + overtime + total_commission + allowance,
+            source_snapshot=dict(staff_name=staff.hoten, **work,
                 commissions=[commission_service.serialize(e) for e in commissions],
-                commission_deltas=[dict(commission_id=e.id, source_status=e.status, amount=str(d),
+                commission_deltas=[dict(**commission_service.location(e), commission_id=e.id, source_status=e.status, amount=str(d),
                     revision=c.revision + 1) for c, e, d in adjustments]))
         db.session.add(line)
         db.session.flush()
@@ -308,6 +367,8 @@ def adjust_line(actor, line, data):
     allowance = money(data.get('allowance_delta', 0))
     deduction = money(data.get('deduction_delta', 0))
     reason = att.reason_text(data.get('reason'))
+    if line.allowance + allowance < line.source_snapshot.get('support_allowance', 0):
+        raise att.OperationsError('Không thể giảm phụ cấp tự động của ca hỗ trợ bằng điều chỉnh thủ công')
     if line.allowance + allowance < 0 or line.deduction + deduction < 0:
         raise att.OperationsError('Phụ cấp/khấu trừ không được âm')
     before = line_data(line, False)
@@ -388,7 +449,7 @@ def reconcile_draft(actor, period, data):
         line.commission += delta
         line.net += delta
         line.source_snapshot = dict(line.source_snapshot, commission_deltas=[
-            *line.source_snapshot['commission_deltas'], dict(commission_id=entry.id, source_status=entry.status,
+            *line.source_snapshot['commission_deltas'], dict(**commission_service.location(entry), commission_id=entry.id, source_status=entry.status,
                 amount=str(delta), revision=claim.revision)])
         db.session.add(PayrollCommissionDelta(commission_id=entry.id, line_id=line.id, revision=claim.revision, amount=delta))
         att.audit(actor, period.branch_id, 'payroll_commission_reconciled', line, before, line_data(line, False), reason)
@@ -462,18 +523,9 @@ def monthly_payroll(actor, data):
     if period.status != 'DRAFT':
         return period
     reconcile_draft(actor, period, dict(version=period.version, reason='Tính lại bảng lương tháng'))
-    sessions = AttendanceSession.query.filter(AttendanceSession.branch_id == period.branch_id,
-        AttendanceSession.work_date.between(start, end), AttendanceSession.approval_status.in_(['APPROVED', 'LOCKED'])).all()
-    grouped = defaultdict(list)
-    for session in sessions:
-        grouped[session.staff_id].append(session)
+    grouped, support = _payable_sessions(period)
     lines = {line.staff_id: line for line in PayrollLine.query.filter_by(period_id=period.id)}
-    entries = CommissionEntry.query.filter(CommissionEntry.earned_at >= datetime.combine(start, datetime.min.time()),
-        CommissionEntry.earned_at < datetime.combine(end + timedelta(days=1), datetime.min.time()), CommissionEntry.status == 'active').order_by(CommissionEntry.id).all()
-    eligible = {m.staff_id for m in BranchMembership.query.filter_by(branch_id=period.branch_id)}
-    if att.simple_mode():
-        eligible = {s.manv for s in NhanVien.query.filter(NhanVien.role.in_(['staff', 'letan', 'manager', 'admin']))}
-    new_entries = [e for e in entries if e.manv in eligible and not db.session.get(PayrollCommissionClaim, e.id)]
+    new_entries = [e for e in _commission_sources(period) if not db.session.get(PayrollCommissionClaim, e.id)]
     carry = []
     for claim in PayrollCommissionClaim.query.filter_by(branch_id=period.branch_id).order_by(PayrollCommissionClaim.commission_id):
         origin = db.session.get(PayrollLine, claim.line_id)
@@ -513,9 +565,11 @@ def monthly_payroll(actor, data):
             claim.settled_amount += delta
             line.commission += delta
             db.session.add(PayrollCommissionDelta(commission_id=entry.id, line_id=line.id, revision=claim.revision, amount=delta))
-        line.source_snapshot = dict(line.source_snapshot, attendance=[att.session_data(s) for s in rows],
+        work = _work_snapshot(rows, support)
+        line.allowance += work['support_allowance'] - line.source_snapshot.get('support_allowance', 0)
+        line.source_snapshot = dict(line.source_snapshot, **work,
             commissions=[*line.source_snapshot['commissions'], *[commission_service.serialize(e) for e in added]],
-            commission_deltas=[*line.source_snapshot['commission_deltas'], *[dict(commission_id=e.id, source_status=e.status,
+            commission_deltas=[*line.source_snapshot['commission_deltas'], *[dict(**commission_service.location(e), commission_id=e.id, source_status=e.status,
                 amount=str(delta), revision=c.revision) for c,e,delta in corrections]])
         line.net = line.base + line.overtime + line.commission + line.allowance - line.deduction
     period.version += 1

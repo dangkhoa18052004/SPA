@@ -128,6 +128,7 @@ def check_appointment_availability():
                 manv=int(manv),
                 start_dt=ngaygio,
                 duration_minutes=total_duration,
+                branch_id=branch_scope.selected(data.get('branch_id')),
             )
 
             if not is_available:
