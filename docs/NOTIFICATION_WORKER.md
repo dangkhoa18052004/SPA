@@ -30,6 +30,20 @@ backlog và thời gian phản hồi Resend có thể làm tăng thời gian ch�
 
 ## Render
 
+### Dùng chung web trên gói Free
+
+Đặt `NOTIFICATION_EMAIL_INLINE=true` và `APP_WEB_WORKERS=1` trên web dùng Gunicorn
+với `gunicorn.conf.py` của repo. Cần có `RESEND_API_KEY`. Sau khi Gunicorn nạp ứng dụng,
+web xử lý tối đa 5 email đến hạn mỗi lượt và chờ 15 giây giữa các lượt. Khi web ngủ,
+thư vẫn nằm trong cơ sở dữ liệu đến lần web thức tiếp theo. Xem log
+`Inline email queue state=ok` và thời điểm hoạt động của `notification.email`.
+Chế độ này chỉ chạy hàng đợi email. Tự hủy lịch, dọn dữ liệu giới hạn đăng nhập
+và đồng bộ SePay vẫn thuộc worker đầy đủ.
+
+### Worker riêng chạy liên tục
+
+Tắt `NOTIFICATION_EMAIL_INLINE` khi chuyển sang worker riêng.
+
 `render.yaml` khai báo web và Background Worker độc lập, dùng chung environment
 group `bin-spa-production`. Tạo group này bằng **các giá trị hiện có của web**:
 `DATABASE_URL`, `RESEND_API_KEY`, `SECRET_KEY`, `JWT_SECRET_KEY`, `SEPAY_API_KEY`,
