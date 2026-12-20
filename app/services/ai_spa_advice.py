@@ -109,6 +109,7 @@ def package_catalog(actor=None, search='', max_price_vnd=None, limit=20, offset=
             detail_url=f'/packages/{package.magoi}'))
     return dict(packages=rows[offset:offset+limit], total=len(rows), offset=offset, has_more=offset+limit<len(rows),
                 as_of=vn_iso(context['at']), online_payment_available=vietqr_available(),
+                usage_policy='Gói dùng được tại mọi cơ sở Bin Spa. Mua online không cần chọn cơ sở. Khách chọn cơ sở khi đặt từng buổi và dùng chung số buổi còn lại.',
                 note='So sánh cùng số buổi: regular_total là giá lẻ tham chiếu của gói; current_single_services_total là giá dịch vụ lẻ hiện tại đã xét ưu đãi. Chưa trừ voucher/điểm. Mua gói khác với đặt một lịch dịch vụ lẻ; khách mở trang gói để xem điều kiện và tự xác nhận thanh toán.')
 
 

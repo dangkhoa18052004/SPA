@@ -108,7 +108,8 @@ function ShiftList({ me }: { me: Me }) {
       okText: 'Xóa ca', okButtonProps: { danger: true }, cancelText: 'Quay lại', autoFocusButton: 'cancel',
       onOk: async () => { try { const r = await api<{ msg: string }>(`/api/admin/shifts/${s.maca}`, { method: 'DELETE' }); message.success(r.msg); resource.reload(); } catch (e) { message.error((e as Error).message); } } });
   }
-  const actions = (s: ShiftRow) => <Space wrap size={6}><Button size="small" type="primary" onClick={() => setQuery({ maca: s.maca })}>Phân ca</Button>
+  const actions = (s: ShiftRow) => s.support ? <Tag color="blue">Ca hỗ trợ</Tag> :
+    <Space wrap size={6}><Button size="small" type="primary" onClick={() => setQuery({ maca: s.maca })}>Phân ca</Button>
     <Button size="small" onClick={() => setEditing(s)}>Sửa</Button><Button size="small" danger onClick={() => remove(s)}>Xóa</Button></Space>;
   const staffCell = (s: ShiftRow) => s.assigned_staff.length ? s.assigned_staff.map(p => p.hoten).join(', ') : <Tag color="orange">Chưa có nhân viên</Tag>;
   return <>

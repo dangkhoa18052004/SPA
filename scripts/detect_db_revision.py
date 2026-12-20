@@ -103,8 +103,19 @@ def detect(engine):
     if activation and (not sync_state or not all(has('column', 'customer_account_activation', column) for column in
             ('makh', 'token_hash', 'pending_email', 'otp_hash', 'otp_attempts', 'completed_at'))):
         return 'unknown', None
+    draft_branch = has('column', 'ai_booking_draft', 'branch_id')
+    draft_usages = has('column', 'ai_booking_draft', 'package_usages')
+    if 'support_shift' in tables and (not draft_usages or not all(has('column', 'support_shift', column)
+            for column in ('id', 'shift_id', 'staff_id', 'home_id', 'branch_id', 'work_date',
+                           'start_time', 'end_time', 'allowance', 'reason'))):
+        return 'unknown', None
+    if draft_usages and not draft_branch:
+        return 'unknown', None
     branch_signs = []
-    for table in ('lichhen', 'hoadon', 'goidichvupurchase'):
+    branch_tables = ['lichhen', 'hoadon', 'goidichvupurchase']
+    if draft_branch:
+        branch_tables.append('ai_booking_draft')
+    for table in branch_tables:
         branch_signs.append(has('column', table, 'branch_id'))
         branch_signs.append(table in tables and any(
             index['name'] == f'ix_{table}_branch_id' and index['column_names'] == ['branch_id']
@@ -140,6 +151,10 @@ def detect(engine):
                     constraints = {c['name'] for c in insp.get_check_constraints(table)}
                     if column['nullable'] or f'ck_{table}_auth_version' not in constraints:
                         return 'unknown', None
+                if draft_usages:
+                    return 'legacy', '20261220_0040' if 'support_shift' in tables else '20261219_0039'
+                if draft_branch:
+                    return 'legacy', '20261219_0038'
                 return 'legacy', '20261204_0037' if all(branch_signs) else '20261201_0036' if activation else '20261201_0035' if sync_state else '20261201_0034'
             return 'legacy', '20261129_0033' if durable_uploads else '20261128_0032' if review_visibility else '20261108_0031' if all(pricing_signs) else '20261108_0030'
         return 'unknown', None

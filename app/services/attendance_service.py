@@ -10,7 +10,7 @@ from sqlalchemy import select, or_
 from ..extensions import db
 from ..models import CaLam, NhanVien, nhanvien_calam
 from ..operations_models import (Branch, BranchMembership, BranchGeoPolicy, AttendanceEvent,
-    AttendanceSession, AttendanceAdjustment, AttendancePeriod, OperationsAudit)
+    AttendanceSession, AttendanceAdjustment, AttendancePeriod, OperationsAudit, SupportShift)
 
 UTC = timezone.utc
 LOCAL = timezone(timedelta(hours=7))
@@ -204,8 +204,19 @@ def assigned_shift(actor, shift_id):
     branch_id = shift_branch_id(shift)
     if not branch_id:
         raise OperationsError('Ca làm chưa được gắn cơ sở', 409, 'branch_missing')
-    require_branch(actor, branch_id)
+    if not SupportShift.query.filter_by(shift_id=shift_id, staff_id=actor.manv, branch_id=branch_id).first():
+        require_branch(actor, branch_id)
     return shift
+
+
+def lock_workday(branch_id, shift_id, work_date):
+    """Serialize against closure of both periods, in the same order as assignment."""
+    support = SupportShift.query.filter_by(shift_id=shift_id).first()
+    ids = {branch_id, support.home_id} if support else {branch_id}
+    branches = {key: lock_branch(key) for key in sorted(ids)}
+    for key in ids:
+        ensure_unlocked(key, work_date)
+    return branches[branch_id]
 
 
 def ensure_unlocked(branch_id, work_date):
@@ -277,9 +288,8 @@ def punch(actor, data, kind):
         return old.response, old.http_status
     shift = assigned_shift(actor, shift_id)
     branch_id = shift_branch_id(shift)
-    branch = lock_branch(branch_id)
+    branch = lock_workday(branch_id, shift.maca, shift.ngay)
     db.session.refresh(shift)
-    ensure_unlocked(branch_id, shift.ngay)
     policy = policy_for(branch_id)
     if not policy:
         raise OperationsError('Chưa có chính sách GPS', 409)
@@ -311,8 +321,9 @@ def punch(actor, data, kind):
         failure = 'outside_geofence'
     elif kind == 'check-in' and session:
         failure = 'already_checked_in'
-    elif kind == 'check-in' and simple_mode() and AttendanceSession.query.filter_by(
-            staff_id=actor.manv, actual_end=None).first():
+    elif kind == 'check-in' and AttendanceSession.query.filter_by(
+            staff_id=actor.manv, actual_end=None).filter(
+                True if simple_mode() else AttendanceSession.branch_id != branch_id).first():
         failure = 'open_session'
     elif kind == 'check-out' and not session:
         failure = 'not_checked_in'
@@ -355,9 +366,8 @@ def approve_session(actor, session, data):
     require_branch(actor, session.branch_id, True)
     if actor.manv == session.staff_id and actor.role != 'admin':
         raise OperationsError('Không được tự duyệt công của mình', 403)
-    lock_branch(session.branch_id)
+    lock_workday(session.branch_id, session.shift_id, session.work_date)
     db.session.refresh(session)
-    ensure_unlocked(session.branch_id, session.work_date)
     integer(data.get('version'), 'Phiên bản', 1)
     if data['version'] != session.version:
         raise OperationsError('Bản công đã thay đổi, vui lòng tải lại', 409, 'stale_version')
@@ -399,8 +409,7 @@ def request_adjustment(actor, data):
     NhanVien.query.filter_by(manv=actor.manv).update({NhanVien.manv: NhanVien.manv}, synchronize_session=False)
     shift = assigned_shift(actor, data.get('shift_assignment_id'))
     branch_id = shift_branch_id(shift)
-    lock_branch(branch_id)
-    ensure_unlocked(branch_id, shift.ngay)
+    lock_workday(branch_id, shift.maca, shift.ngay)
     kind = data.get('request_kind', 'correction')
     if kind not in {'correction', 'check-in', 'check-out'}:
         raise OperationsError('Loại yêu cầu không hợp lệ')
@@ -454,10 +463,9 @@ def decide_adjustment(actor, item, data):
     if actor.manv == item.staff_id and actor.role != 'admin':
         raise OperationsError('Không được tự duyệt điều chỉnh công', 403)
     NhanVien.query.filter_by(manv=item.staff_id).update({NhanVien.manv: NhanVien.manv}, synchronize_session=False)
-    lock_branch(item.branch_id)
-    db.session.refresh(item)
     shift = db.session.get(CaLam, item.shift_id)
-    ensure_unlocked(item.branch_id, shift.ngay)
+    lock_workday(item.branch_id, shift.maca, shift.ngay)
+    db.session.refresh(item)
     if item.status != 'PENDING':
         raise OperationsError('Yêu cầu đã được xử lý', 409)
     decision, reason = data.get('decision'), reason_text(data.get('reason'))
@@ -513,7 +521,19 @@ def shift_data(actor, shift):
         checkout_closes_at=iso(end + timedelta(minutes=settings.get('checkout_late_minutes', 120))))
 
 
+def check_support_overlap(staff, shift):
+    start, end = shift_bounds(shift)
+    start, end = start.astimezone(LOCAL), end.astimezone(LOCAL)
+    for row in SupportShift.query.filter(SupportShift.staff_id == staff.manv,
+            SupportShift.shift_id.isnot(None), SupportShift.work_date.between(start.date(), end.date())):
+        if (datetime.combine(row.work_date, row.start_time, LOCAL) < end and
+                datetime.combine(row.work_date, row.end_time, LOCAL) > start):
+            raise OperationsError('Nhân viên đã có ca hỗ trợ trùng giờ', 409)
+
+
 def protect_shift(shift, actor):
+    if SupportShift.query.filter_by(shift_id=shift.maca).first():
+        raise OperationsError('Ca hỗ trợ chỉ có thể hủy tại mục Điều động hỗ trợ', 409)
     branch_id = shift_branch_id(shift)
     if branch_id:
         require_branch(actor, branch_id, True)
@@ -536,8 +556,7 @@ def record_exception(actor, data):
     require_branch(actor, branch_id, True)
     if actor.manv == staff_id and actor.role != 'admin':
         raise OperationsError('Không được tự xử lý ngoại lệ công của mình', 403)
-    lock_branch(branch_id)
-    ensure_unlocked(branch_id, shift.ngay)
+    lock_workday(branch_id, shift.maca, shift.ngay)
     if AttendanceSession.query.filter_by(staff_id=staff_id, shift_id=shift.maca).first():
         raise OperationsError('Ca đã có phiên công; dùng yêu cầu chỉnh công', 409)
     reason = reason_text(data.get('reason'))

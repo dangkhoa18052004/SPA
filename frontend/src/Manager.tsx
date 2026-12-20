@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Space, Statistic, Switch, Table } from 'antd';
 import { api, downloadCsv, post } from './api';
 import { dateLabel, time, vnd } from './attendance';
+import CommissionSources from './CommissionSources';
 import { Pager, Reason, ResourceState, Status, useResource } from './components';
 import { BranchFilter, BranchLabel } from './BranchSelect';
 import type { Adjustment, Branch, Me, Page, PayrollLine, Period, Policy, Session } from './types';
@@ -251,9 +252,8 @@ export function Payroll({ me }: { me: Me }) {
           { title: '', render: (_, line) => <Button disabled={selected.status !== 'DRAFT'} onClick={() => { setAdjusting(line); adjustForm.resetFields(); }}>Điều chỉnh</Button> }
         ]} />
         <h3>Đối soát công và hoa hồng</h3>{selected.lines.map(line => <Card key={line.id} className="small-card"><b>{line.source_snapshot.staff_name}</b>
-          <p>{line.source_snapshot.attendance.map(s => `${s.work_date}: ${s.paid_minutes} phút + ${s.overtime_minutes} phút tăng ca`).join('; ') || 'Không có giờ công kỳ này'}</p>
-          <p>{line.source_snapshot.commissions.map(c => `${c.service_name}: ${vnd(c.amount)}`).join('; ') || 'Không có hoa hồng mới'}</p>
-          {line.source_snapshot.commission_deltas.map((c, i) => <p key={i}>Điều chỉnh hoa hồng #{c.commission_id}: {vnd(c.amount)}</p>)}</Card>)}</>}
+          <p>{line.source_snapshot.attendance.map(s => [s.work_date, `${s.paid_minutes} phút + ${s.overtime_minutes} phút tăng ca`, s.support_branch && `Hỗ trợ ${s.support_branch} · Phụ cấp ${vnd(s.support_allowance || 0)}`].filter(Boolean).join(' · ')).join(' / ') || 'Không có giờ công kỳ này'}</p>
+          <CommissionSources source={line.source_snapshot} /></Card>)}</>}
     </Drawer>
     <Modal title={`Điều chỉnh ${adjusting?.staff_name || ''}`} open={!!adjusting} footer={null} onCancel={() => setAdjusting(undefined)}>
       <Form form={adjustForm} layout="vertical" initialValues={{ allowance_delta: 0, deduction_delta: 0 }} onFinish={values => execute(async () => {

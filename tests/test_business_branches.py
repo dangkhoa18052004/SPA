@@ -136,3 +136,61 @@ def test_new_booking_and_package_sale_require_real_branch(app,client,admin_auth_
     assert invoice.status_code==201,invoice.json
     with app.app_context():
         assert db.session.get(HoaDon,invoice.json['invoice_id']).branch_id==s['b']
+
+
+@pytest.mark.parametrize('channel', ['online', 'counter'])
+def test_combo_balance_is_shared_across_branches(app, client, sites, customer_auth_headers,
+                                                admin_auth_headers, monkeypatch, channel):
+    from app.services import appointment_service, billing_service
+    monkeypatch.setattr(appointment_service, 'send_appointment_confirmation_email_async', lambda *a, **k: None)
+    app.config.update(VIETQR_BANK_ID='TESTBANK', VIETQR_ACCOUNT_NO='123456', VIETQR_ACCOUNT_NAME='TEST SPA')
+    with app.app_context():
+        service = DichVu(tendv='Massage toàn thân', gia=250000, thoiluong=60, active=True)
+        db.session.add(service)
+        db.session.flush()
+        package = packages.save_package(dict(tengoi='Combo hai buổi', giagoi=400000,
+                                             items=[dict(madv=service.madv, total_sessions=2)]))
+        package_id, service_id = package.magoi, service.madv
+        db.session.commit()
+
+    if channel == 'online':
+        for url in ['/packages', f'/packages/{package_id}']:
+            page = client.get(url).get_data(as_text=True)
+            assert 'packageBranch' not in page and 'tại mọi cơ sở' in page
+        url = f'/api/packages/{package_id}/purchase'
+        result = client.post(url, headers=customer_auth_headers, json={'payment_method': 'vietqr'})
+        assert result.status_code == 201, result.json
+        assert result.json['purchase']['branch_id'] is None
+        assert result.json['purchase']['branch_name'] == 'Trực tuyến toàn hệ thống'
+        # Old customer clients cannot assign online sales to a physical branch.
+        legacy = client.post(url, headers=customer_auth_headers, json={'branch_id': sites['a'], 'sale_channel': 'staff'})
+        assert legacy.status_code == 201 and legacy.json['purchase']['branch_id'] is None
+    else:
+        result = client.post('/api/admin/package-sales', headers=admin_auth_headers, json={
+            'makh': app.config['TEST_CUSTOMER_ID'], 'magoi': package_id, 'payment_method': 'cash',
+            'branch_id': sites['a']})
+        assert result.status_code == 201 and result.json['purchase']['branch_id'] == sites['a']
+
+    with app.app_context():
+        purchase, card, _ = packages.confirm_purchase(result.json['purchase']['id'], 400000)
+        assert billing_service.serialize_package(purchase)['branch_name'] == result.json['purchase']['branch_name']
+        paid_day = purchase.paid_at.date().isoformat()
+        card_id = card.mathe
+        db.session.commit()
+
+    def reserve(branch, hour):
+        return client.post('/api/appointments/create', headers=customer_auth_headers, json={
+            'madv_list': [service_id], 'ngaygio': f"{sites['day']}T{hour}:00", 'branch_id': branch,
+            'package_usages': [dict(mathe=card_id, madv=service_id, quantity=1)]})
+
+    for branch, hour in [(sites['b'], 12), (sites['a'], 15)]:
+        booking = reserve(branch, hour)
+        assert booking.status_code == 201, booking.json
+        assert booking.json['appointment']['branch_id'] == branch
+    card = client.get(f'/api/packages/my-treatments/{card_id}', headers=customer_auth_headers).json['treatment']
+    assert card['items'][0]['reserved'] == 2 and card['items'][0]['available_sessions'] == 0
+    assert reserve(sites['b'], 17).status_code == 400
+    for branch, amount in [('', 400000), (sites['a'], 400000 if channel == 'counter' else 0), (sites['b'], 0)]:
+        summary = client.get(f'/api/analytics/summary?from={paid_day}&to={paid_day}&branch_id={branch}',
+                             headers=admin_auth_headers)
+        assert summary.json['revenue']['total'] == amount

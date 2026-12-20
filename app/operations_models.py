@@ -22,6 +22,27 @@ class BranchMembership(db.Model):
     can_manage = db.Column(db.Boolean, nullable=False, default=False)
 
 
+class SupportShift(db.Model):
+    """One dedicated assigned shift per day. Cancellation retains its original terms."""
+    __tablename__ = 'support_shift'
+    id = db.Column(db.Integer, primary_key=True)
+    shift_id = db.Column(db.Integer, db.ForeignKey('calam.maca'), unique=True)
+    staff_id = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=False)
+    home_id = db.Column(db.Integer, db.ForeignKey('branch.id'), nullable=False)
+    branch_id = db.Column(db.Integer, db.ForeignKey('branch.id'), nullable=False)
+    work_date = db.Column(db.Date, nullable=False)
+    start_time = db.Column(db.Time, nullable=False)
+    end_time = db.Column(db.Time, nullable=False)
+    allowance = db.Column(db.Integer, nullable=False, default=0)
+    reason = db.Column(db.Text, nullable=False)
+    __table_args__ = (
+        db.CheckConstraint('home_id <> branch_id AND start_time < end_time AND allowance >= 0', name='ck_support_terms'),
+        db.Index('ix_support_staff_day', 'staff_id', 'work_date'),
+        db.Index('ix_support_home_day', 'home_id', 'work_date'),
+        db.Index('ix_support_branch_day', 'branch_id', 'work_date'),
+    )
+
+
 class BranchGeoPolicy(db.Model):
     __tablename__ = 'branch_geo_policy'
     id = db.Column(db.Integer, primary_key=True)

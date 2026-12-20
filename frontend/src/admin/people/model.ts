@@ -2,13 +2,13 @@ export type StaffMember = { manv: number; hoten: string; email: string | null; s
   chucvu: string; macv?: number | null; anhnhanvien: string | null; rating_average: number | null; rating_count: number;
   branches?: { id: number; name: string; can_manage: boolean }[] };
 export type Position = { macv: number; tencv: string; dongiagio: string };
-export type ShiftRow = { maca: number; branch_id: number | null; ngay: string; start_time: string; end_time: string; sogio: number | null;
+export type ShiftRow = { maca: number; support?: boolean; branch_id: number | null; ngay: string; start_time: string; end_time: string; sogio: number | null;
   assigned_staff: { manv: number; hoten: string; chucvu: string }[] };
 export type Registration = { reg_id: number; ngaydangky: string; nhanvien: { manv: number; hoten: string };
   calam: { branch_id?: number | null; branch_name?: string; maca: number; ngay: string; giobatdau: string; gioketthuc: string } };
 export type MyShift = { branch_id?: number | null; branch_name?: string; ngay: string; ten_ca: string; maca?: number; reg_id?: number; giobatdau: string; gioketthuc: string;
   trangthai_code: 'approved' | 'pending'; trangthai_text: string; colleagues: { hoten: string; chucvu: string }[] };
-export type WeekShift = { branch_id?: number | null; branch_name?: string; maca: number; ngay: string; start_time: string; end_time: string; assigned_staff: { manv: number; hoten: string }[] };
+export type WeekShift = { support?: boolean; branch_id?: number | null; branch_name?: string; maca: number; ngay: string; start_time: string; end_time: string; assigned_staff: { manv: number; hoten: string }[] };
 
 export const roleLabels: Record<string, { label: string; color: string }> = { admin: { label: 'Quản trị viên', color: 'purple' },
   manager: { label: 'Quản lý', color: 'blue' }, letan: { label: 'Lễ tân', color: 'cyan' }, staff: { label: 'Kỹ thuật viên', color: 'green' } };

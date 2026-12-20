@@ -1,4 +1,5 @@
 import DateInput from './DateInput';
+import CommissionSources from './CommissionSources';
 import { BranchFilter, BranchLabel } from './BranchSelect';
 import { useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Tag } from 'antd';
@@ -7,7 +8,7 @@ import { useResource, ResourceState, Pager, Reason } from './components';
 import { dateLabel, vnd } from './attendance';
 import type { Me, Page, PayrollLine, Period } from './types';
 
-type Detail = Period & { lines: PayrollLine[]; warnings: unknown[] };
+type Detail = Period & { lines: PayrollLine[]; warnings: unknown[]; branch_commissions?: { name: string; amount: string }[] };
 export default function MonthlyPayroll({ me }: { me: Me }) {
   const { message } = App.useApp();
   const branches = me.branches.filter(b => me.managed_branch_ids.includes(b.id));
@@ -42,10 +43,14 @@ export default function MonthlyPayroll({ me }: { me: Me }) {
     <Drawer title="Kiểm tra bảng lương" width="100vw" open={!!selected} onClose={() => setSelected(undefined)}>
       {selected && <>{status(selected)}<Space wrap><Button href={`/admin/operations/attendance?branch_id=${selected.branch_id}&from_date=${selected.from_date}&to_date=${selected.to_date}`}>Xử lý công trong tháng</Button><Button href="/admin/operations/adjustments">Yêu cầu chỉnh công</Button><Button href="/admin/operations/audit">Lịch sử thay đổi</Button></Space>
         {!!selected.warnings.length && <Alert type="warning" message="Hoa hồng nguồn đã thay đổi. Bấm Tính lương để đối soát lại." />}
+        {!!selected.branch_commissions?.length && <Alert type="info" className="section-title"
+          message={`Chi phí hoa hồng phát sinh tại cơ sở · ${vnd(selected.branch_commissions.reduce((sum, c) => sum + Number(c.amount), 0))}`}
+          description={<>{selected.branch_commissions.map(c => `${c.name} · ${vnd(c.amount)}`).join(' / ')}
+            <div>Đối soát theo dịch vụ hiện còn hiệu lực, gồm cả nhân viên hỗ trợ. Tiền được trả một lần tại cơ sở chính.</div></>} />}
         <Table<PayrollLine> rowKey="id" dataSource={selected.lines} pagination={false} scroll={{x:1500}} expandable={{ expandedRowRender: r => <Descriptions column={1} items={[
-          { key: 'work', label: 'Nguồn giờ công', children: r.source_snapshot.attendance.map(s => `${dateLabel(s.work_date)}: ${s.paid_minutes} phút, tăng ca ${s.overtime_minutes} phút`).join('; ') || 'Chưa có công được duyệt' },
-          { key: 'commission', label: 'Nguồn hoa hồng', children: r.source_snapshot.commissions.map(c => `${c.service_name}: ${vnd(c.amount)}`).join('; ') || 'Không có' },
-          { key: 'delta', label: 'Đối soát hoa hồng', children: r.source_snapshot.commission_deltas.map(c => `#${c.commission_id}: ${vnd(c.amount)}`).join('; ') || 'Không có' }
+          { key: 'work', label: 'Nguồn giờ công', children: r.source_snapshot.attendance.length ? r.source_snapshot.attendance.map(s => <div key={s.id}>{dateLabel(s.work_date)} · {s.paid_minutes} phút, tăng ca {s.overtime_minutes} phút
+            {s.support_branch && ` · Hỗ trợ ${s.support_branch} · Phụ cấp ${vnd(s.support_allowance || 0)}`}</div>) : 'Chưa có công được duyệt' },
+          { key: 'commission', label: 'Nguồn hoa hồng', children: <CommissionSources source={r.source_snapshot} /> }
         ]} />, columnTitle: 'Nguồn tính', columnWidth: 100 }} columns={[
           {title:'Nhân viên',fixed:'left',width:200,render:(_,r)=><><strong>{r.staff_name}</strong><div className="muted">NV #{r.staff_id}</div></>}, {title:'Giờ công được tính',render:(_,r)=>(r.paid_minutes/60).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })},
           ...(['base','overtime','commission','allowance','deduction','net'] as const).map((k,i)=>({title:['Lương công','Tăng ca','Hoa hồng','Thưởng/phụ cấp','Khấu trừ','Tổng lương'][i],render:(_:unknown,r:PayrollLine)=>vnd(r[k])})),

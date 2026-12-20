@@ -138,8 +138,14 @@ def entries_for_month(manv, thang, nam):
 SOURCE_LABELS = {'regular': 'Trả lẻ', 'package': 'Buổi gói', 'gift': 'Buổi quà tặng'}
 
 
+def location(entry):
+    from .branch_scope import info
+    return info(entry.appointment.branch_id if entry.appointment else None)
+
+
 def serialize(entry):
     return dict(id=entry.id, malh=entry.malh, madv=entry.madv, manv=entry.manv,
+                **location(entry),
                 service_name=entry.service_name, source_type=entry.source_type,
                 source_label=SOURCE_LABELS.get(entry.source_type, entry.source_type),
                 base_amount=str(entry.base_amount),

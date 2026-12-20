@@ -618,7 +618,9 @@ class AIBookingDraft(db.Model):
     __tablename__ = 'ai_booking_draft'
     id = db.Column(db.String(36), primary_key=True)
     makh = db.Column(db.Integer, db.ForeignKey('khachhang.makh'), nullable=False, index=True)
+    branch_id = db.Column(db.Integer, db.ForeignKey('branch.id'), nullable=True, index=True)
     madv_list = db.Column(db.JSON, nullable=False)
+    package_usages = db.Column(db.JSON, nullable=True)
     ngaygio = db.Column(db.DateTime, nullable=False)
     manv = db.Column(db.Integer, db.ForeignKey('nhanvien.manv'), nullable=True)
     note = db.Column(db.Text, nullable=True)

@@ -104,7 +104,7 @@ def serialize_package(purchase, context=None):
     from . import branch_scope
     snapshot = purchase.snapshot_json or {}
     staff = purchase.confirmer or purchase.creator
-    return dict(**branch_scope.info(purchase.branch_id), transaction_type='package', display_type_label='Gói dịch vụ', id=purchase.id, **loyalty.payment_summary(purchase, context),
+    return dict(**branch_scope.package_sale_info(purchase), transaction_type='package', display_type_label='Gói dịch vụ', id=purchase.id, **loyalty.payment_summary(purchase, context),
                 code=f'PG{purchase.id:06d}', customer_name=purchase.customer.hoten if purchase.customer else 'N/A',
                 customer_phone=purchase.customer.sdt if purchase.customer else None,
                 appointment_id=None, package_name=snapshot.get('tengoi', 'Gói dịch vụ'),

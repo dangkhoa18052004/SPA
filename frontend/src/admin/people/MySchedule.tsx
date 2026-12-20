@@ -94,7 +94,7 @@ export function RegisterShift({ me }: { me: Me }) {
               const past = shiftStarted(s.ngay, s.start_time);
               return <div key={s.maca} className={`week-shift ${state === 'assigned' ? 'approved' : state}`} data-shift={s.maca}>
                 <strong>{time(s.start_time, s.end_time)}</strong><BranchLabel name={s.branch_name} /><span className="muted">{s.assigned_staff.length} người</span>
-                {state === 'assigned' ? <Tag color="green">Đã được phân</Tag> : state === 'pending' ? <Tag color="gold">Chờ duyệt</Tag>
+                {s.support ? <Tag color="blue">Ca hỗ trợ</Tag> : state === 'assigned' ? <Tag color="green">Đã được phân</Tag> : state === 'pending' ? <Tag color="gold">Chờ duyệt</Tag>
                   : past ? <Tag>Đã qua</Tag> : <Button size="small" type="primary" loading={busy === s.maca} onClick={() => register(s)}>Đăng ký</Button>}
               </div>; })}
           </section>; })}</div>)}

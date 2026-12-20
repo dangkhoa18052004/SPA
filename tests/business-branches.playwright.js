@@ -65,7 +65,8 @@ async page => {
   await page.getByRole('combobox',{name:'Cơ sở đặt lịch'}).selectOption('2');
   check((await page.getByRole('combobox',{name:'Cơ sở đặt lịch'}).inputValue())==='2','Customer branch selection');
   await page.goto('http://127.0.0.1:5098/packages');
-  await page.getByRole('combobox',{name:'Cơ sở mua gói'}).selectOption('2');
+  check(await page.locator('#packageBranch').count() === 0, 'Online packages do not require a location');
+  await page.getByText(/sử dụng gói tại mọi cơ sở/).waitFor();
   check(errors.length===0&&failures.length===0&&bad.length===0,JSON.stringify({errors,failures,bad}));
   return {screens:13,branches:2,errors,failures,bad};
 }

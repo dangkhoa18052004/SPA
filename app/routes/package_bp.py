@@ -138,8 +138,7 @@ def operation_error(error):
 def package_page(package_id=None):
     if package_id and not GoiDichVu.query.filter_by(magoi=package_id, active=True, customer_sale_enabled=True).first():
         abort(404, description='Gói dịch vụ không tồn tại hoặc đã ngừng bán.')
-    from ..services.spa_information import public_locations
-    return render_template('customer/packages.html', package_id=package_id, package_locations=public_locations())
+    return render_template('customer/packages.html', package_id=package_id)
 
 
 @package_bp.route('/admin/packages')
@@ -179,7 +178,7 @@ def package_detail(package_id):
 def serialize_purchase(purchase, context=None):
     record_id = context['treatments'].get(purchase.id) if context is not None else db.session.query(
         TheLieuTrinh.mathe).filter_by(purchase_id=purchase.id).scalar()
-    result = dict(**branch_scope.info(purchase.branch_id), id=purchase.id, magoi=purchase.magoi, tengoi=purchase.snapshot_json['tengoi'],
+    result = dict(**branch_scope.package_sale_info(purchase), id=purchase.id, magoi=purchase.magoi, tengoi=purchase.snapshot_json['tengoi'],
         makh=purchase.makh, **loyalty.payment_summary(purchase, context['loyalty'] if context else None),
         amount=str(purchase.amount), status=purchase.status, payment_method=purchase.payment_method,
         created_at=vn_iso(purchase.created_at), mathe=record_id)
@@ -220,7 +219,7 @@ def purchase_package(package_id):
         return jsonify(success=False, message='VietQR tạm thời chưa khả dụng, vui lòng thử lại sau hoặc mua tại quầy'), 503
     try:
         purchase = service.create_purchase(package_id, g.current_user.makh,
-            data.get('payment_method', 'vietqr'), sale_channel='customer', branch_id=data.get('branch_id'))
+            data.get('payment_method', 'vietqr'), sale_channel='customer')
         if data.get('redemption_id') is not None:
             loyalty.apply_reward(purchase, loyalty.integer(data['redemption_id'], 1))
         if data.get('points'):

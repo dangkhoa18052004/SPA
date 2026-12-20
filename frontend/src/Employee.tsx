@@ -3,6 +3,7 @@ import { Alert, App, Button, Card, Collapse, Descriptions, Drawer, Form, Input, 
 import { ApiError, post } from './api';
 import { logout } from './session';
 import { dateLabel, getPosition, nextShift, punchAction, punchBody, time, vnd } from './attendance';
+import CommissionSources from './CommissionSources';
 import { inputUtc, localInput, Pager, Reason, ResourceState, Status, useResource } from './components';
 import type { Adjustment, Commission, IncomeSummary, Me, Page, PayrollLine, PunchBody, Session, Shift } from './types';
 
@@ -187,7 +188,7 @@ export function Income() {
       <h2>{vnd(line.net)}</h2><p className="muted">Trước thuế và bảo hiểm</p><Button onClick={() => setSelected(line)}>Xem phiếu lương</Button>
     </Card>)}</div><Pager data={resource.data} setPage={setPage} />
     <h2 className="section-title">Hoa hồng dịch vụ</h2><ResourceState {...commissions} empty={!commissions.data?.items.length} />
-    {commissions.data?.items.map(item => <div className="ledger-row" key={item.id}><div><b>{item.service_name}</b><p>{dateLabel(item.earned_at)} · {item.source_label} · {item.status === 'active' ? 'Đủ điều kiện' : 'Đã hủy hiệu lực'}</p></div><strong>{vnd(item.amount)}</strong></div>)}
+    {commissions.data?.items.map(item => <div className="ledger-row" key={item.id}><div><b>{item.service_name}</b><p>{item.branch_name && `${item.branch_name} · `}{dateLabel(item.earned_at)} · {item.source_label} · {item.status === 'active' ? 'Đủ điều kiện' : 'Đã hủy hiệu lực'}</p></div><strong>{vnd(item.amount)}</strong></div>)}
     <Pager data={commissions.data} setPage={setCommissionPage} />
     <Drawer title="Phiếu lương" open={!!selected} onClose={() => setSelected(undefined)} width={520}>
       {selected && <div className="payslip"><h2>{selected.source_snapshot.staff_name}</h2><p>{selected.from_date} → {selected.to_date}</p>
@@ -197,9 +198,9 @@ export function Income() {
             label: ['Lương công', 'Tăng ca', 'Hoa hồng', 'Phụ cấp', 'Khấu trừ', 'Tổng trước thuế/bảo hiểm'][index], children: vnd(selected[key]) }))
         ]} />
         <Collapse className="section-title" items={[{ key: 'sources', label: 'Chi tiết công và hoa hồng được chốt', children: <>
-          {selected.source_snapshot.attendance.map(s => <p key={s.id}>{s.work_date}: {s.paid_minutes} phút công, {s.overtime_minutes} phút tăng ca</p>)}
-          {selected.source_snapshot.commissions.map(c => <p key={c.id}>{c.service_name}: {vnd(c.amount)}</p>)}
-          {selected.source_snapshot.commission_deltas.map((c, i) => <p key={i}>Điều chỉnh hoa hồng #{c.commission_id}: {vnd(c.amount)}</p>)}
+          {selected.source_snapshot.attendance.map(s => <p key={s.id}>{dateLabel(s.work_date)} · {s.paid_minutes} phút công, {s.overtime_minutes} phút tăng ca
+            {s.support_branch && ` · Hỗ trợ ${s.support_branch} · Phụ cấp ${vnd(s.support_allowance || 0)}`}</p>)}
+          <CommissionSources source={selected.source_snapshot} />
         </> }]} />
         <Button className="no-print" onClick={() => window.print()}>In / lưu PDF</Button>
       </div>}

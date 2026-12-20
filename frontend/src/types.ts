@@ -6,6 +6,7 @@ export type Policy = { latitude: number; longitude: number; radius_m: number; ma
   max_age_seconds: number; checkin_early_minutes: number; checkout_late_minutes: number;
   unpaid_break_minutes: number; retention_days: number; enabled: boolean; payroll_model: string };
 export type Session = { id: number; staff_id: number; staff_name: string; branch_id: number; shift_id: number;
+  support_branch?: string; support_allowance?: number;
   work_date: string; planned_start: string; planned_end: string; actual_start: string; actual_end: string | null;
   approval_status: string; worked_minutes: number; paid_minutes: number; overtime_minutes: number;
   break_minutes: number; late_minutes: number; early_leave_minutes: number; hourly_rate: string; version: number;
@@ -26,8 +27,8 @@ export type IncomeSummary = { from_date: string; to_date: string; worked_minutes
 export type PayrollLine = { id: number; period_id: number; staff_id: number; staff_name: string; adjusting?: boolean;
   from_date: string; to_date: string; status: string; paid_minutes: number;
   base: string; overtime: string; commission: string; allowance: string; deduction: string; net: string;
-  source_snapshot: { staff_name: string; attendance: Session[]; commissions: Commission[]; commission_deltas: { commission_id: number; amount: string }[] } };
-export type Commission = { id: number; service_name: string; amount: string; earned_at: string; source_label: string; status: string };
+  source_snapshot: { staff_name: string; attendance: Session[]; commissions: Commission[]; commission_deltas: { commission_id: number; amount: string; branch_id?: number | null; branch_name?: string }[] } };
+export type Commission = { id: number; branch_id?: number | null; branch_name?: string; service_name: string; amount: string; earned_at: string; source_label: string; status: string };
 export type PunchBody = { shift_assignment_id: number; latitude: number; longitude: number;
   accuracy: number; location_timestamp: string; idempotency_key: string };
 

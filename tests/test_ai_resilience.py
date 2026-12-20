@@ -4,6 +4,30 @@ from app.services import ai_service
 from test_ai_booking_agent import ai_app, text, call, chat
 
 
+def test_rate_limited_model_yields_to_fallback_across_messages(ai_app, app, client, monkeypatch):
+    app.config.update(GEMINI_MODEL='limited', GEMINI_FALLBACK_MODELS='backup')
+    clock, calls = [100], []
+    monkeypatch.setattr(ai_service.time, 'monotonic', lambda: clock[0])
+
+    class Response:
+        def __init__(self, status):
+            self.status_code = status
+
+        def json(self):
+            return text('Xin chào')
+
+    def post(url, **kwargs):
+        model = url.split('/models/')[1].split(':')[0]
+        calls.append(model)
+        return Response(429 if model == 'limited' and clock[0] == 100 else 200)
+
+    monkeypatch.setattr(ai_service.requests, 'post', post)
+    for instant in (100, 110, 161):
+        clock[0] = instant
+        assert client.post('/api/ai/chat', json={'message': 'Xin chào'}).status_code == 200
+    assert calls == ['limited', 'backup', 'backup', 'limited']
+
+
 def test_slow_models_leave_time_for_fallback_and_tool_followup(ai_app, app, client, customer_auth_headers, monkeypatch):
     app.config.update(GEMINI_MODEL='slow-primary', GEMINI_FALLBACK_MODELS='slow-alias,working-lite')
     clock, calls = [0.0], []
