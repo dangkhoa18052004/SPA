@@ -257,10 +257,14 @@ def recommend(makh, analysis_id, consent=None, health=None):
         'booking_note': health_screening.booking_note(screening),
     }
     if conditions:
+        labels = [health_screening.CONDITIONS[c] for c in conditions]
+        labels = [labels[0]] + [label[0].lower() + label[1:] for label in labels[1:]]
+        declared = ' và '.join(labels) if len(labels) == 2 else '; '.join(labels)
         base['health_notice'] = (
-            f'Bạn cho biết: {"; ".join(health_screening.CONDITIONS[c] for c in conditions)}. '
-            'Bin Spa đã ẩn các dịch vụ có kỹ thuật cần thận trọng với tình trạng này. '
-            'Hãy trao đổi với nhân viên tư vấn trước khi đặt lịch; tình trạng của bạn sẽ được điền sẵn vào ghi chú lịch hẹn để kỹ thuật viên kiểm tra.')
+            f'Cảm ơn bạn đã chia sẻ tình trạng sức khỏe ({declared}). '
+            'Để an toàn cho bạn, Bin Spa chỉ gợi ý những liệu trình phù hợp hơn và không đưa ra các dịch vụ có thể chưa phù hợp lúc này. '
+            'Bạn hãy trò chuyện với nhân viên tư vấn của Bin Spa trước khi đặt lịch nhé. '
+            'Thông tin này sẽ được ghi sẵn vào lịch hẹn để kỹ thuật viên chuẩn bị chu đáo cho bạn.')
 
     services_db, catalog, catalog_version = get_all_active_services()
     if conditions:
