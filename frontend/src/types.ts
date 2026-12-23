@@ -33,5 +33,5 @@ export type PunchBody = { shift_assignment_id: number; latitude: number; longitu
   accuracy: number; location_timestamp: string; idempotency_key: string };
 
 export type EmployeeAppointment = { id: number; scheduled_at: string; ends_at: string; duration_minutes: number;
-  customer_name: string; customer_phone: string | null; services: { id: number; name: string; duration_minutes: number }[];
+  customer_name: string; customer_phone: string | null; services: { id: number; name: string; duration_minutes: number; health_advice?: string | null }[];
   status: string; status_label: string; note: string };

@@ -10,7 +10,8 @@ from app.services import attendance_service as att
 def bookings(app, monkeypatch):
     monkeypatch.setattr(att, 'now_utc', lambda: datetime(2026, 10, 15, 6, tzinfo=att.UTC))
     with app.app_context():
-        service = DichVu(tendv='Massage thử', gia=300000, thoiluong=60, active=True)
+        service = DichVu(tendv='Massage thử', gia=300000, thoiluong=60, active=True,
+                         health_advice='Không phù hợp với người đang mang thai.')
         db.session.add(service); db.session.flush()
         own_ids = []
         for day, hour, status in [(15, 14, 'pending'), (16, 9, 'confirmed'), (15, 12, 'in_progress'),
@@ -98,3 +99,12 @@ def test_customer_anonymous_and_inactive_staff_cannot_access(app, client, custom
         db.session.get(NhanVien, app.config['TEST_STAFF_ID']).trangthai = False
         db.session.commit()
     assert client.get('/api/me/appointments', headers=staff_auth_headers).status_code == 403
+
+
+def test_staff_and_front_desk_see_the_service_health_advice(client, staff_auth_headers, admin_auth_headers, bookings):
+    own = client.get('/api/me/appointments', headers=staff_auth_headers).json['items'][0]
+    assert own['services'][0]['health_advice'] == 'Không phù hợp với người đang mang thai.'
+    for headers in (staff_auth_headers, admin_auth_headers):
+        detail = client.get(f"/api/admin/appointments/{bookings['ids'][0]}", headers=headers)
+        assert detail.status_code == 200, detail.json
+        assert detail.json['appointment']['services'][0]['health_advice'] == 'Không phù hợp với người đang mang thai.'

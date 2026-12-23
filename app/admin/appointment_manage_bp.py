@@ -526,6 +526,7 @@ def get_appointment_detail(malh):
                     "tendv": detail.dichvu.tendv,
                     "gia": str(booked_price(detail)),
                     "thoiluong": detail.dichvu.thoiluong,
+                    "health_advice": detail.dichvu.health_advice or None,
                     'coverage': dict(mathe=usage.mathe, the_item_id=usage.the_item_id,
                         source_type=usage.item.source_type, state=usage.state,
                         tengoi=record.purchase.snapshot_json['tengoi']) if usage else None,

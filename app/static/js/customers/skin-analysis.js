@@ -408,7 +408,11 @@
             });
             const json = await res.json().catch(() => ({}));
             if (!customerId || customerId !== window.CustomerAuth?.getCustomerId() || sessionGeneration !== window.CustomerAuth?.generation()) return;
-            if (!res.ok || !json.data) throw new Error(json.message || 'Không thể tải gợi ý dịch vụ.');
+            if (!res.ok || !json.data) {
+                const error = new Error(json.message || 'Không thể tải gợi ý dịch vụ.');
+                error.serverMessage = json.message;
+                throw error;
+            }
 
             const data = json.data;
             const recs = data.recommendations || [];
@@ -475,7 +479,9 @@
         } catch (err) {
             console.warn('Recommendation load error:', err);
             if (els.recsSummary) {
-                els.recsSummary.textContent = 'Gợi ý dịch vụ tạm thời chưa khả dụng. Bạn có thể đặt lịch để chuyên viên tư vấn trực tiếp.';
+                els.recsSummary.textContent = err.serverMessage || 'Gợi ý dịch vụ tạm thời chưa khả dụng. Bạn có thể đặt lịch để chuyên viên tư vấn trực tiếp.';
+                els.recsGrid.innerHTML = '<p style="grid-column:1/-1;margin:0;"><button type="button" class="btn btn-outline btn-sm" data-recs-retry>Thử lại</button></p>';
+                els.recsGrid.querySelector('[data-recs-retry]')?.addEventListener('click', () => loadGeminiRecommendations(analysisId));
             }
         }
     }

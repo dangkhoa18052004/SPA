@@ -69,7 +69,9 @@ def test_flask_db_upgrade_from_existing_head(migration_engine, monkeypatch):
             'CREATE TABLE nhanvien (manv INTEGER PRIMARY KEY)',
             'CREATE TABLE calam (maca INTEGER PRIMARY KEY, ngay DATE, giobatdau TIME, gioketthuc TIME)',
             'CREATE TABLE lichhen (malh INTEGER PRIMARY KEY, manv INTEGER REFERENCES nhanvien(manv), makh INTEGER REFERENCES khachhang(makh), ngaygio TIMESTAMP)',
-            'CREATE TABLE dichvu (madv INTEGER PRIMARY KEY)',
+            # Service names exist at 0008; the health-advice migration matches advice by name.
+            'CREATE TABLE dichvu (madv INTEGER PRIMARY KEY, tendv VARCHAR(100))',
+            "INSERT INTO dichvu VALUES (5,'Massage Bầu Thư Giãn và Giảm Phù Nề'), (6,'Dịch vụ chưa có trong danh sách')",
             # Reviews already exist at 0008; later visibility migration adds a flag.
             'CREATE TABLE danhgia (madg INTEGER PRIMARY KEY, rating INTEGER, comment TEXT)',
             "INSERT INTO danhgia VALUES (17,5,'preserved review')",
@@ -104,5 +106,7 @@ def test_flask_db_upgrade_from_existing_head(migration_engine, monkeypatch):
         assert c.execute(text('SELECT payable_amount FROM hoadon')).scalar()==500000
         assert c.execute(text('SELECT id,source_type,gift_request_key FROM thelieutrinhitem')).one()==(11,'gift',None)
         assert c.execute(text('SELECT madg,rating,comment,hidden FROM danhgia')).one()==(17,5,'preserved review',False)
+        advice=dict(c.execute(text('SELECT madv,health_advice FROM dichvu')).all())
+        assert 'mẹ bầu' in advice[5] and advice[6].startswith('Hãy báo kỹ thuật viên')
     with application.app_context():
         db.session.remove();db.engine.dispose()

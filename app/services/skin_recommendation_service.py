@@ -24,7 +24,7 @@ MAX_CANDIDATES = 9
 CACHE_SECONDS = 30 * 60
 CACHE_MAX = 500
 CALLS_PER_WINDOW, WINDOW_SECONDS = 15, 10 * 60
-MAX_REASON, MAX_SUMMARY, MAX_DESCRIPTION = 280, 400, 350
+MAX_REASON, MAX_SUMMARY, MAX_DESCRIPTION, MAX_ADVICE = 280, 400, 350, 220
 UNSAFE = re.compile(r'chữa khỏi|khỏi hẳn|khỏi hoàn toàn|dứt điểm|cam kết 100%|đảm bảo khỏi|kê đơn|thuốc kháng sinh'
                     r'|https?://|www\.|[<>{}]', re.I)
 
@@ -112,7 +112,7 @@ def get_all_active_services():
             'duration_minutes': s.thoiluong or 60,
             'price': float(s.gia) if s.gia is not None else 0,
             'description': (s.mota or '')[:MAX_DESCRIPTION].strip(),
-            'health_advice': (s.health_advice or '')[:MAX_DESCRIPTION].strip() or None,
+            'health_advice': (s.health_advice or '')[:MAX_ADVICE].strip() or None,
         })
     version_hash = hashlib.sha256(json.dumps(catalog, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
     return services, catalog, version_hash
@@ -179,9 +179,11 @@ def _prioritize_recommendations(candidates, findings):
 
 
 def _ask_gemini(findings, catalog, demo=False, conditions=()):
+    # Advice matters only against a declared condition; without one it would just slow Gemini down.
+    services = catalog if conditions else [{k: v for k, v in item.items() if k != 'health_advice'} for item in catalog]
     facts = {
         'customer_skin_findings': findings,
-        'available_spa_services': catalog,
+        'available_spa_services': services,
     }
     if conditions:  # only the fixed labels; the customer's free-text detail is never sent
         facts['customer_declared_health'] = [health_screening.CONDITIONS[code] for code in conditions]
