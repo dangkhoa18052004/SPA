@@ -83,7 +83,8 @@ def image(analysis_id):
 def recommendations(analysis_id):
     if not current_app.config.get('SKIN_RECOMMENDATIONS_ENABLED'):
         abort(404)
-    return jsonify(success=True, data=recommender.recommend(active_customer().makh, analysis_id))
+    body = request.get_json(silent=True) or {}
+    return jsonify(success=True, data=recommender.recommend(active_customer().makh, analysis_id, health=body.get('health')))
 
 
 @skin_bp.post('/api/me/skin-analyses/<int:analysis_id>/lesions/<int:lesion_id>/skinive')

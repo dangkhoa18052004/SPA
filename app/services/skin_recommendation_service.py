@@ -13,12 +13,12 @@ from flask import current_app
 
 from ..extensions import db
 from ..models import DichVu
-from . import ai_service
+from . import ai_service, health_screening
 from . import skin_analysis_service as skin
 from .recommendation_service import serialize_service
 
 CONSENT_VERSION = '2026-11-18'
-PROMPT_VERSION = 4
+PROMPT_VERSION = 5
 MAX_RESULTS = 3
 MAX_CANDIDATES = 9
 CACHE_SECONDS = 30 * 60
@@ -53,7 +53,9 @@ PROMPT = (
     '4. matched_type_codes: các mã loại thực tế dịch vụ này phù hợp, chỉ lấy từ type_counts. '
     'Mỗi dịch vụ phải có ít nhất một mã; không gán mã sẹo cho dịch vụ chỉ chăm sóc mụn để tăng ưu tiên.\n'
     '5. summary: 1 câu đúc kết hướng chăm sóc, nhắc nhóm đứng đầu priority_groups trước; không mặc định làm sạch mụn.\n'
-    '6. Trả về đúng JSON theo schema.\n\n'
+    '6. health_advice là lời khuyên sức khỏe spa nhập cho dịch vụ. Nếu có customer_declared_health (tình trạng khách tự khai), '
+    'KHÔNG chọn dịch vụ mà health_advice nói là không phù hợp, cần tránh hoặc cần bác sĩ cho phép với tình trạng đó.\n'
+    '7. Trả về đúng JSON theo schema.\n\n'
     'DỮ LIỆU ĐẦU VÀO:\n'
 )
 
@@ -110,6 +112,7 @@ def get_all_active_services():
             'duration_minutes': s.thoiluong or 60,
             'price': float(s.gia) if s.gia is not None else 0,
             'description': (s.mota or '')[:MAX_DESCRIPTION].strip(),
+            'health_advice': (s.health_advice or '')[:MAX_DESCRIPTION].strip() or None,
         })
     version_hash = hashlib.sha256(json.dumps(catalog, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
     return services, catalog, version_hash
@@ -175,11 +178,13 @@ def _prioritize_recommendations(candidates, findings):
     return selected
 
 
-def _ask_gemini(findings, catalog, demo=False):
+def _ask_gemini(findings, catalog, demo=False, conditions=()):
     facts = {
         'customer_skin_findings': findings,
         'available_spa_services': catalog,
     }
+    if conditions:  # only the fixed labels; the customer's free-text detail is never sent
+        facts['customer_declared_health'] = [health_screening.CONDITIONS[code] for code in conditions]
     if demo:
         facts['mode'] = 'demo'
     response = ai_service.call_gemini({
@@ -224,12 +229,21 @@ def _save_cache(key, data):
         _cache[key] = (now + CACHE_SECONDS, data)
 
 
-def recommend(makh, analysis_id, consent=None):
-    """Generate intelligent service suggestions for a customer skin analysis."""
+def recommend(makh, analysis_id, consent=None, health=None):
+    """Generate intelligent service suggestions for a customer skin analysis.
+
+    The customer answers the health question first. Services that use techniques risky for a declared
+    condition are removed by code before Gemini sees the catalog; Gemini then reads each service's
+    spa-written health_advice against the declared condition labels (the free-text detail is not sent)."""
     row = skin.owned(makh, analysis_id)
+    try:
+        screening = health_screening.parse(health)
+    except health_screening.HealthScreeningError as error:
+        raise skin.SkinAnalysisError(error.message, 400)
     result = skin.public_result(row.result)
     demo = result.get('status') == 'demo'
-    
+    conditions = screening['conditions']
+
     base = {
         'analysis_id': row.id,
         'consent_version': CONSENT_VERSION,
@@ -237,25 +251,36 @@ def recommend(makh, analysis_id, consent=None):
         'message': None,
         'recommendations': [],
         'demo': demo,
+        'health_notice': None,
+        'booking_note': health_screening.booking_note(screening),
     }
-    
+    if conditions:
+        base['health_notice'] = (
+            f'Bạn cho biết: {"; ".join(health_screening.CONDITIONS[c] for c in conditions)}. '
+            'Bin Spa đã ẩn các dịch vụ có kỹ thuật cần thận trọng với tình trạng này. '
+            'Hãy trao đổi với nhân viên tư vấn trước khi đặt lịch; tình trạng của bạn sẽ được điền sẵn vào ghi chú lịch hẹn để kỹ thuật viên kiểm tra.')
+
     services_db, catalog, catalog_version = get_all_active_services()
+    if conditions:
+        safe = {s.madv for s in services_db if not health_screening.is_risky(s, conditions)}
+        services_db = [s for s in services_db if s.madv in safe]
+        catalog = [item for item in catalog if item['service_id'] in safe]
     if not services_db:
         return dict(base, status='no_matching_services', message=MESSAGES['no_match'])
-        
+
     findings = summarize_skin_condition(result)
     if result.get('status') == 'location_only' or findings['classified_points'] == 0:
         return dict(base, status='insufficient_evidence', message=MESSAGES['insufficient'])
 
-    cache_key = (makh, row.id, catalog_version, PROMPT_VERSION)
+    cache_key = (makh, row.id, catalog_version, PROMPT_VERSION, tuple(sorted(conditions)))
     with _lock:
         hit = _cache.get(cache_key)
     if hit and hit[0] > time.monotonic():
-        return hit[1]
+        return dict(hit[1], booking_note=base['booking_note'])  # the detail text is not part of the key
 
     _start_request(makh, row.id)
     try:
-        gemini_output = _ask_gemini(findings, catalog, demo=demo)
+        gemini_output = _ask_gemini(findings, catalog, demo=demo, conditions=conditions)
         by_id = {s.madv: s for s in services_db}
         picks = []
         seen = set()
@@ -281,6 +306,7 @@ def recommend(makh, analysis_id, consent=None):
                     'thoiluong': s_dict['thoiluong'],
                     'category_name': s_dict['category_name'],
                     'reason': reason,
+                    'health_advice': s_dict['health_advice'] or None,
                     'matched_type_codes': list(dict.fromkeys(matched)),
                     'detail_url': f'/services/{s_dict["madv"]}',
                     'booking_url': f'/appointments/create?service={s_dict["madv"]}',

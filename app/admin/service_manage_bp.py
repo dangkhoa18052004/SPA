@@ -76,6 +76,10 @@ def customer_prices():
     return response
 
 
+HEALTH_ADVICE_MAX = 2000
+HEALTH_ADVICE_ERROR = 'Lời khuyên sức khỏe tối đa 2.000 ký tự'
+
+
 @service_manage_bp.route('/service-categories', methods=['GET'])
 @roles_required('admin', 'manager')
 def service_categories():
@@ -158,6 +162,7 @@ def get_services_admin():
             "thoiluong": s.thoiluong,
             "mota": s.mota,
             "post_care_instructions": s.post_care_instructions or "",
+            "health_advice": s.health_advice or "",
             "active": s.active,
             "category_id": s.category_id,
             "anhdichvu": base64.b64encode(s.anhdichvu).decode('utf-8') if not lightweight and has_image else None,
@@ -186,10 +191,13 @@ def create_service():
         thoiluong = request.form.get("thoiluong")
         mota = request.form.get("mota")
         post_care_instructions = request.form.get("post_care_instructions", "")
+        health_advice = request.form.get("health_advice", "").strip()
         anhdichvu = request.files.get("anhdichvu")
 
         if len(post_care_instructions) > 10000:
             return jsonify({"msg": "Hướng dẫn chăm sóc sau dịch vụ tối đa 10.000 ký tự"}), 400
+        if len(health_advice) > HEALTH_ADVICE_MAX:
+            return jsonify({"msg": HEALTH_ADVICE_ERROR}), 400
         try:
             commission_percent, commission_fixed = commission_service.parse_policy(
                 request.form.get("commission_percent"), request.form.get("commission_fixed"))
@@ -206,6 +214,7 @@ def create_service():
             thoiluong=thoiluong, 
             mota=mota, 
             post_care_instructions=post_care_instructions or None,
+            health_advice=health_advice or None,
             commission_percent=commission_percent,
             commission_fixed=commission_fixed,
             active=True,
@@ -257,6 +266,11 @@ def update_service(madv):
             if len(post_care_instructions) > 10000:
                 return jsonify({"msg": "Hướng dẫn chăm sóc sau dịch vụ tối đa 10.000 ký tự"}), 400
             service.post_care_instructions = post_care_instructions or None
+        if 'health_advice' in request.form:
+            health_advice = request.form.get("health_advice", "").strip()
+            if len(health_advice) > HEALTH_ADVICE_MAX:
+                return jsonify({"msg": HEALTH_ADVICE_ERROR}), 400
+            service.health_advice = health_advice or None
 
         if 'commission_percent' in request.form or 'commission_fixed' in request.form:
             try:

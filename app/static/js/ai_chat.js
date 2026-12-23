@@ -213,6 +213,9 @@
                 ${(draft.package_usages || []).map(item => `<p><strong>${esc(item.tengoi)}</strong><br>Thẻ #${esc(item.mathe)} · Dùng 1 buổi${item.source_type === 'gift' ? ' quà tặng' : ''} · Còn ${esc(item.available_sessions)} buổi trước khi đặt</p>`).join('')}
                 <p>🕒 ${esc(draft.ngaygio.replace('T', ' '))} → ${esc(draft.ket_thuc)} · ${esc(draft.ky_thuat_vien)}</p>
                 <p class="ai-draft-total">${draft.package_usages?.length ? 'Cần trả thêm' : 'Tổng'}: <strong>${money(draft.tong_tien_vnd)}</strong></p>
+                ${draft.dich_vu.some(s => s.loi_khuyen_suc_khoe) ? `<div class="ai-draft-advice"><p class="ai-draft-advice-title">Lời khuyên sức khỏe của Bin Spa</p>${draft.dich_vu.filter(s => s.loi_khuyen_suc_khoe).map(s => `<p><strong>${esc(s.tendv)}:</strong> ${esc(s.loi_khuyen_suc_khoe)}</p>`).join('')}</div>` : ''}
+                ${window.HealthScreening.form('Trước khi đặt lịch: bạn có đang gặp tình trạng nào dưới đây không?')}
+                <div class="ai-health-warning" role="alert" hidden></div>
                 <div class="ai-draft-actions">
                     <button type="button" class="ai-btn ai-btn-primary" data-confirm>Xác nhận đặt lịch</button>
                     <button type="button" class="ai-btn" data-dismiss>Không đặt</button>
@@ -222,29 +225,59 @@
         card.dataset.draftId = draft.draft_id;
         const confirm = card.querySelector('[data-confirm]');
         const status = card.querySelector('.ai-draft-status');
-        confirm.onclick = async () => {
+        const health = card.querySelector('[data-health]');
+        const warning = card.querySelector('.ai-health-warning');
+        const closeHealth = () => { health.remove(); warning.remove(); };
+        // Đổi câu trả lời thì phải xem lại cảnh báo mới.
+        window.HealthScreening.bind(health, () => { warning.hidden = true; warning.innerHTML = ''; confirm.hidden = false; });
+        const submit = async acknowledged => {
+            const answer = window.HealthScreening.read(health);
+            if (!answer) {
+                status.textContent = 'Vui lòng trả lời câu hỏi sức khỏe trước khi đặt lịch.';
+                health.querySelector('input')?.focus();
+                return;
+            }
             confirm.disabled = true;
+            warning.querySelector('[data-ack]')?.setAttribute('disabled', '');
             status.textContent = 'Đang đặt lịch...';
             try {
-                const data = await post('/api/ai/booking/confirm', { draft_id: draft.draft_id }, true);
+                const data = await post('/api/ai/booking/confirm', { draft_id: draft.draft_id, health: answer, acknowledged }, true);
+                if (data.needs_acknowledgement) {
+                    status.textContent = '';
+                    confirm.disabled = false;
+                    confirm.hidden = true;
+                    warning.hidden = false;
+                    warning.innerHTML = `<p>⚠ ${esc(data.notice)}</p>
+                        <div class="ai-draft-actions">
+                            <a class="ai-btn" href="/#contact">Liên hệ nhân viên tư vấn</a>
+                            <button type="button" class="ai-btn ai-btn-primary" data-ack>Tôi đã hiểu, vẫn đặt lịch</button>
+                        </div>`;
+                    warning.querySelector('[data-ack]').onclick = () => submit(true);
+                    return;
+                }
                 const malh = data.draft?.malh || data.appointment?.malh;
                 status.innerHTML = `✅ ${esc(data.msg)} Mã lịch #${esc(malh)}. <a href="/profile#appointments">Xem lịch hẹn</a>`;
                 card.querySelector('[data-dismiss]').remove();
                 confirm.remove();
+                closeHealth();
                 store.updateDraft(conversationId, draft.draft_id, {confirmed_appointment_id: malh});
                 if (store.current().id === conversationId) history = store.load();
             } catch (error) {
                 status.textContent = error.message;
                 confirm.disabled = error.status === 410 || error.status === 403;
+                warning.querySelector('[data-ack]')?.removeAttribute('disabled');
             }
         };
+        confirm.onclick = () => submit(false);
         card.querySelector('[data-dismiss]').onclick = () => {
+            closeHealth();
             card.querySelector('.ai-draft-actions').remove();
             status.textContent = 'Đã bỏ bản nháp. Bạn có thể nhờ trợ lý chọn giờ khác.';
             store.updateDraft(conversationId, draft.draft_id, {dismissed: true});
             history = store.load();
         };
         if (draft.confirmed_appointment_id || draft.dismissed) {
+            closeHealth();
             card.querySelector('.ai-draft-actions').remove();
             status.innerHTML = draft.confirmed_appointment_id
                 ? `✅ Đã xác nhận lịch #${esc(draft.confirmed_appointment_id)}. <a href="/profile#appointments">Xem lịch hẹn</a>`

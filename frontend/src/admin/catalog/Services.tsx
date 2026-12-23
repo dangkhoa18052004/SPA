@@ -16,7 +16,7 @@ import { CategoryEditor } from './CategoryEditor';
 
 const PAGE = 10;
 type FormValues = { tendv: string; gia: number; thoiluong?: number | null; category_id?: number | null; commission_percent?: number | null;
-  commission_fixed?: number | null; mota?: string; post_care_instructions?: string; active: boolean; discount_rules?: DiscountFormRule[] };
+  commission_fixed?: number | null; mota?: string; post_care_instructions?: string; health_advice?: string; active: boolean; discount_rules?: DiscountFormRule[] };
 const statusTag = (s: CatalogService) => <Tag color={s.active ? 'green' : 'default'}>{s.active ? 'Đang hoạt động' : 'Ngừng hoạt động'}</Tag>;
 
 function ServiceForm({ editing, categories, onClose, onSaved, reloadCategories }: { editing: CatalogService | 'new' | null; categories: Category[]; onClose: () => void; onSaved: () => void; reloadCategories: () => void }) {
@@ -48,6 +48,7 @@ function ServiceForm({ editing, categories, onClose, onSaved, reloadCategories }
     if (values.thoiluong) body.append('thoiluong', String(values.thoiluong));
     body.append('category_id', values.category_id ? String(values.category_id) : '');
     body.append('mota', values.mota?.trim() || ''); body.append('post_care_instructions', values.post_care_instructions?.trim() || '');
+    body.append('health_advice', values.health_advice?.trim() || '');
     body.append('commission_percent', values.commission_percent == null ? '' : String(values.commission_percent));
     body.append('commission_fixed', values.commission_fixed == null ? '' : String(values.commission_fixed));
     body.append('active', String(values.active));
@@ -65,7 +66,7 @@ function ServiceForm({ editing, categories, onClose, onSaved, reloadCategories }
   const initial: Partial<FormValues> = current ? { tendv: current.tendv, gia: Number(current.gia), thoiluong: current.thoiluong, category_id: current.category_id,
     commission_percent: current.commission_percent == null ? null : Number(current.commission_percent),
     commission_fixed: current.commission_fixed == null ? null : Number(current.commission_fixed), mota: current.mota || '',
-    post_care_instructions: current.post_care_instructions || '', active: current.active,
+    post_care_instructions: current.post_care_instructions || '', health_advice: current.health_advice || '', active: current.active,
     discount_rules: toFormRules(current.discount_rules || []) } : { active: true, thoiluong: 60, discount_rules: [] };
   return <Drawer open={editing !== null} onClose={close} width={600} destroyOnHidden maskClosable={!busy} title={isNew ? 'Thêm dịch vụ' : `Sửa dịch vụ #${current?.madv}`}
     footer={<Space><Button onClick={close} disabled={busy}>Hủy</Button><Button type="primary" loading={busy} onClick={() => form.submit()} data-testid="service-save">Lưu</Button></Space>}>
@@ -95,6 +96,9 @@ function ServiceForm({ editing, categories, onClose, onSaved, reloadCategories }
         <p className="muted">Số tiền cố định được ưu tiên nếu nhập cả hai; để trống cả hai là không có hoa hồng. Thay đổi chỉ áp dụng cho lịch hoàn thành sau khi lưu.</p>
       </fieldset></details>
       <Form.Item label="Mô tả" name="mota"><Input.TextArea rows={3} /></Form.Item>
+      <Form.Item label="Lời khuyên sức khỏe" name="health_advice" rules={[{ max: 2000 }]}
+        extra="Hiện ở trang chi tiết dịch vụ; trợ lý AI đọc khi tư vấn và khi khách khai tình trạng sức khỏe. Ví dụ: Không phù hợp với người đang mang thai hoặc cho con bú; người dị ứng tinh dầu cần báo trước.">
+        <Input.TextArea rows={3} maxLength={2000} showCount placeholder="Bỏ trống nếu dịch vụ không có lưu ý riêng" /></Form.Item>
       <details className="compact-help"><summary>Dặn dò sau dịch vụ</summary><Form.Item label="Dặn dò sau dịch vụ" name="post_care_instructions" extra="Dùng cho tin nhắn chăm sóc tự động sau khi khách hoàn thành dịch vụ." rules={[{ max: 10000 }]}>
         <Input.TextArea rows={3} maxLength={10000} /></Form.Item></details>
       <Form.Item label="Đang mở dịch vụ" name="active" valuePropName="checked"><Switch /></Form.Item>
@@ -183,6 +187,7 @@ function ServiceList() {
           { key: 'dur', label: 'Thời lượng', children: viewing.thoiluong ? `${viewing.thoiluong} phút` : '—' }, { key: 'cat', label: 'Danh mục', children: categoryName(viewing.category_id) },
           { key: 'status', label: 'Trạng thái', children: statusTag(viewing) }]} />
         <h3 className="section-title">Mô tả</h3><p className="pre-wrap">{viewing.mota || 'Chưa có mô tả.'}</p>
+        <h3>Lời khuyên sức khỏe</h3><p className="pre-wrap">{viewing.health_advice || 'Chưa có lời khuyên.'}</p>
         <h3>Dặn dò sau dịch vụ</h3><p className="pre-wrap">{viewing.post_care_instructions || 'Chưa có hướng dẫn.'}</p></>}
     </Drawer>
     <ServiceForm key={editing === 'new' ? 'new' : editing?.madv ?? 'none'} editing={editing} categories={categories} onClose={() => setEditing(null)}

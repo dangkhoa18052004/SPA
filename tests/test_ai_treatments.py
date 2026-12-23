@@ -59,7 +59,7 @@ def test_chat_job_books_prepaid_at_another_branch_once(app, combo, client, custo
         assert not LieuTrinhUsage.query.count() and not LichHen.query.count() and AIBookingDraft.query.count() == 1
     for expected in (201, 200):
         r = client.post('/api/ai/booking/confirm', headers=customer_auth_headers,
-                        json=dict(draft_id=draft['draft_id'], package_usages=[]))
+                        json=dict(draft_id=draft['draft_id'], health={'conditions': ['none']}, package_usages=[]))
         assert r.status_code == expected, r.json
     with app.app_context():
         assert LichHen.query.one().branch_id == 9
@@ -90,7 +90,7 @@ def test_card_lost_after_draft_does_not_become_a_retail_booking(app, combo, clie
     with app.app_context():
         db.session.get(TheLieuTrinh, combo['card']).status = 'cancelled'
         db.session.commit()
-    r = client.post('/api/ai/booking/confirm', headers=customer_auth_headers, json=dict(draft_id=draft['draft_id']))
+    r = client.post('/api/ai/booking/confirm', headers=customer_auth_headers, json=dict(draft_id=draft['draft_id'], health={'conditions': ['none']}))
     assert r.status_code == 400
     with app.app_context():
         assert not LichHen.query.count() and not LieuTrinhUsage.query.count()
@@ -107,7 +107,7 @@ def test_last_available_session_cannot_be_reserved_by_two_drafts(app, combo, cli
     assert all(d['package_usages'][0]['available_sessions'] == 1 for d in drafts)
     for draft, status in zip(drafts, (201, 400)):
         res = client.post('/api/ai/booking/confirm', headers=customer_auth_headers,
-                          json={'draft_id': draft['draft_id']})
+                          json={'draft_id': draft['draft_id'], 'health': {'conditions': ['none']}})
         assert res.status_code == status, res.json
     with app.app_context():
         assert LichHen.query.count() == LieuTrinhUsage.query.count() == 1

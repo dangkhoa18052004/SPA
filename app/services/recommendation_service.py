@@ -375,7 +375,7 @@ def serialize_service(service, customer=None, *, include_image=True):
     image = service.anhdichvu if include_image else None
     category = service.category if service.category and service.category.active else None
     return dict(madv=service.madv, tendv=service.tendv, **public_price(service, customer),
-        thoiluong=service.thoiluong, mota=service.mota or '',
+        thoiluong=service.thoiluong, mota=service.mota or '', health_advice=service.health_advice or '',
         category_id=category.id if category else None,
         category_slug=category.slug if category else None,
         category_name=category.name if category else None,

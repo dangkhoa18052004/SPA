@@ -102,6 +102,13 @@ function displayServiceDetail(service) {
                     </div>
                 ` : ''}
                 
+                ${service.health_advice ? `
+                    <div class="service-note service-health-advice">
+                        <h4><i class="fas fa-heart-pulse"></i> Lời khuyên sức khỏe</h4>
+                        <p>${esc(service.health_advice)}</p>
+                    </div>
+                ` : ''}
+
                 <div class="service-note">
                     <h4><i class="fas fa-info-circle"></i> Lưu ý</h4>
                     <p>Vui lòng đặt lịch trước để đảm bảo có chỗ. Quý khách nên đến trước 10 phút để làm thủ tục và chuẩn bị.</p>

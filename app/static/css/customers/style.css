@@ -1708,6 +1708,14 @@ body.dark-theme .service-picker-item:hover {
     font-size: 14px;
 }
 
+.service-health-advice {
+    border-left-color: #d97706;
+}
+
+.service-health-advice p {
+    white-space: pre-line;
+}
+
 .service-actions-detail {
     display: flex;
     gap: 15px;

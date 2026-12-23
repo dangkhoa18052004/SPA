@@ -153,10 +153,14 @@ def ai_chat():
 @customer_required
 def ai_booking_confirm():
     """Khách bấm "Xác nhận đặt lịch": tạo đúng một lịch hẹn từ bản nháp của chính mình."""
-    draft_id = (request.get_json(silent=True) or {}).get('draft_id')
+    data = request.get_json(silent=True) or {}
+    draft_id = data.get('draft_id')
     if not draft_id:
         return jsonify(success=False, msg='Thiếu draft_id'), 400
-    result = ai_service.confirm_booking_tool(draft_id, g.current_user.makh)
+    result = ai_service.confirm_booking_tool(draft_id, g.current_user.makh, health=data.get('health'),
+                                             acknowledged=data.get('acknowledged') is True)
+    if result.get('needs_acknowledgement'):
+        return jsonify(success=True, msg='Vui lòng đọc lưu ý sức khỏe trước khi đặt lịch.', **result), 200
     msg = 'Đặt lịch thành công!' if result['created'] else 'Lịch hẹn này đã được xác nhận trước đó.'
     return jsonify(success=True, msg=msg, **result), 201 if result['created'] else 200
 

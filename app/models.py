@@ -116,6 +116,8 @@ class DichVu(db.Model):
     active = db.Column(db.Boolean, default=True)
     mota = db.Column(db.Text)
     post_care_instructions = db.Column(db.Text, nullable=True)
+    # Lời khuyên sức khỏe do spa nhập (vd. không phù hợp khi mang thai); hiện ở trang chi tiết, AI đọc khi tư vấn.
+    health_advice = db.Column(db.Text, nullable=True)
     # Chính sách hoa hồng KTV: số tiền cố định ưu tiên hơn phần trăm; cả hai trống = 0đ.
     commission_percent = db.Column(db.Numeric(5, 2), nullable=True)
     commission_fixed = db.Column(db.Numeric(12, 2), nullable=True)

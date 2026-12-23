@@ -10,6 +10,12 @@ from app.services import ai_chat_jobs, ai_service
 from test_ai_booking_agent import ai_app, FakeGemini, call, chat
 
 
+@pytest.fixture(autouse=True)
+def service_already_chosen(monkeypatch):
+    # These tests cover branch and staff choices; choosing the service is tested in test_ai_booking_agent.
+    monkeypatch.setattr(ai_service, 'unchosen_services', lambda conversation, madv_list: [])
+
+
 @pytest.fixture
 def sites(app, ai_app):
     with app.app_context():
@@ -40,7 +46,7 @@ def test_ask_then_confirm_only_selected_branch(app, sites, client, customer_auth
     assert (draft['branch_id'], draft['branch_name'], draft['branch_address']) == (9, 'Hoa Mai', '25 Lê Lợi')
     assert draft['ky_thuat_vien'] == 'Spa tự sắp xếp' and len(fake.payloads) == 2
     result = client.post('/api/ai/booking/confirm', headers=customer_auth_headers,
-                         json=dict(draft_id=draft['draft_id'], branch_id=1))
+                         json=dict(draft_id=draft['draft_id'], health={'conditions': ['none']}, branch_id=1))
     assert result.status_code == 201
     with app.app_context():
         assert LichHen.query.one().branch_id == AIBookingDraft.query.one().branch_id == 9
@@ -52,7 +58,7 @@ def test_staff_selects_own_branch_and_survives_confirmation(app, sites, client, 
     draft = chat(client, customer_auth_headers, 'Đặt massage với nhân viên An ngày kia 9h').json['draft']
     assert (draft['branch_id'], draft['ky_thuat_vien']) == (9, 'Nguyễn Văn An')
     assert client.post('/api/ai/booking/confirm', headers=customer_auth_headers,
-                       json=dict(draft_id=draft['draft_id'])).status_code == 201
+                       json=dict(draft_id=draft['draft_id'], health={'conditions': ['none']})).status_code == 201
     with app.app_context():
         apt = LichHen.query.one()
         assert (apt.branch_id, apt.manv) == (9, app.config['TEST_STAFF_ID'])
@@ -90,7 +96,7 @@ def test_staff_followup_keeps_the_same_draft(app, sites, client, customer_auth_h
         assert AIBookingDraft.query.one().manv == app.config['TEST_STAFF_ID']
         assert LichHen.query.count() == 0
     confirmation = client.post('/api/ai/booking/confirm', headers=customer_auth_headers,
-                               json=dict(draft_id=draft['draft_id']))
+                               json=dict(draft_id=draft['draft_id'], health={'conditions': ['none']}))
     assert confirmation.status_code == 201
     assert 'không còn hiệu lực' in followup(question)['reply']
 
@@ -138,7 +144,7 @@ def test_staff_conflict_ambiguity_and_unavailable_branch(app, sites, client, cus
     with app.app_context():
         db.session.get(Branch, 9).active = False
         db.session.commit()
-    result = client.post('/api/ai/booking/confirm', headers=customer_auth_headers, json=dict(draft_id=draft['draft_id']))
+    result = client.post('/api/ai/booking/confirm', headers=customer_auth_headers, json=dict(draft_id=draft['draft_id'], health={'conditions': ['none']}))
     assert result.status_code == 400
     with app.app_context():
         assert not LichHen.query.count() and AIBookingDraft.query.one().status == 'draft'
