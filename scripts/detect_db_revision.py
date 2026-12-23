@@ -111,6 +111,9 @@ def detect(engine):
         return 'unknown', None
     if draft_usages and not draft_branch:
         return 'unknown', None
+    health_advice = has('column', 'dichvu', 'health_advice')
+    if health_advice and 'support_shift' not in tables:
+        return 'unknown', None
     branch_signs = []
     branch_tables = ['lichhen', 'hoadon', 'goidichvupurchase']
     if draft_branch:
@@ -151,6 +154,8 @@ def detect(engine):
                     constraints = {c['name'] for c in insp.get_check_constraints(table)}
                     if column['nullable'] or f'ck_{table}_auth_version' not in constraints:
                         return 'unknown', None
+                if health_advice:
+                    return 'legacy', '20261223_0041'
                 if draft_usages:
                     return 'legacy', '20261220_0040' if 'support_shift' in tables else '20261219_0039'
                 if draft_branch:
