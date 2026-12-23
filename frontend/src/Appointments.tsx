@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Descriptions, Drawer, Form, Input, Select, Space, Statistic, Table, Tag } from 'antd';
 import { dateLabel, time } from './attendance';
-import { Pager, ResourceState, useResource } from './components';
+import { HealthAdvice, Pager, ResourceState, useResource } from './components';
 import { useQuery } from './router';
 import type { EmployeeAppointment, Page } from './types';
 import { appointmentStatus, appointmentStatusLabels, appointmentStatusColors as statusColors } from './appointment-status';
@@ -87,6 +87,7 @@ export default function Appointments() {
           { key: 'services', label: 'Dịch vụ', children: selected.services.map(service => <div key={service.id}>{service.name} · {service.duration_minutes} phút</div>) },
           { key: 'note', label: 'Ghi chú', children: <span className="appointment-note">{selected.note || 'Không có ghi chú'}</span> },
         ]} />
+        <HealthAdvice className="section-title" items={selected.services.map(service => ({ name: service.name, advice: service.health_advice }))} />
       </>}
     </Drawer>
   </>;

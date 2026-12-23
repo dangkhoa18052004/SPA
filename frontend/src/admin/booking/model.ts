@@ -13,7 +13,7 @@ export type Coverage = { mathe: number; the_item_id: number; source_type: string
 export type AppointmentDetail = Omit<AppointmentRow, 'khachhang_hoten' | 'dichvu_ten' | 'nhanvien_hoten'> & {
   khachhang: { makh: number; hoten: string; sdt: string | null; email: string | null } | null;
   nhanvien: { manv: number; hoten: string } | null;
-  services: { madv: number; tendv: string; gia: string; thoiluong: number | null; coverage: Coverage | null }[];
+  services: { madv: number; tendv: string; gia: string; thoiluong: number | null; health_advice?: string | null; coverage: Coverage | null }[];
   booking_source: string | null; created_by_staff_name: string | null };
 export type Statistics = { total: number; pending: number; confirmed: number; in_progress: number; completed: number; cancelled: number };
 export type AdminService = { madv: number; tendv: string; gia: string | number; thoiluong: number | null; active?: boolean; mota?: string | null;

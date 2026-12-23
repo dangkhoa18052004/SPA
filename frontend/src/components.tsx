@@ -64,3 +64,11 @@ export const localInput = (value: string) => {
   return date.toISOString().slice(0, 16);
 };
 export const inputUtc = (value: string) => new Date(`${value}:00+07:00`).toISOString();
+
+/** Read-only health advice the spa wrote for the booked services; nothing when none has advice. */
+export function HealthAdvice({ items, className }: { items: { name: string; advice?: string | null }[]; className?: string }) {
+  const listed = items.filter(item => item.advice?.trim());
+  if (!listed.length) return null;
+  return <Alert className={className} type="warning" showIcon message="Lời khuyên sức khỏe" description={
+    <div className="health-advice-list">{listed.map(item => <p key={item.name}><strong>{item.name}:</strong> {item.advice}</p>)}</div>} />;
+}

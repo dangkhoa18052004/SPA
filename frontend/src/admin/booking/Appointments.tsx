@@ -2,7 +2,7 @@ import DateInput from '../../DateInput';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Drawer, Dropdown, Empty, Input, Pagination, Result, Select, Skeleton, Space, Statistic, Table, Tag } from 'antd';
 import { api, ApiError, post } from '../../api';
-import { ResourceState, useResource } from '../../components';
+import { HealthAdvice, ResourceState, useResource } from '../../components';
 import { useQuery } from '../../router';
 import type { Me } from '../../types';
 import { BranchFilter, BranchLabel } from '../../BranchSelect';
@@ -47,6 +47,7 @@ function Detail({ malh, revision, onClose, actions }: { malh: number | null; rev
       <ul className="invoice-lines">{data.services.length ? data.services.map(s => <li key={s.madv}><span>{s.tendv}</span><span>{s.coverage
         ? `${s.coverage.state === 'reserved' ? 'Đã giữ buổi' : 'Đã dùng liệu trình'} · ${s.coverage.source_type === 'gift' ? 'Spa tặng' : 'Trong gói'} · ${s.coverage.tengoi}`
         : `Thanh toán riêng · ${vnd(s.gia)}`}</span></li>) : <li>Không có dịch vụ</li>}</ul>
+      <HealthAdvice className="section-title" items={data.services.map(s => ({ name: s.tendv, advice: s.health_advice }))} />
       <Space wrap className="section-title">{actions({ ...data, khachhang_hoten: data.khachhang?.hoten || '', dichvu_ten: '', nhanvien_hoten: data.nhanvien?.hoten || '' })}</Space>
     </>}
   </Drawer>;

@@ -112,7 +112,8 @@ def me():
 def employee_appointment_data(item):
     from ..services.appointment_service import split_notes
     services = [dict(id=detail.madv, name=detail.dichvu.tendv,
-        duration_minutes=detail.dichvu.thoiluong or 60) for detail in item.chitiet if detail.dichvu]
+        duration_minutes=detail.dichvu.thoiluong or 60, health_advice=detail.dichvu.health_advice or None)
+        for detail in item.chitiet if detail.dichvu]
     duration = sum(service['duration_minutes'] for service in services)
     status = AppointmentStatus.normalize(item.trangthai)
     # Existing appointment timestamps are local Vietnam time, not UTC.

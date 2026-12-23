@@ -436,6 +436,7 @@ def test_declared_pregnancy_hides_risky_services_from_gemini(recommend, enabled,
     assert plain['health_notice'] is None and plain['booking_note'] == '' and len(recommend.calls) == 2
     plain_facts = json.loads(recommend.calls[1]['contents'][0]['parts'][0]['text'].split('DỮ LIỆU ĐẦU VÀO:\n', 1)[1])
     assert 'customer_declared_health' not in plain_facts
+    assert all('health_advice' not in item for item in plain_facts['available_spa_services'])  # no condition: smaller prompt
 
 
 def test_recommendations_disabled_by_flag(enabled, client, customer_auth_headers, fake_ai):
