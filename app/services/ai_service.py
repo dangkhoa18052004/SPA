@@ -19,12 +19,14 @@ from flask import current_app, g, has_app_context
 from ..extensions import db
 from ..models import AIBookingDraft, Branch, BranchMembership, DichVu, NhanVien, ChiTietLichHen
 from . import appointment_service, analytics_service, ai_spa_advice, ai_booking_choices, ai_treatments, branch_scope
+from . import health_screening
 from .appointment_service import AppointmentServiceError
 
 GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 MAX_MESSAGE_CHARS = 1000
 MAX_HISTORY = 10
-MAX_TOOL_ROUNDS = 5
+MAX_TOOL_ROUNDS = 6
+MAX_SKIN_ANALYSES = 3
 DRAFT_TTL_MINUTES = 30
 
 
@@ -259,6 +261,28 @@ def check_availability_tool(madv_list=None, ngaygio=None, manv=None, actor=None,
                 ky_thuat_vien_trong=available_staff, gio_con_trong_trong_ngay=other[:8])
 
 
+def get_my_skin_analyses_tool(actor=None, **_):
+    """Kết quả soi da C3 gần đây của chính khách: chỉ số vùng theo loại, không gửi ảnh."""
+    if not actor or actor.get('kind') != 'customer':
+        raise ToolError('Vui lòng đăng nhập để xem kết quả soi da của bạn.', need='login')
+    if not current_app.config.get('SKIN_ANALYSIS_ENABLED'):
+        return dict(enabled=False, analyses=[])
+    from ..skin_models import SkinAnalysis
+    from . import skin_analysis_service as skin
+    rows = SkinAnalysis.query.filter_by(makh=actor['makh']).order_by(SkinAnalysis.created_at.desc()).limit(MAX_SKIN_ANALYSES).all()
+    analyses = []
+    for row in rows:
+        counts = row.type_counts if isinstance(row.type_counts, dict) else {}
+        findings = sorted(((skin.TYPE_LABELS[code], count) for code, count in counts.items()
+                           if code in skin.TYPE_LABELS and isinstance(count, int) and count > 0), key=lambda item: -item[1])
+        analyses.append(dict(ngay=f'{row.created_at:%d/%m/%Y}', che_do_thu_nghiem=row.status == 'demo',
+                             du_lieu_phan_loai=row.status != 'location_only' and bool(findings),
+                             so_vung_theo_loai=[dict(loai=label, so_vung=count) for label, count in findings],
+                             detail_url=f'/skin-analysis/{row.id}'))
+    return dict(enabled=True, analyses=analyses, skin_analysis_url='/skin-analysis',
+                note='Số vùng do AI soi da nhận diện trên ảnh, không phải chẩn đoán; chỉ dùng để gợi ý hướng chăm sóc.')
+
+
 def get_my_treatments_tool(actor=None, **_):
     if not actor or actor.get('kind') != 'customer':
         raise ToolError('Vui lòng đăng nhập để xem liệu trình của bạn.', need='login')
@@ -306,7 +330,8 @@ def serialize_draft(draft):
     prices = {service.madv: booked.get(service.madv) or pricing.quote(service, context) for service in services}
     covered = {usage['madv'] for usage in draft.package_usages or []}
     lines = [dict(madv=s.madv, tendv=s.tendv, thoiluong_phut=s.thoiluong or 60,
-                  gia_vnd=0 if s.madv in covered else _vnd(prices[s.madv]['unit_price'])) for s in services]
+                  gia_vnd=0 if s.madv in covered else _vnd(prices[s.madv]['unit_price']),
+                  loi_khuyen_suc_khoe=s.health_advice or None) for s in services]
     return dict(draft_id=draft.id, status=draft.status, malh=draft.malh,
                 branch_id=draft.branch_id, branch_name=branch.name if branch else None,
                 branch_address=branch.address if branch else None,
@@ -324,8 +349,11 @@ def _ordered_services(ids):
     return [found[i] for i in ids if i in found]
 
 
-def confirm_booking_tool(draft_id, makh):
-    """Tạo đúng một LichHen từ bản nháp của chính khách. Gọi lại trả về cùng lịch hẹn (idempotent)."""
+def confirm_booking_tool(draft_id, makh, health=None, acknowledged=False):
+    """Tạo đúng một LichHen từ bản nháp của chính khách. Gọi lại trả về cùng lịch hẹn (idempotent).
+
+    Khách phải trả lời câu hỏi sức khỏe. Có tình trạng cần lưu ý thì trả cảnh báo (needs_acknowledgement)
+    và chỉ tạo lịch khi khách xác nhận vẫn đặt; tình trạng đã khai được ghi vào ghi chú lịch hẹn cho KTV."""
     updated = AIBookingDraft.query.filter_by(id=str(draft_id)).update(
         {AIBookingDraft.id: AIBookingDraft.id}, synchronize_session=False)  # khóa dòng
     if not updated:
@@ -347,13 +375,25 @@ def confirm_booking_tool(draft_id, makh):
     if draft.branch_id is None and Branch.query.filter_by(active=True).first():
         db.session.rollback()
         raise AIError('Bản nháp cũ chưa có cơ sở. Hãy nhờ trợ lý tạo lại với cơ sở bạn chọn.', 409)
+    try:
+        screening = health_screening.parse(health)
+    except health_screening.HealthScreeningError as error:
+        db.session.rollback()
+        raise AIError(error.message, 400)
+    services = _ordered_services(draft.madv_list)
+    if screening['conditions'] and acknowledged is not True:
+        db.session.rollback()
+        return dict(created=False, needs_acknowledgement=True, draft=serialize_draft(draft),
+                    notice=health_screening.customer_notice(screening, services))
+    note = '\n'.join([draft.note or 'Đặt qua trợ lý AI',
+                      health_screening.staff_note(screening, services, acknowledged=bool(screening['conditions']))])
     # Đánh dấu trước khi tạo lịch: create_appointment commit cùng lúc nên request song song không tạo trùng.
     draft.status, draft.confirmed_at = 'confirmed', vn_now()
     try:
         result = appointment_service.create_appointment(
             customer_id=draft.makh, madv_list=draft.madv_list, start_dt=draft.ngaygio,
             package_usages=draft.package_usages or [],
-            manv=draft.manv, branch_id=draft.branch_id, note=draft.note or 'Đặt qua trợ lý AI', source='ai')
+            manv=draft.manv, branch_id=draft.branch_id, note=note, source='ai')
     except AppointmentServiceError as error:
         db.session.rollback()
         raise AIError(error.message, error.status_code)
@@ -387,6 +427,7 @@ def get_business_metrics_tool(from_date=None, to_date=None, actor=None, **_):
 
 TOOLS = {
     'get_my_treatments_tool': get_my_treatments_tool,
+    'get_my_skin_analyses_tool': get_my_skin_analyses_tool,
     'get_available_services_tool': get_available_services_tool,
     'get_current_promotions_tool': ai_spa_advice.current_promotions,
     'get_packages_tool': ai_spa_advice.package_catalog,
@@ -410,8 +451,11 @@ DECLARATIONS = {
     'get_my_treatments_tool': dict(name='get_my_treatments_tool',
         description='Liệu trình của chính khách đang đăng nhập còn buổi khả dụng, gồm tên gói, dịch vụ, số buổi còn lại và hạn dùng.',
         parameters={'type': 'object', 'properties': {}}),
+    'get_my_skin_analyses_tool': dict(name='get_my_skin_analyses_tool',
+        description='Kết quả soi da AI (C3) gần đây của chính khách đang đăng nhập: ngày soi, các loại mụn/nám/sẹo và số vùng nhận diện. Không phải chẩn đoán.',
+        parameters={'type': 'object', 'properties': {}}),
     'get_available_services_tool': dict(name='get_available_services_tool',
-        description='Dịch vụ đang hoạt động, giá gốc và giá hiện tại đã xét ưu đãi phù hợp với khách, mô tả, thời lượng và liên kết xem/đặt lịch.',
+        description='Dịch vụ đang hoạt động, giá gốc và giá hiện tại đã xét ưu đãi phù hợp với khách, mô tả, loi_khuyen_suc_khoe do spa nhập, thời lượng và liên kết xem/đặt lịch.',
         parameters={'type': 'object', 'properties': {**_CATALOG_ARGS, 'only_discounted': {'type': 'boolean', 'description': 'Chỉ dịch vụ đang giảm và khách đủ điều kiện'}}}),
     'get_current_promotions_tool': dict(name='get_current_promotions_tool',
         description='Ưu đãi dịch vụ đang có hiệu lực và áp dụng cho người hỏi; không trả ưu đãi chưa đến hạn, hết hạn hoặc sai hạng. Gói liệu trình tra get_packages_tool.',
@@ -443,7 +487,7 @@ def allowed_tools(actor):
     names = ['get_available_services_tool', 'get_current_promotions_tool', 'get_packages_tool',
              'get_loyalty_information_tool', 'get_spa_information_tool', 'check_availability_tool']
     if actor.get('kind') == 'customer':
-        names.extend(['get_my_treatments_tool', 'create_booking_draft_tool'])
+        names.extend(['get_my_treatments_tool', 'get_my_skin_analyses_tool', 'create_booking_draft_tool'])
     if actor.get('kind') == 'staff' and actor.get('role') in ('admin', 'manager'):
         names.append('get_business_metrics_tool')
     return names
@@ -495,6 +539,20 @@ def system_prompt(actor):
         f'Bây giờ là {now:%H:%M} {weekdays[now.weekday()]} ngày {now:%d/%m/%Y} (giờ Việt Nam).',
         'PHẠM VI: dịch vụ, ưu đãi, gói liệu trình, điểm/voucher/hạng thành viên, thông tin spa, chăm sóc làm đẹp phổ thông và đặt lịch. Câu hỏi ngoài phạm vi: hướng khách về nhu cầu tại spa.',
         'Không chẩn đoán bệnh da, không kê hoặc gợi ý thuốc; khuyên gặp bác sĩ da liễu khi có dấu hiệu bệnh.',
+        'SỨC KHỎE: trước khi đề xuất dịch vụ cụ thể cho nhu cầu của khách, nếu trong hội thoại khách chưa cho biết, hỏi MỘT câu ngắn: '
+        'khách có đang mang thai/cho con bú, dị ứng mỹ phẩm hoặc tinh dầu, bệnh da/vết thương hở, đang dùng thuốc điều trị '
+        'hoặc vừa làm thủ thuật thẩm mỹ không. Khách đã chọn đúng một dịch vụ cụ thể thì không cần hỏi trong chat: bản nháp sẽ hỏi. '
+        'Mỗi dịch vụ có thể có loi_khuyen_suc_khoe do spa nhập: đọc kỹ và đối chiếu với tình trạng khách nói. Dịch vụ có lời khuyên '
+        'không phù hợp với tình trạng đó thì không đề xuất; nếu khách hỏi đúng dịch vụ đó, trích lời khuyên của spa và khuyên trao đổi '
+        'với nhân viên tư vấn trước. Không khẳng định dịch vụ nào an toàn tuyệt đối; khi dịch vụ chưa có lời khuyên, ưu tiên dịch vụ nhẹ nhàng '
+        'và không đề xuất laser, peel, vi kim, tiêm, RF/điện, xông hơi nóng cho người mang thai/cho con bú. '
+        'Khách vẫn muốn đặt thì vẫn hỗ trợ tạo bản nháp, ghi tình trạng ngắn gọn vào note, và nhắc khách khai ở phần câu hỏi sức khỏe trên bản nháp.',
+        'TƯ VẤN TRƯỚC KHI ĐẶT: khi khách nói một nhu cầu hay loại dịch vụ chung (ví dụ "nặn mụn", "trị mụn", "trị nám", "chăm sóc da") '
+        'thay vì đúng tên một dịch vụ, KHÔNG tạo bản nháp ngay dù khách đã nói giờ. Tra get_available_services_tool, giới thiệu 2-3 dịch vụ phù hợp: '
+        'giá, thời lượng, dịch vụ hợp với tình trạng/loại mụn nào (chỉ theo mô tả dịch vụ) và lời khuyên sức khỏe nếu có; rồi hỏi khách chọn dịch vụ nào. '
+        'Khách đã đăng nhập: gọi get_my_skin_analyses_tool; nếu có kết quả soi da, dựa vào các loại mụn/nám/sẹo đã ghi nhận để nói dịch vụ nào sát hơn, '
+        'không gọi đó là chẩn đoán. Chưa có kết quả hoặc khách không rõ da mình thuộc loại nào: gợi ý dùng [soi da AI](/skin-analysis) để được gợi ý sát hơn, '
+        'nhưng vẫn cho khách chọn luôn nếu muốn. Giữ ngày giờ khách đã nói để không phải hỏi lại.',
         'GIÁ, dịch vụ, thời lượng, giờ trống: CHỈ dùng kết quả tool; không tự đoán. Tra dịch vụ lẻ bằng get_available_services_tool hoặc get_current_promotions_tool, tra giá gói bằng get_packages_tool trước khi tư vấn.',
         'ƯU ĐÃI: gọi get_current_promotions_tool cho ưu đãi hiện tại; get_packages_tool cho gói; get_loyalty_information_tool cho điểm, quà và hạng; get_spa_information_tool cho liên hệ/giờ mở cửa/chính sách. Tra lại trong lượt hiện tại, không dùng giá cũ trong lịch sử. Không có kết quả thì nói chưa có thông tin phù hợp, không bịa chương trình.',
         'TƯ VẤN: hỏi ngắn về nhu cầu, ngân sách và thời gian nếu chưa rõ; đề xuất tối đa 2-3 lựa chọn có trong tool, nêu giá hiện tại, thời lượng/số buổi, lý do phù hợp. Không ép chọn gói đắt nhất, không hứa chữa khỏi, không bịa công dụng ngoài mô tả dịch vụ.',
@@ -510,7 +568,7 @@ def system_prompt(actor):
         'CƠ SỞ VÀ KỸ THUẬT VIÊN: Không tự chọn cơ sở hoặc nhân viên. Nếu khách chỉ định nhân viên, truyền tên khách đã nói vào ten_ktv. '
         'Hệ thống sẽ tra cơ sở làm việc của người đó hoặc hiện danh sách cơ sở cho khách chọn khi gọi công cụ đặt lịch. '
         'Khi khách trả lời chọn cơ sở hoặc nhân viên, tiếp tục với dịch vụ và giờ đã trao đổi, không hỏi lại thông tin đã có.',
-        'ĐẶT LỊCH: nếu khách muốn đặt và đã có dịch vụ, ngày giờ, gọi ngay create_booking_draft_tool, công cụ này tự kiểm tra chỗ trống. '
+        'ĐẶT LỊCH: khi khách đã chọn dịch vụ cụ thể (nói đúng tên hoặc chọn từ các lựa chọn bạn đưa ra) và có ngày giờ, gọi create_booking_draft_tool, công cụ này tự kiểm tra chỗ trống. '
         'Chỉ dùng check_availability_tool khi khách muốn xem giờ trống. '
         'Bản nháp CHƯA phải lịch hẹn; nói khách kiểm tra rồi bấm nút "Xác nhận đặt lịch" bên dưới. Không bao giờ nói đã đặt xong.',
         'Không hỏi hoặc nhắc lại số điện thoại, email của khách. Có thể cung cấp hotline công khai của spa từ get_spa_information_tool. Không tiết lộ thông tin khách khác hoặc số liệu quản trị cho khách.',
@@ -531,6 +589,24 @@ def _history(history, names):
         if text.strip():
             contents.append({'role': item['role'], 'parts': [{'text': scrub(normalize_booking_links(text), names)}]})
     return contents
+
+
+def _words(text):
+    return ' '.join(re.findall(r'[a-z0-9]+', ai_spa_advice._fold(text)))
+
+
+def unchosen_services(conversation, madv_list):
+    """Tên các dịch vụ trong bản nháp mà khách chưa nói và trợ lý chưa giới thiệu trong hội thoại.
+
+    Khách chỉ nói nhu cầu chung ("nặn mụn") thì AI phải tư vấn và để khách chọn, không tự chọn hộ."""
+    try:
+        ids = [int(m) for m in madv_list or []]
+    except (TypeError, ValueError):
+        return []
+    said = ' ' + ' '.join(_words(part.get('text', '')) for item in conversation
+                          for part in item.get('parts', []) if isinstance(part, dict)) + ' '
+    services = DichVu.query.filter(DichVu.madv.in_(ids)).all() if ids else []
+    return [s.tendv for s in services if _words(s.tendv) and f' {_words(s.tendv)} ' not in said]
 
 
 def _treatment_booking(contents, request, actor, args, *, check_only=False):
@@ -630,6 +706,13 @@ def chat(message, history=None, actor=None):
                                                 check_only=name == 'check_availability_tool')
                     db.session.commit()
                     return dict(**result, tools_used=used)
+                unchosen = unchosen_services(conversation, args.get('madv_list')) if name == 'create_booking_draft_tool' else []
+                if unchosen:
+                    results.append({'functionResponse': {'name': name, 'response': {'result': dict(
+                        ok=False, need='service_choice',
+                        message=f'Khách chưa chọn dịch vụ cụ thể ({", ".join(unchosen)}). Chưa tạo bản nháp: hãy giới thiệu các dịch vụ phù hợp '
+                                'kèm loại tình trạng mỗi dịch vụ hợp và lời khuyên sức khỏe nếu có, rồi hỏi khách chọn dịch vụ nào.')}}})
+                    continue
                 args, question = ai_booking_choices.resolve(conversation, args)
                 if question:
                     return dict(**question, tools_used=used)

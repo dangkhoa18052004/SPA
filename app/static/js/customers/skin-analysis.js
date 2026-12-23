@@ -364,6 +364,28 @@
     // ==========================================
     // 4. GỢI Ý LIỆU TRÌNH TỪ GEMINI
     // ==========================================
+    // Câu trả lời sức khỏe chỉ giữ trong trang này; không lưu vào hồ sơ khách.
+    let healthAnswer = null;
+    const HEALTH_NOTE_KEY = 'binspa_health_note';  // Booking.tsx điền sẵn vào ghi chú lịch hẹn
+
+    function askHealthBeforeRecommendations(analysisId) {
+        els.recsSummary.textContent = 'Trước khi gợi ý liệu trình, vui lòng cho Bin Spa biết tình trạng sức khỏe để loại các dịch vụ không phù hợp.';
+        els.recsGrid.innerHTML = `<div class="skin-health-ask" style="grid-column:1/-1;">
+                ${window.HealthScreening.form('Bạn có đang gặp tình trạng nào dưới đây không?')}
+                <p class="skin-health-error" role="alert" hidden>Vui lòng chọn ít nhất một câu trả lời.</p>
+                <button type="button" class="btn btn-primary" data-health-submit>Xem gợi ý dịch vụ</button>
+            </div>`;
+        const box = els.recsGrid.querySelector('[data-health]');
+        const error = els.recsGrid.querySelector('.skin-health-error');
+        window.HealthScreening.bind(box, () => { error.hidden = true; });
+        els.recsGrid.querySelector('[data-health-submit]').onclick = () => {
+            const answer = window.HealthScreening.read(box);
+            if (!answer) { error.hidden = false; return; }
+            healthAnswer = answer;
+            loadGeminiRecommendations(analysisId);
+        };
+    }
+
     async function loadGeminiRecommendations(analysisId) {
         if (!els.recsCard || !els.recsGrid) return;
         if (!window.CustomerAuth?.getCustomerId()) await window.CustomerAuth?.restoreAccessToken(true);
@@ -371,6 +393,10 @@
         if (!customerId) return;
         const sessionGeneration = window.CustomerAuth?.generation();
         els.recsCard.hidden = false;
+        if (!healthAnswer) {
+            askHealthBeforeRecommendations(analysisId);
+            return;
+        }
         els.recsSummary.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Gemini đang đối chiếu tình trạng da và chọn liệu trình tối ưu nhất từ Bin Spa...';
         els.recsGrid.innerHTML = '';
 
@@ -378,7 +404,7 @@
             const res = await authFetch(`${API}/${analysisId}/recommendations`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({})
+                body: JSON.stringify({ health: healthAnswer })
             });
             const json = await res.json().catch(() => ({}));
             if (!customerId || customerId !== window.CustomerAuth?.getCustomerId() || sessionGeneration !== window.CustomerAuth?.generation()) return;
@@ -387,17 +413,32 @@
             const data = json.data;
             const recs = data.recommendations || [];
 
+            try {
+                if (data.booking_note) sessionStorage.setItem(HEALTH_NOTE_KEY, data.booking_note);
+                else sessionStorage.removeItem(HEALTH_NOTE_KEY);
+            } catch (_) {}
+            const healthBlock = `${data.health_notice ? `<div class="ai-health-warning" role="alert" style="grid-column:1/-1;">
+                    <p>⚠ ${esc(data.health_notice)}</p>
+                    <a class="btn btn-outline btn-sm" href="/#contact">Liên hệ nhân viên tư vấn</a>
+                </div>` : ''}
+                <p style="grid-column:1/-1;margin:0;"><button type="button" class="btn btn-link btn-sm" data-health-reset>Trả lời lại câu hỏi sức khỏe</button></p>`;
+            const bindHealthReset = () => {
+                const reset = els.recsGrid.querySelector('[data-health-reset]');
+                if (reset) reset.onclick = () => { healthAnswer = null; loadGeminiRecommendations(analysisId); };
+            };
+
             if (els.recsSummary) {
-                els.recsSummary.textContent = data.summary || 'Các liệu trình dưới đây được đề xuất tối ưu theo tình trạng da của bạn:';
+                els.recsSummary.textContent = data.summary || data.message || 'Các liệu trình dưới đây được đề xuất tối ưu theo tình trạng da của bạn:';
             }
 
             if (!recs.length) {
                 localStorage.removeItem('binspa_skin_recommendations');
-                els.recsGrid.innerHTML = '<p class="text-muted" style="grid-column:1/-1;">Chưa có dịch vụ phù hợp trong danh mục.</p>';
+                els.recsGrid.innerHTML = healthBlock + '<p class="text-muted" style="grid-column:1/-1;">Chưa có dịch vụ phù hợp trong danh mục.</p>';
+                bindHealthReset();
                 return;
             }
 
-            els.recsGrid.innerHTML = recs.map(s => `
+            els.recsGrid.innerHTML = healthBlock + recs.map(s => `
                 <div class="rec-card">
                     <div>
                         <span class="rec-category">${esc(s.category_name || 'Liệu trình Spa')}</span>
@@ -410,6 +451,7 @@
                             <i class="fas fa-check-circle" style="color:var(--primary-green);margin-right:4px;"></i>
                             ${esc(s.reason)}
                         </div>
+                        ${s.health_advice ? `<div class="rec-reason rec-health-advice"><i class="fas fa-heart-pulse" style="color:#d97706;margin-right:4px;"></i>${esc(s.health_advice)}</div>` : ''}
                     </div>
                     <div class="rec-actions">
                         <a class="btn btn-outline" href="${s.detail_url}">Xem chi tiết</a>
@@ -417,6 +459,7 @@
                     </div>
                 </div>
             `).join('');
+            bindHealthReset();
 
             try {
                 localStorage.setItem('binspa_skin_recommendations', JSON.stringify({

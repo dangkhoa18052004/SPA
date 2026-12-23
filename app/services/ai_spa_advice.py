@@ -56,6 +56,7 @@ def _service(service, context):
                 discount_ends_at=quote['discount_ends_at'], discount_scope=quote['discount_scope'],
                 discount_tier_name=quote['tier_name'], quoted_at=quote['quoted_at'],
                 thoiluong_phut=service.thoiluong or 60, mota=(service.mota or '')[:1000],
+                loi_khuyen_suc_khoe=(service.health_advice or '')[:1000] or None,
                 category_name=category.name if category else None,
                 detail_url=f'/services/{service.madv}', booking_url=f'/appointments/create?service={service.madv}')
 
@@ -66,7 +67,8 @@ def service_catalog(actor=None, search='', max_price_vnd=None, only_discounted=F
         raise ValueError('Invalid discount filter')
     context = _context(actor)
     query = DichVu.query.filter(DichVu.active.isnot(False)).options(
-        load_only(DichVu.madv, DichVu.tendv, DichVu.gia, DichVu.discount_rules, DichVu.thoiluong, DichVu.mota, DichVu.category_id),
+        load_only(DichVu.madv, DichVu.tendv, DichVu.gia, DichVu.discount_rules, DichVu.thoiluong, DichVu.mota, DichVu.health_advice,
+                  DichVu.category_id),
         joinedload(DichVu.category)).order_by(DichVu.tendv, DichVu.madv)
     rows = [_service(service, context) for service in query.all()]
     rows = [row for row in rows if (not search or search in _fold(' '.join([row['tendv'], row['mota'], row['category_name'] or ''])))

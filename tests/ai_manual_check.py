@@ -75,8 +75,8 @@ if not draft:
 assert draft, 'Gemini chưa tạo bản nháp'
 with app.app_context():
     assert LichHen.query.count() == 0, 'Bản nháp không được tạo lịch hẹn'
-r1 = client.post('/api/ai/booking/confirm', headers=customer_headers, json={'draft_id': draft['draft_id']})
-r2 = client.post('/api/ai/booking/confirm', headers=customer_headers, json={'draft_id': draft['draft_id']})
+r1 = client.post('/api/ai/booking/confirm', headers=customer_headers, json={'draft_id': draft['draft_id'], 'health': {'conditions': ['none']}})
+r2 = client.post('/api/ai/booking/confirm', headers=customer_headers, json={'draft_id': draft['draft_id'], 'health': {'conditions': ['none']}})
 print(f'\nXÁC NHẬN: HTTP {r1.status_code} → lần 2 HTTP {r2.status_code} (created={r2.json["created"]})')
 with app.app_context():
     apt = LichHen.query.one()

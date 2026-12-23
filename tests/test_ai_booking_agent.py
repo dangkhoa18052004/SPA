@@ -111,7 +111,7 @@ def test_missing_time_asks_again_and_writes_nothing(ai_app, app, client, custome
     fake = FakeGemini(call('create_booking_draft_tool', madv_list=[ai_app['massage']], ngaygio=ai_app['day']),
                       text('Bạn muốn đến lúc mấy giờ?'))
     monkeypatch.setattr(ai_service, 'call_gemini', fake)
-    r = chat(client, customer_auth_headers, 'Đặt massage chiều mai')
+    r = chat(client, customer_auth_headers, 'Đặt massage thư giãn chiều mai')
     result = tool_results(fake.payloads[1])[0]['response']['result']
     assert result['ok'] is False and result['need'] == 'ngaygio'
     assert r.json['draft'] is None and 'mấy giờ' in r.json['reply']
@@ -123,7 +123,7 @@ def _make_draft(client, headers, ai_app, monkeypatch, services=None):
     fake = FakeGemini(call('create_booking_draft_tool', madv_list=services or [ai_app['massage']], ngaygio=ai_app['slot']),
                       text('Mình đã tạo bản nháp, bạn bấm Xác nhận đặt lịch nhé.'))
     monkeypatch.setattr(ai_service, 'call_gemini', fake)
-    r = chat(client, headers, 'Đặt massage 9 giờ sáng ngày kia')
+    r = chat(client, headers, 'Đặt massage thư giãn và chăm sóc da mụn 9 giờ sáng ngày kia')
     assert r.status_code == 200 and r.json['draft'], r.json
     return r.json['draft']
 
@@ -140,15 +140,71 @@ def test_draft_does_not_create_appointment(ai_app, app, client, customer_auth_he
 # 6 + 7) Confirm -> đúng 1 LichHen; confirm lại idempotent
 def test_confirm_creates_exactly_one_appointment_and_is_idempotent(ai_app, app, client, customer_auth_headers, monkeypatch):
     draft = _make_draft(client, customer_auth_headers, ai_app, monkeypatch)
-    first = client.post('/api/ai/booking/confirm', headers=customer_auth_headers, json={'draft_id': draft['draft_id']})
+    first = client.post('/api/ai/booking/confirm', headers=customer_auth_headers, json={'draft_id': draft['draft_id'], 'health': {'conditions': ['none']}})
     assert first.status_code == 201, first.json
-    second = client.post('/api/ai/booking/confirm', headers=customer_auth_headers, json={'draft_id': draft['draft_id']})
+    second = client.post('/api/ai/booking/confirm', headers=customer_auth_headers, json={'draft_id': draft['draft_id'], 'health': {'conditions': ['none']}})
     assert second.status_code == 200 and second.json['created'] is False
     assert second.json['draft']['malh'] == first.json['appointment']['malh']
     with app.app_context():
         assert LichHen.query.count() == 1
         apt = LichHen.query.one()
         assert apt.booking_source == 'ai' and apt.makh == app.config['TEST_CUSTOMER_ID']
+
+
+# Câu hỏi sức khỏe trước khi đặt: bắt buộc trả lời; có tình trạng thì cảnh báo, khách vẫn đặt được và KTV thấy ghi chú
+def _confirm(client, headers, draft, **body):
+    return client.post('/api/ai/booking/confirm', headers=headers, json=dict(draft_id=draft['draft_id'], **body))
+
+
+def test_confirm_requires_a_health_answer(ai_app, app, client, customer_auth_headers, monkeypatch):
+    draft = _make_draft(client, customer_auth_headers, ai_app, monkeypatch)
+    for health in (None, {}, {'conditions': []}, {'conditions': ['none', 'pregnant']}, {'conditions': ['made_up']}):
+        r = _confirm(client, customer_auth_headers, draft, **({'health': health} if health is not None else {}))
+        assert r.status_code == 400 and 'sức khỏe' in r.json['msg'], (health, r.json)
+    with app.app_context():
+        assert LichHen.query.count() == 0
+        assert db.session.get(AIBookingDraft, draft['draft_id']).status == 'draft'
+
+
+def test_declared_condition_warns_first_then_books_with_a_staff_note(ai_app, app, client, customer_auth_headers, monkeypatch):
+    with app.app_context():
+        db.session.get(DichVu, ai_app['acne']).mota = 'Peel da và laser vi điểm làm sạch mụn'
+        db.session.get(DichVu, ai_app['acne']).health_advice = 'Không phù hợp với người đang mang thai hoặc cho con bú.'
+        db.session.commit()
+    draft = _make_draft(client, customer_auth_headers, ai_app, monkeypatch, [ai_app['acne']])
+    assert draft['dich_vu'][0]['loi_khuyen_suc_khoe'] == 'Không phù hợp với người đang mang thai hoặc cho con bú.'
+    health = {'conditions': ['pregnant', 'allergy'], 'detail': 'Dị ứng tinh dầu [oải hương]'}
+
+    warned = _confirm(client, customer_auth_headers, draft, health=health)
+    assert warned.status_code == 200 and warned.json['needs_acknowledgement'] is True and warned.json['created'] is False
+    notice = warned.json['notice']
+    assert 'Đang mang thai' in notice and 'Chăm sóc da mụn' in notice and 'laser' in notice and 'nhân viên tư vấn' in notice
+    assert 'Lời khuyên của Bin Spa: Chăm sóc da mụn: Không phù hợp với người đang mang thai hoặc cho con bú.' in notice
+    with app.app_context():
+        assert LichHen.query.count() == 0
+        assert db.session.get(AIBookingDraft, draft['draft_id']).status == 'draft'
+
+    booked = _confirm(client, customer_auth_headers, draft, health=health, acknowledged=True)
+    assert booked.status_code == 201, booked.json
+    with app.app_context():
+        note = LichHen.query.one().ghichu
+    assert '⚠ SỨC KHỎE' in note and 'Đang mang thai' in note and 'Dị ứng tinh dầu oải hương' in note
+    assert 'laser' in note and 'vẫn xác nhận đặt' in note and 'KTV hỏi lại' in note
+    assert 'Lời khuyên dịch vụ: Chăm sóc da mụn: Không phù hợp với người đang mang thai' in note
+
+
+def test_no_condition_books_directly_and_records_the_answer(ai_app, app, client, customer_auth_headers, monkeypatch):
+    draft = _make_draft(client, customer_auth_headers, ai_app, monkeypatch)
+    r = _confirm(client, customer_auth_headers, draft, health={'conditions': ['none'], 'detail': 'bỏ qua'})
+    assert r.status_code == 201, r.json
+    with app.app_context():
+        note = LichHen.query.one().ghichu
+    assert 'không có tình trạng cần lưu ý' in note and 'bỏ qua' not in note
+
+
+def test_chat_prompt_asks_about_health_before_suggesting():
+    prompt = ai_service.system_prompt({'kind': 'customer', 'makh': 1})
+    assert 'SỨC KHỎE' in prompt and 'mang thai' in prompt and 'nhân viên tư vấn' in prompt
 
 
 # 8) Customer A không confirm draft B
@@ -158,7 +214,7 @@ def test_other_customer_cannot_confirm_draft(ai_app, app, client, customer_auth_
         other = KhachHang(hoten='Khách B', taikhoan='khach_b_ai', matkhau='x')
         db.session.add(other); db.session.commit()
         token = create_access_token(identity=f'customer:{other.makh}')
-    r = client.post('/api/ai/booking/confirm', headers={'Authorization': f'Bearer {token}'}, json={'draft_id': draft['draft_id']})
+    r = client.post('/api/ai/booking/confirm', headers={'Authorization': f'Bearer {token}'}, json={'draft_id': draft['draft_id'], 'health': {'conditions': ['none']}})
     assert r.status_code == 403
     with app.app_context():
         assert LichHen.query.count() == 0
@@ -170,7 +226,7 @@ def test_expired_draft_and_anonymous_cannot_book(ai_app, app, client, customer_a
         row = db.session.get(AIBookingDraft, draft['draft_id'])
         row.expires_at = row.created_at - timedelta(minutes=1)
         db.session.commit()
-    assert client.post('/api/ai/booking/confirm', headers=customer_auth_headers, json={'draft_id': draft['draft_id']}).status_code == 410
+    assert client.post('/api/ai/booking/confirm', headers=customer_auth_headers, json={'draft_id': draft['draft_id'], 'health': {'conditions': ['none']}}).status_code == 410
     fake = FakeGemini(call('create_booking_draft_tool', madv_list=[ai_app['massage']], ngaygio=ai_app['slot']), text('Bạn cần đăng nhập.'))
     monkeypatch.setattr(ai_service, 'call_gemini', fake)
     r = client.post('/api/ai/chat', json={'message': 'Đặt massage'})
@@ -236,7 +292,7 @@ def test_no_raw_pii_sent_to_gemini(ai_app, app, client, customer_auth_headers, m
     fake = FakeGemini(call('create_booking_draft_tool', madv_list=[ai_app['massage']], ngaygio=ai_app['slot'],
                            note='gọi 0912345678'), text('Đã tạo bản nháp.'))
     monkeypatch.setattr(ai_service, 'call_gemini', fake)
-    chat(client, customer_auth_headers, 'Tôi là Nguyễn Thị Lan, sđt 0912 345 678, email lan@example.com, đặt massage',
+    chat(client, customer_auth_headers, 'Tôi là Nguyễn Thị Lan, sđt 0912 345 678, email lan@example.com, đặt massage thư giãn',
          history=[{'role': 'user', 'text': 'Liên hệ +84912345678'}])
     sent = json.dumps(fake.payloads, ensure_ascii=False)
     for secret in ('Nguyễn Thị Lan', '0912345678', '0912 345 678', 'lan@example.com', '+84912345678'):
@@ -314,3 +370,66 @@ def test_invalid_provider_json_is_a_controlled_error(ai_app, client, monkeypatch
     monkeypatch.setattr(ai_service.requests, 'post', lambda *a, **k: Response())
     response = client.post('/api/ai/chat', json={'message': 'Xin chào'})
     assert response.status_code == 502 and response.json['success'] is False
+
+
+def test_general_need_is_consulted_before_any_draft(ai_app, app, client, customer_auth_headers, monkeypatch):
+    """"Nặn mụn 1h chiều nay" is a need, not a service: the assistant presents options and the customer chooses."""
+    fake = FakeGemini(call('create_booking_draft_tool', madv_list=[ai_app['acne']], ngaygio=ai_app['slot']),
+                      text('Bin Spa có Chăm sóc da mụn (450.000đ, 60 phút) cho mụn không viêm. Bạn muốn chọn dịch vụ này không?'))
+    monkeypatch.setattr(ai_service, 'call_gemini', fake)
+    first = chat(client, customer_auth_headers, 'Tôi muốn đặt lịch nặn mụn 1h chiều nay')
+    result = tool_results(fake.payloads[1])[0]['response']['result']
+    assert result['ok'] is False and result['need'] == 'service_choice' and 'Chăm sóc da mụn' in result['message']
+    assert first.status_code == 200 and first.json['draft'] is None and 'Chăm sóc da mụn' in first.json['reply']
+    with app.app_context():
+        assert AIBookingDraft.query.count() == 0
+
+    # The service the assistant presented may now be booked.
+    history = [dict(role='user', text='Tôi muốn đặt lịch nặn mụn 1h chiều nay'), dict(role='model', text=first.json['reply'])]
+    monkeypatch.setattr(ai_service, 'call_gemini', FakeGemini(
+        call('create_booking_draft_tool', madv_list=[ai_app['acne']], ngaygio=ai_app['slot'])))
+    second = chat(client, customer_auth_headers, 'Ok, đặt dịch vụ đó', history)
+    assert second.json['draft'] and second.json['draft']['dich_vu'][0]['madv'] == ai_app['acne']
+
+
+def test_unchosen_services_matches_whole_names_without_accents(ai_app, app):
+    conversation = [dict(role='user', parts=[dict(text='đặt **CHĂM SÓC DA MỤN**, và massage')])]
+    with app.app_context():
+        assert ai_service.unchosen_services(conversation, [ai_app['acne']]) == []
+        assert ai_service.unchosen_services(conversation, [ai_app['massage']]) == ['Massage thư giãn']
+        assert ai_service.unchosen_services(conversation, ['x']) == []
+
+
+def test_customer_skin_history_tool(ai_app, app):
+    from datetime import datetime
+    from app.skin_models import SkinAnalysis
+    customer = dict(kind='customer', makh=app.config['TEST_CUSTOMER_ID'])
+    with app.app_context():
+        app.config['SKIN_ANALYSIS_ENABLED'] = True
+        db.session.add_all([SkinAnalysis(makh=customer['makh'], status='ok', lesion_count=5, confident_count=4,
+                                         type_counts={'open_comedo': 3, 'papule': 1, 'bogus': 9}, result={},
+                                         consent_version='v', consent_at=datetime(2026, 12, 1), created_at=datetime(2026, 12, 2)),
+                            SkinAnalysis(makh=customer['makh'], status='location_only', lesion_count=2, confident_count=0,
+                                         type_counts={}, result={}, consent_version='v', consent_at=datetime(2026, 12, 1),
+                                         created_at=datetime(2026, 12, 3))])
+        db.session.commit()
+        result = ai_service.run_tool('get_my_skin_analyses_tool', {}, customer)
+        assert result['ok'] and result['skin_analysis_url'] == '/skin-analysis'
+        latest, older = result['analyses']
+        assert latest['ngay'] == '03/12/2026' and latest['du_lieu_phan_loai'] is False
+        assert older['so_vung_theo_loai'] == [dict(loai='Mụn đầu đen', so_vung=3), dict(loai='Sẩn viêm', so_vung=1)]
+        assert ai_service.run_tool('get_my_skin_analyses_tool', {}, {'kind': 'anonymous'})['ok'] is False
+        app.config['SKIN_ANALYSIS_ENABLED'] = False
+        assert ai_service.run_tool('get_my_skin_analyses_tool', {}, customer)['enabled'] is False
+
+
+def test_catalog_tool_and_prompt_carry_the_spa_health_advice(ai_app, app):
+    with app.app_context():
+        db.session.get(DichVu, ai_app['acne']).health_advice = 'Không phù hợp khi đang mang thai.'
+        db.session.commit()
+        rows = {row['madv']: row for row in ai_service.run_tool('get_available_services_tool', {}, {'kind': 'anonymous'})['services']}
+        assert rows[ai_app['acne']]['loi_khuyen_suc_khoe'] == 'Không phù hợp khi đang mang thai.'
+        assert rows[ai_app['massage']]['loi_khuyen_suc_khoe'] is None
+        prompt = ai_service.system_prompt({'kind': 'customer', 'makh': 1})
+    assert 'TƯ VẤN TRƯỚC KHI ĐẶT' in prompt and 'get_my_skin_analyses_tool' in prompt and '/skin-analysis' in prompt
+    assert 'loi_khuyen_suc_khoe' in prompt and 'KHÔNG tạo bản nháp ngay' in prompt

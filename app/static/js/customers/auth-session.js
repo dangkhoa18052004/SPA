@@ -36,6 +36,7 @@
     function storeLogin(result) {
         generation++;
         localStorage.removeItem('binspa_skin_recommendations');
+        try { sessionStorage.removeItem('binspa_health_note'); } catch (_) {}
         localStorage.removeItem(LOGOUT_KEY);
         noSession = false;
         setAccessToken(result && result.access_token);
@@ -49,6 +50,7 @@
         localStorage.removeItem(ACCESS_TOKEN_KEY);
         localStorage.removeItem(USER_INFO_KEY);
         localStorage.removeItem('binspa_skin_recommendations');
+        try { sessionStorage.removeItem('binspa_health_note'); } catch (_) {}
         window.dispatchEvent?.(new Event('customer-session-cleared'));
     }
 

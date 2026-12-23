@@ -388,8 +388,54 @@ def recommend(enabled, monkeypatch):
     recs.reset()
 
 
-def suggest(client, headers, analysis_id, consent=recs.CONSENT_VERSION):
-    return client.post(f'{API}/{analysis_id}/recommendations', json={'consent': consent}, headers=headers)
+NO_HEALTH = {'conditions': ['none']}
+
+
+def suggest(client, headers, analysis_id, consent=recs.CONSENT_VERSION, health=NO_HEALTH):
+    body = {'consent': consent, **({'health': health} if health is not None else {})}
+    return client.post(f'{API}/{analysis_id}/recommendations', json=body, headers=headers)
+
+
+def test_suggestions_need_the_health_answer_first(recommend, client, customer_auth_headers, fake_ai):
+    analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
+    for health in (None, {'conditions': []}, {'conditions': ['none', 'allergy']}):
+        r = suggest(client, customer_auth_headers, analysis_id, health=health)
+        assert r.status_code == 400 and 'sức khỏe' in r.get_json()['message'], health
+    assert recommend.calls == []
+
+
+def test_declared_pregnancy_hides_risky_services_from_gemini(recommend, enabled, client, customer_auth_headers, fake_ai):
+    s1, s2, s3, s4, s5, s6 = recommend.ids
+    with enabled.app_context():
+        db.session.get(DichVu, s2).tendv = 'Laser trị thâm mụn'
+        db.session.get(DichVu, s3).mota = 'Peel da hóa học làm sạch'
+        db.session.get(DichVu, s4).mota = 'Tiệm spa gần nhà, làm sạch dịu nhẹ'  # "tiệm" is not an injection
+        db.session.get(DichVu, s6).health_advice = 'Không phù hợp với người đang mang thai.'
+        db.session.commit()
+    recommend.reply = dict(summary='Gợi ý.', recommendations=[dict(service_id=s2, reason='Laser.'),
+                                                              dict(service_id=s1, reason='Chăm sóc da.')])
+    analysis_id = post(client, customer_auth_headers).get_json()['data']['id']
+    data = suggest(client, customer_auth_headers, analysis_id,
+                   health={'conditions': ['pregnant'], 'detail': 'Thai 4 tháng'}).get_json()['data']
+
+    facts = json.loads(recommend.calls[0]['contents'][0]['parts'][0]['text'].split('DỮ LIỆU ĐẦU VÀO:\n', 1)[1])
+    assert sorted(s['service_id'] for s in facts['available_spa_services']) == [s1, s4, s6]
+    sent = json.dumps(recommend.calls[0], ensure_ascii=False)
+    # Gemini reads the fixed condition label next to each service's spa-written advice; the typed detail stays private.
+    assert facts['customer_declared_health'] == ['Đang mang thai']
+    assert {s['service_id']: s['health_advice'] for s in facts['available_spa_services']}[s6] == 'Không phù hợp với người đang mang thai.'
+    assert 'Thai 4 tháng' not in sent and 'pregnant' not in sent and 'health_advice' in recommend.calls[0]['contents'][0]['parts'][0]['text']
+    assert [c['madv'] for c in data['recommendations']] == [s1]  # Gemini cannot bring a hidden service back
+    assert 'Đang mang thai' in data['health_notice'] and 'nhân viên tư vấn' in data['health_notice']
+    assert 'Đang mang thai' in data['booking_note'] and 'Thai 4 tháng' in data['booking_note']
+
+    # Another answer is another result, not the cached one.
+    recommend.reply = dict(summary='Gợi ý.', recommendations=[dict(service_id=s2, reason='Laser.')])
+    plain = suggest(client, customer_auth_headers, analysis_id).get_json()['data']
+    assert [c['madv'] for c in plain['recommendations']] == [s2]
+    assert plain['health_notice'] is None and plain['booking_note'] == '' and len(recommend.calls) == 2
+    plain_facts = json.loads(recommend.calls[1]['contents'][0]['parts'][0]['text'].split('DỮ LIỆU ĐẦU VÀO:\n', 1)[1])
+    assert 'customer_declared_health' not in plain_facts
 
 
 def test_recommendations_disabled_by_flag(enabled, client, customer_auth_headers, fake_ai):

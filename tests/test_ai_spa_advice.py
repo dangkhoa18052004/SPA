@@ -147,14 +147,14 @@ def test_chat_can_read_all_advice_tools_without_buying_or_booking(catalog,app,cl
 def test_discounted_ai_draft_and_confirmed_snapshot_agree(catalog,app,client,customer_auth_headers,monkeypatch):
     fake=FakeGemini(call('create_booking_draft_tool',madv_list=[catalog['massage']],ngaygio=catalog['slot']),text('Hãy kiểm tra bản nháp.'))
     monkeypatch.setattr(ai_service,'call_gemini',fake)
-    draft=chat(client,customer_auth_headers,'Đặt massage').json['draft']
+    draft=chat(client,customer_auth_headers,'Đặt massage thư giãn').json['draft']
     assert draft['tong_tien_vnd']==240000 and draft['dich_vu'][0]['gia_vnd']==240000
-    response=client.post('/api/ai/booking/confirm',headers=customer_auth_headers,json={'draft_id':draft['draft_id']})
+    response=client.post('/api/ai/booking/confirm',headers=customer_auth_headers,json={'draft_id':draft['draft_id'],'health':{'conditions':['none']}})
     assert response.status_code==201 and response.json['draft']['tong_tien_vnd']==240000
     with app.app_context():
         booked=ChiTietLichHen.query.one();assert Decimal(booked.price_snapshot['unit_price'])==240000
         service=db.session.get(DichVu,catalog['massage']);service.gia=400000;service.discount_rules=[];db.session.commit()
-    repeated=client.post('/api/ai/booking/confirm',headers=customer_auth_headers,json={'draft_id':draft['draft_id']})
+    repeated=client.post('/api/ai/booking/confirm',headers=customer_auth_headers,json={'draft_id':draft['draft_id'],'health':{'conditions':['none']}})
     assert repeated.status_code==200 and repeated.json['draft']['tong_tien_vnd']==240000
 
 

@@ -176,6 +176,9 @@ export default function BookingPage() {
         else if (token && initial.invalidEntitlement) setNotice('Thông tin trong liên kết chưa dùng được. Hãy kiểm tra gói và chọn dịch vụ, hình thức sử dụng bên dưới.');
         const existing = readPending();
         if (token && existing && existing.customer !== customerKey()) { sessionStorage.removeItem(pendingKey); setPending(null); }
+        // Health conditions declared before the skin-analysis suggestions, so staff read them on the appointment.
+        const healthNote = token ? sessionStorage.getItem('binspa_health_note') : null;
+        if (healthNote) setNote(current => current || healthNote);
         initialized.current = true;
       }
     })().catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); });
