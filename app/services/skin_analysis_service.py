@@ -403,10 +403,18 @@ def owned(makh, analysis_id):
     return row
 
 
+def type_summary(type_counts):
+    """Shown types with their Vietnamese label, most frequent first; unknown codes are dropped."""
+    counts = type_counts if isinstance(type_counts, dict) else {}
+    rows = [dict(code=code, label=TYPE_LABELS[code], group=GROUP_LABELS[TYPE_GROUPS[code]], count=count)
+            for code, count in counts.items() if code in TYPE_LABELS and isinstance(count, int) and count > 0]
+    return sorted(rows, key=lambda row: (-row['count'], list(TYPE_LABELS).index(row['code'])))
+
+
 def history(makh, limit=30):
     rows = SkinAnalysis.query.filter_by(makh=makh).order_by(SkinAnalysis.created_at.desc()).limit(limit).all()
     return [dict(id=r.id, created_at=vn_iso(r.created_at), status=r.status, lesion_count=r.lesion_count,
-                 confident_count=r.confident_count, type_counts=r.type_counts,
+                 confident_count=r.confident_count, type_counts=r.type_counts, types=type_summary(r.type_counts),
                  angle=(r.result or {}).get('angle', 'Chính diện'),
                  batch_id=(r.result or {}).get('batch_id'),
                  has_image=bool(r.image_file),

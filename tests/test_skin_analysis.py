@@ -688,9 +688,17 @@ def test_staff_can_view_customer_skin_history_and_image(enabled, client, custome
     # Staff can fetch customer's skin history
     r_hist = client.get(f'/api/admin/customers/{customer_id}/skin-analyses', headers=staff_headers)
     assert r_hist.status_code == 200
-    assert any(item['id'] == analysis_id for item in r_hist.get_json()['data'])
+    item = next(item for item in r_hist.get_json()['data'] if item['id'] == analysis_id)
+    assert item['types'] == skin.type_summary(item['type_counts'])  # staff see which lesion types were found
 
     # Staff can fetch customer's skin photo
     r_img = client.get(f'/api/admin/customers/{customer_id}/skin-analyses/{analysis_id}/image', headers=staff_headers)
     assert r_img.status_code == 200
     assert r_img.mimetype == 'image/jpeg'
+
+
+def test_type_summary_labels_and_orders_lesion_types():
+    rows = skin.type_summary({'papule': 2, 'pustule': 5, 'open_comedo': 2, 'bogus': 9, 'melasma': 0, 'nodule': 'x'})
+    assert [(r['label'], r['count'], r['group']) for r in rows] == [
+        ('Mụn mủ', 5, 'Mụn viêm'), ('Mụn đầu đen', 2, 'Mụn không viêm'), ('Sẩn viêm', 2, 'Mụn viêm')]
+    assert skin.type_summary(None) == [] and skin.type_summary({}) == []

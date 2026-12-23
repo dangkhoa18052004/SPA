@@ -61,9 +61,11 @@ function CustomerForm({ editing, onClose, onSaved }: { editing: CustomerDetail |
   </Drawer>;
 }
 
+type SkinType = { code: string; label: string; group: string; count: number };
 type SkinHistoryItem = {
   id: number;
   status: string;
+  types?: SkinType[];
   lesion_count: number;
   confident_count: number;
   created_at: string;
@@ -71,6 +73,26 @@ type SkinHistoryItem = {
   angle?: string;
   batch_id?: string;
 };
+
+const skinGroupColors: Record<string, string> = { 'Mụn viêm': 'red', 'Mụn không viêm': 'orange', 'Nám / tăng sắc tố': 'purple', 'Sẹo': 'blue' };
+
+/** Lesion types of one photo or a whole session, most frequent first. */
+function SkinTypes({ items, compact }: { items: SkinHistoryItem[]; compact?: boolean }) {
+  const totals = new Map<string, SkinType>();
+  items.forEach(item => (item.types || []).forEach(type => {
+    const current = totals.get(type.code);
+    totals.set(type.code, current ? { ...current, count: current.count + type.count } : { ...type });
+  }));
+  const types = [...totals.values()].sort((a, b) => b.count - a.count);
+  if (!types.length) {
+    const locationOnly = items.some(item => item.status === 'location_only');
+    return <small style={{ color: '#888', fontSize: compact ? 11 : 12 }}>{locationOnly ? 'Chỉ xác định vị trí, chưa phân loại loại mụn' : 'Chưa có dữ liệu phân loại'}</small>;
+  }
+  return <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: compact ? 'center' : 'flex-start', maxWidth: compact ? 140 : undefined }}>
+    {types.map(type => <Tag key={type.code} color={skinGroupColors[type.group] || 'default'} style={{ margin: 0, fontSize: compact ? 11 : 12 }}
+      title={type.group}>{type.label}: {type.count}</Tag>)}
+  </div>;
+}
 
 function CustomerSkinAnalyses({ makh }: { makh: number }) {
   const [items, setItems] = useState<SkinHistoryItem[]>();
@@ -135,6 +157,13 @@ function CustomerSkinAnalyses({ makh }: { makh: number }) {
             extra={<Tag color="green">Tổng {totalLesions} điểm cần lưu ý</Tag>}
           >
             <div style={{ marginBottom: 12 }}>
+              <p style={{ margin: '0 0 6px', fontSize: 13, color: '#555' }}>
+                <strong>Loại mụn / tình trạng ghi nhận:</strong>{group.some(g => g.status === 'demo') && <Tag style={{ marginLeft: 6 }}>Chế độ thử nghiệm</Tag>}
+              </p>
+              <SkinTypes items={group} />
+              <p style={{ margin: '6px 0 0', fontSize: 11, color: '#888' }}>Số vùng do AI nhận diện trên ảnh, không phải chẩn đoán; kỹ thuật viên kiểm tra lại khi tư vấn.</p>
+            </div>
+            <div style={{ marginBottom: 12 }}>
               <p style={{ margin: 0, fontSize: 13, color: '#555' }}>
                 <strong>Ảnh các góc khuôn mặt:</strong> (Bấm vào ảnh bất kỳ để phóng to và duyệt toàn bộ ảnh)
               </p>
@@ -171,6 +200,7 @@ function CustomerSkinAnalyses({ makh }: { makh: number }) {
                     <small style={{ color: '#666', fontSize: 11 }}>
                       {photo.lesion_count || 0} điểm phát hiện
                     </small>
+                    {group.length > 1 && <SkinTypes items={[photo]} compact />}
                   </div>
                 ))}
               </div>
