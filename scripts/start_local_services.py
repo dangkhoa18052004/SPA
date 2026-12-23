@@ -40,6 +40,29 @@ def process_stamp(pid):
         kernel.CloseHandle(handle)
 
 
+def warm_skin_model(healthy, wait=120, timeout=300):
+    """Load the model on startup; its first analysis takes ~100 s, longer than the web's timeout."""
+    deadline = time.monotonic() + wait
+    while not healthy('http://127.0.0.1:8012/health'):
+        if time.monotonic() > deadline:
+            print('skin-model: not healthy yet, warm-up skipped', file=sys.stderr)
+            return
+        time.sleep(2)
+    from io import BytesIO
+    from PIL import Image
+    with BytesIO() as image:
+        Image.new('RGB', (640, 640), (205, 160, 140)).save(image, 'JPEG')
+        photo = image.getvalue()
+    started = time.monotonic()
+    try:
+        response = requests.post('http://127.0.0.1:8012/api/analyze', files={'image': ('warmup.jpg', photo, 'image/jpeg')},
+            data={'seed': '2026'}, timeout=timeout)
+    except requests.RequestException as error:
+        print(f'skin-model: warm-up failed ({type(error).__name__})', file=sys.stderr)
+        return
+    print(f'skin-model: warm-up {response.status_code} in {time.monotonic() - started:.0f}s')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ai-root', type=Path, default=ROOT.parents[1] / 'BinSpa_AI')
@@ -76,7 +99,8 @@ def main():
     key = bridge.get('AI_BRIDGE_KEY', '')
     if len(key) < 32:
         raise RuntimeError('Configure .env.ai-bridge.local before starting services')
-    if not healthy('http://127.0.0.1:8012/health'):
+    skin_model_cold = not healthy('http://127.0.0.1:8012/health')
+    if skin_model_cold:
         start('skin-model', [args.ai_root / '.cache/skin_multicondition_v1/envs/rfdetr/Scripts/python.exe',
             '-u', 'api/candidates/c3_s1t1_local_demo_v1/server.py', '--port', '8012'], cwd=args.ai_root)
     if not healthy('http://127.0.0.1:8015/skinive/status', bridge.get('SKINIVE_SERVICE_KEY')):
@@ -90,6 +114,8 @@ def main():
     if not healthy('https://ai.binspa.id.vn/health', key):
         start('ai-tunnel', [ROOT / '.local/ai-bridge/cloudflared.exe', 'tunnel', '--no-autoupdate', 'run',
             '--token-file', ROOT / '.local/ai-bridge/tunnel.token'])
+    if skin_model_cold:
+        warm_skin_model(healthy)
     if args.notifications:
         deploy = dotenv_values(ROOT / '.env.deploy.local')
         service_id = deploy.get('RENDER_SERVICE_ID') or 'srv-d4eeq2p5pdvs73fr0hq0'
