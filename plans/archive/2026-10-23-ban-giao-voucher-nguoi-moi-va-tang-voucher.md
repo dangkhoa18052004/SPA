@@ -1,4 +1,4 @@
-# Bàn giao Claude: voucher người mới và nhân viên tặng voucher
+# Bàn giao trợ lý AI: voucher người mới và nhân viên tặng voucher
 
 ## Cập nhật đã chốt và hoàn thiện ngày 24/10/2026
 
@@ -36,7 +36,7 @@ Trong phiên bản đầu, “gửi voucher” nghĩa là cấp voucher vào tà
 | `app/decorators.py` | Phân quyền theo role; admin có quyền đặc biệt | Kiểm tra phía server và giao diện theo quyền thực tế |
 | `app/services/notification_service.py` | Hàng đợi hiện gắn với nghiệp vụ lịch hẹn | Không mặc định dùng được ngay cho voucher; cần đánh giá riêng nếu thêm email |
 
-Repository đang có nhiều thay đổi chưa commit. Claude phải đọc trạng thái hiện tại, giữ nguyên công việc đang làm và chỉ sửa phần liên quan. Các API/model mới dưới đây là thiết kế đề xuất, không phải chức năng đã tồn tại.
+Repository đang có nhiều thay đổi chưa commit. Trợ lý AI phải đọc trạng thái hiện tại, giữ nguyên công việc đang làm và chỉ sửa phần liên quan. Các API/model mới dưới đây là thiết kế đề xuất, không phải chức năng đã tồn tại.
 
 ## 3. Quy tắc nghiệp vụ đề xuất
 
@@ -236,6 +236,6 @@ Lệnh tham khảo từ root SPA: `python -m pytest tests/test_loyalty_*.py` (n�
 5. Khi cần dừng: tắt phát hành mới; voucher đã cấp vẫn hiển thị và sử dụng theo điều kiện. Không xóa dữ liệu hoặc tự rollback schema có voucher 0 điểm.
 6. Bàn giao danh sách file sửa, migration, API, quyền, các test đã chạy/kết quả, lỗi còn lại, ảnh UI và hướng dẫn cấu hình. Không tuyên bố đã kiểm thử khi chỉ mới đọc mã.
 
-## 11. Prompt để gửi Claude
+## 11. Prompt để gửi trợ lý AI
 
-> Hãy đọc AGENTS.md và plans/2026-10-23-ban-giao-claude-voucher-nguoi-moi-va-tang-voucher.md trong repository SPA. Triển khai hai chức năng: tự tặng 1 voucher cho khách mới đủ điều kiện và cho nhân viên được phân quyền tặng voucher trực tiếp vào tài khoản khách. Tận dụng LoyaltyReward/LoyaltyRewardRedemption và luồng thanh toán hiện tại, không trừ điểm cho voucher tặng, không tạo hệ thống voucher song song. Trước khi triển khai, đối chiếu mục 9 với quyết định nghiệp vụ của tôi; đánh dấu rõ điều chưa được chốt. Tôn trọng yêu cầu phê duyệt schema trong AGENTS.md, chuẩn bị thiết kế cụ thể để duyệt, không chạy migration production/deploy khi chưa được phép. Giữ nguyên thay đổi chưa commit của người khác. Làm theo V01–V08, kiểm thử chống cấp trùng, cạnh tranh tồn, phân quyền, snapshot, OTP và thanh toán. Khi bàn giao, báo file thay đổi, test thực sự đã chạy, kết quả và phần chưa hoàn tất; không tự bật chương trình trên production.
+> Hãy đọc AGENTS.md và plans/2026-10-23-ban-giao-voucher-nguoi-moi-va-tang-voucher.md trong repository SPA. Triển khai hai chức năng: tự tặng 1 voucher cho khách mới đủ điều kiện và cho nhân viên được phân quyền tặng voucher trực tiếp vào tài khoản khách. Tận dụng LoyaltyReward/LoyaltyRewardRedemption và luồng thanh toán hiện tại, không trừ điểm cho voucher tặng, không tạo hệ thống voucher song song. Trước khi triển khai, đối chiếu mục 9 với quyết định nghiệp vụ của tôi; đánh dấu rõ điều chưa được chốt. Tôn trọng yêu cầu phê duyệt schema trong AGENTS.md, chuẩn bị thiết kế cụ thể để duyệt, không chạy migration production/deploy khi chưa được phép. Giữ nguyên thay đổi chưa commit của người khác. Làm theo V01–V08, kiểm thử chống cấp trùng, cạnh tranh tồn, phân quyền, snapshot, OTP và thanh toán. Khi bàn giao, báo file thay đổi, test thực sự đã chạy, kết quả và phần chưa hoàn tất; không tự bật chương trình trên production.

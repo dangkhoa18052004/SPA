@@ -1,4 +1,4 @@
-# Bàn giao cho Claude Code: rà soát giao diện và khôi phục tặng dịch vụ khi mua gói
+# Bàn giao cho trợ lý AI: rà soát giao diện và khôi phục tặng dịch vụ khi mua gói
 
 Ngày cập nhật: **21/10/2026**, múi giờ Asia/Saigon. Workspace: `E:\Project\Spa\SPA`.
 
@@ -305,25 +305,25 @@ python tests/master_ui_preview.py --port 5091 --all-ui
 Giữ server trong terminal riêng. Nếu dùng `Start-Process`, chỉ khởi động helper nền với `-WindowStyle Hidden`; log đến thư mục output đã tạo. Không dừng process cổng 5000; đó là app local đang dùng.
 
 ```powershell
-playwright-cli -s=claude-ui open 'http://127.0.0.1:5091/__qa/ping?role=admin'
-playwright-cli -s=claude-ui run-code --filename=tests/ui-review-pages.playwright.js
-playwright-cli -s=claude-ui console error
-playwright-cli -s=claude-ui requests
+playwright-cli -s=ui open 'http://127.0.0.1:5091/__qa/ping?role=admin'
+playwright-cli -s=ui run-code --filename=tests/ui-review-pages.playwright.js
+playwright-cli -s=ui console error
+playwright-cli -s=ui requests
 ```
 
 Lặp với guest/customer/staff/manager/letan; dùng session mới khi cần độc lập và lưu log riêng. Legacy:
 
 ```powershell
-playwright-cli -s=claude-legacy open 'http://127.0.0.1:5091/__qa/ping?role=admin&legacy=1'
-playwright-cli -s=claude-legacy run-code --filename=tests/ui-review-pages.playwright.js
+playwright-cli -s=legacy open 'http://127.0.0.1:5091/__qa/ping?role=admin&legacy=1'
+playwright-cli -s=legacy run-code --filename=tests/ui-review-pages.playwright.js
 ```
 
 Sau khi sửa test theo mục 8:
 
 ```powershell
-playwright-cli -s=claude-gifts open 'http://127.0.0.1:5091/__qa/ping'
-playwright-cli -s=claude-gifts run-code --filename=tests/ui-review-gifts.playwright.js
-playwright-cli -s=claude-gifts run-code --filename=tests/ui-review-controls.playwright.js
+playwright-cli -s=gifts open 'http://127.0.0.1:5091/__qa/ping'
+playwright-cli -s=gifts run-code --filename=tests/ui-review-gifts.playwright.js
+playwright-cli -s=gifts run-code --filename=tests/ui-review-controls.playwright.js
 ```
 
 Hồi quy phù hợp với thay đổi:
@@ -382,6 +382,6 @@ Không ghi lỗi đã sửa chỉ vì ảnh after đẹp; phải kiểm lại t�
 - [ ] Có danh sách file chỉ thuộc thay đổi mới, kết quả test cuối và ảnh trước/sau; không gộp toàn bộ dirty working tree của người dùng.
 - [ ] Không migration, sửa production hoặc deploy ngoài phạm vi được duyệt.
 
-## 12. Prompt ngắn giao cho Claude Code
+## 12. Prompt ngắn giao cho trợ lý AI
 
-> Đọc `AGENTS.md` và `plans/archive/2026-10-21-ban-giao-claude-kiem-tra-ui-va-tang-dich-vu.md`. Tiếp tục từ working tree hiện tại, bảo toàn mọi thay đổi có sẵn. Hoàn thành các P0 rồi P1 theo thứ tự trong tài liệu. Chú ý: luồng tặng mới chưa nghiệm thu, legacy có nhãn hỏng và thiếu gắn nút lịch sử, test Select đang timeout; không coi các phần đó là đã xong. Dùng fixture SQLite riêng để kiểm thử mọi thao tác ghi. Không thay schema, cấu hình production hoặc deploy. Với chính sách pháp lý chưa có nội dung, ghi rõ phần cần chủ spa cung cấp nhưng tiếp tục các việc độc lập. Sau mỗi nhóm việc cập nhật bảng trạng thái, test, ảnh và file thay đổi; chỉ kết luận hoàn tất khi có bằng chứng đúng phạm vi.
+> Đọc `AGENTS.md` và `plans/archive/2026-10-21-ban-giao-kiem-tra-ui-va-tang-dich-vu.md`. Tiếp tục từ working tree hiện tại, bảo toàn mọi thay đổi có sẵn. Hoàn thành các P0 rồi P1 theo thứ tự trong tài liệu. Chú ý: luồng tặng mới chưa nghiệm thu, legacy có nhãn hỏng và thiếu gắn nút lịch sử, test Select đang timeout; không coi các phần đó là đã xong. Dùng fixture SQLite riêng để kiểm thử mọi thao tác ghi. Không thay schema, cấu hình production hoặc deploy. Với chính sách pháp lý chưa có nội dung, ghi rõ phần cần chủ spa cung cấp nhưng tiếp tục các việc độc lập. Sau mỗi nhóm việc cập nhật bảng trạng thái, test, ảnh và file thay đổi; chỉ kết luận hoàn tất khi có bằng chứng đúng phạm vi.

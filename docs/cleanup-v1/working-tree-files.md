@@ -58,9 +58,9 @@ Historical review index of the earlier working tree, not the current Git status.
 | D | `plans/2026-10-05-danh-gia-giai-doan-1-4-va-ke-hoach-cai-tien.md` |
 | D | `plans/2026-10-16-bang-doi-chieu-admin.md` |
 | D | `plans/2026-10-16-thong-nhat-giao-dien-admin.md` |
-| D | `plans/2026-10-21-ban-giao-claude-kiem-tra-ui-va-tang-dich-vu.md` |
+| D | `plans/2026-10-21-ban-giao-kiem-tra-ui-va-tang-dich-vu.md` |
 | D | `plans/2026-10-22-ban-giao-codex-ra-soat-ui-con-lai.md` |
-| D | `plans/2026-10-23-ban-giao-claude-voucher-nguoi-moi-va-tang-voucher.md` |
+| D | `plans/2026-10-23-ban-giao-voucher-nguoi-moi-va-tang-voucher.md` |
 | D | `plans/2026-10-23-skin-analysis-giao-dien-va-goi-y-dich-vu.md` |
 | D | `plans/2026-10-23-voucher-schema-review.md` |
 | M | `plans/2026-11-07-ke-hoach-on-dinh-va-don-dep-v1.md` |
@@ -110,9 +110,9 @@ Historical review index of the earlier working tree, not the current Git status.
 | New | `plans/archive/2026-10-05-danh-gia-giai-doan-1-4-va-ke-hoach-cai-tien.md` |
 | New | `plans/archive/2026-10-16-bang-doi-chieu-admin.md` |
 | New | `plans/archive/2026-10-16-thong-nhat-giao-dien-admin.md` |
-| New | `plans/archive/2026-10-21-ban-giao-claude-kiem-tra-ui-va-tang-dich-vu.md` |
+| New | `plans/archive/2026-10-21-ban-giao-kiem-tra-ui-va-tang-dich-vu.md` |
 | New | `plans/archive/2026-10-22-ban-giao-codex-ra-soat-ui-con-lai.md` |
-| New | `plans/archive/2026-10-23-ban-giao-claude-voucher-nguoi-moi-va-tang-voucher.md` |
+| New | `plans/archive/2026-10-23-ban-giao-voucher-nguoi-moi-va-tang-voucher.md` |
 | New | `plans/archive/2026-10-23-skin-analysis-giao-dien-va-goi-y-dich-vu.md` |
 | New | `plans/archive/2026-10-23-voucher-schema-review.md` |
 | New | `plans/archive/README.md` |
